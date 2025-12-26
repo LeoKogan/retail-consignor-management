@@ -1,0 +1,174 @@
+{
+ "actions": [],
+ "autoname": "format:CSR-{month_of_sales}-{##}",
+ "creation": "2025-12-26 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "consignor_name",
+  "email_id",
+  "artisan_payment_method",
+  "etransfer_code",
+  "report_sent",
+  "consignment_rate",
+  "column_break_6cy6n",
+  "total_month_sales",
+  "total_gst",
+  "total_payment_to_artisan",
+  "month_of_sales",
+  "report_date",
+  "report_status",
+  "summary_of_consignor_monthly_sales",
+  "summary_of_consignor_sales"
+ ],
+ "fields": [
+  {
+   "fetch_from": "email_id.brand_name",
+   "fieldname": "consignor_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Consignor Name",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "email_id",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Email",
+   "options": "Store Consignor",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "email_id.payment_method",
+   "fieldname": "artisan_payment_method",
+   "fieldtype": "Data",
+   "label": "Payment Method"
+  },
+  {
+   "depends_on": "eval:doc.artisan_payment_method=='e-transfer';",
+   "fieldname": "etransfer_code",
+   "fieldtype": "Data",
+   "label": "E-transfer Password"
+  },
+  {
+   "default": "0",
+   "fieldname": "report_sent",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "Report sent"
+  },
+  {
+   "fetch_from": "email_id.consignor_rate",
+   "fieldname": "consignment_rate",
+   "fieldtype": "Percent",
+   "label": "Consignor (%)",
+   "non_negative": 1,
+   "options": "0-100",
+   "precision": "0",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_6cy6n",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_month_sales",
+   "fieldtype": "Currency",
+   "label": "Total Vendor Sales",
+   "non_negative": 1,
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "fieldname": "total_gst",
+   "fieldtype": "Currency",
+   "label": "Total GST",
+   "non_negative": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "total_payment_to_artisan",
+   "fieldtype": "Currency",
+   "label": "Total Payment",
+   "non_negative": 1,
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "fieldname": "month_of_sales",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Sales for the Month of",
+   "reqd": 1
+  },
+  {
+   "fieldname": "report_date",
+   "fieldtype": "Date",
+   "in_standard_filter": 1,
+   "label": "Report Date",
+   "reqd": 1
+  },
+  {
+   "default": "New",
+   "fieldname": "report_status",
+   "fieldtype": "Select",
+   "label": "Report Status",
+   "options": "New\\nSent"
+  },
+  {
+   "fieldname": "summary_of_consignor_monthly_sales",
+   "fieldtype": "Section Break",
+   "label": "Summary of Consignor Monthly Sales"
+  },
+  {
+   "fieldname": "summary_of_consignor_sales",
+   "fieldtype": "Table",
+   "label": "Summary of Consignor Monthly Sales",
+   "options": "Consignor Sales Report Detail",
+   "reqd": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2025-12-26 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Consignor",
+ "name": "Consignor Sales Report",
+ "name_case": "Title Case",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Consignor Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
