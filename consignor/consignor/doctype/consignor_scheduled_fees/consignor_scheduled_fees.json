@@ -1,0 +1,92 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2025-12-26 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "consignor_fee_name",
+  "consignor_fee_description",
+  "amount",
+  "first_payment_date",
+  "frecuency",
+  "active",
+  "stripe_subscription_id",
+  "column_break_yjnv"
+ ],
+ "fields": [
+  {
+   "fieldname": "consignor_fee_name",
+   "fieldtype": "Link",
+   "label": "Consignor Fee Name",
+   "options": "Consignor Fees",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "consignor_fee_name.fee_description",
+   "fetch_if_empty": 1,
+   "fieldname": "consignor_fee_description",
+   "fieldtype": "Small Text",
+   "label": "Consignor Fee Description",
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "fetch_from": "consignor_fee_name.fee_cost",
+   "fetch_if_empty": 1,
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount",
+   "non_negative": 1,
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "fieldname": "first_payment_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "First Payment Date",
+   "reqd": 1
+  },
+  {
+   "default": "Monthly",
+   "fetch_from": "consignor_fee_name.fee_frecuency",
+   "fetch_if_empty": 1,
+   "fieldname": "frecuency",
+   "fieldtype": "Select",
+   "label": "Frecuency",
+   "options": "Monthly\nBi-Monthly\nQuarterly\nSemiannual\nAnnually",
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "label": "Active"
+  },
+  {
+   "fieldname": "stripe_subscription_id",
+   "fieldtype": "Data",
+   "label": "Stripe Subscription ID"
+  },
+  {
+   "fieldname": "column_break_yjnv",
+   "fieldtype": "Column Break"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2025-12-26 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Consignor",
+ "name": "Consignor Scheduled Fees",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [],
+ "show_name_in_global_search": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

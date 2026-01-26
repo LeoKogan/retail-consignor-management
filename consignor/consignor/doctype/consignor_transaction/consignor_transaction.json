@@ -1,0 +1,98 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2025-12-26 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "transaction_section",
+  "transaction_date",
+  "description",
+  "column_break_gfis",
+  "transaction_type",
+  "reference_id",
+  "column_break_epcu",
+  "amount",
+  "column_break_qzor",
+  "credit_or_debit"
+ ],
+ "fields": [
+  {
+   "fieldname": "transaction_section",
+   "fieldtype": "Section Break",
+   "label": "Transaction"
+  },
+  {
+   "columns": 2,
+   "description": "Date of the transaction",
+   "fieldname": "transaction_date",
+   "fieldtype": "Date",
+   "label": "Transaction Date"
+  },
+  {
+   "columns": 2,
+   "description": "Notes for the transaction.",
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description "
+  },
+  {
+   "fieldname": "column_break_gfis",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 1,
+   "default": "Payout",
+   "description": "Type of transaction (e.g., Payout, Rent, Charge).",
+   "fieldname": "transaction_type",
+   "fieldtype": "Select",
+   "label": "Transaction Type",
+   "options": "Payout\nRent Charge\nAdjustment\nInventory Buyout\nInventory Loss payout",
+   "sort_options": 1
+  },
+  {
+   "columns": 2,
+   "description": "External or internal reference number.",
+   "fieldname": "reference_id",
+   "fieldtype": "Data",
+   "label": "Reference ID"
+  },
+  {
+   "fieldname": "column_break_epcu",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 1,
+   "description": "Transaction amount.",
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount ",
+   "precision": "2"
+  },
+  {
+   "fieldname": "column_break_qzor",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 1,
+   "default": "Credit",
+   "fieldname": "credit_or_debit",
+   "fieldtype": "Select",
+   "label": "Credit/Debit",
+   "options": "Credit\nDebit"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2025-12-26 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Consignor",
+ "name": "Consignor Transaction",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

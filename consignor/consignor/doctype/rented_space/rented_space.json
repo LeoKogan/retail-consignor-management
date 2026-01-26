@@ -1,0 +1,64 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2025-12-26 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "rented_space",
+  "price",
+  "discount",
+  "rented_from",
+  "rented_to",
+  "auto_renew"
+ ],
+ "fields": [
+  {
+   "fieldname": "rented_space",
+   "fieldtype": "Link",
+   "label": "Rented Space",
+   "options": "Space for Rental"
+  },
+  {
+   "fetch_from": "rented_space.rental_price",
+   "fetch_if_empty": 1,
+   "fieldname": "price",
+   "fieldtype": "Data",
+   "label": "price"
+  },
+  {
+   "fieldname": "discount",
+   "fieldtype": "Currency",
+   "label": "discount"
+  },
+  {
+   "fieldname": "rented_from",
+   "fieldtype": "Date",
+   "label": "Rented From:"
+  },
+  {
+   "fieldname": "rented_to",
+   "fieldtype": "Date",
+   "label": "Rented To:"
+  },
+  {
+   "default": "0",
+   "fieldname": "auto_renew",
+   "fieldtype": "Check",
+   "label": "Auto Renew"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2025-12-26 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Consignor",
+ "name": "Rented Space",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
