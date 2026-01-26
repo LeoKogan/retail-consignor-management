@@ -56,8 +56,8 @@
 									<th>Report ID</th>
 									<th>Report Date</th>
 									<th>Total Sales</th>
-									<th>Your Earnings</th>
-									<th>Store Commission</th>
+									<th>Your Payment</th>
+									<th>Your Rate</th>
 									<th>Status</th>
 								</tr>
 							</thead>
@@ -67,14 +67,14 @@
 									<td>{{ report.name }}</td>
 									<td>{{ frappe.utils.format_date(report.report_date) }}</td>
 									<td>${{ report.total_month_sales or '0.00' }}</td>
-									<td class="text-success">${{ report.consignor_earned or '0.00' }}</td>
-									<td>${{ report.store_earned or '0.00' }}</td>
+									<td class="text-success">${{ report.total_payment_to_artisan or '0.00' }}</td>
+									<td>{{ report.consignment_rate or '0' }}%</td>
 									<td>
 										<span class="badge
-											{% if report.status == 'Paid' %}bg-success
-											{% elif report.status == 'Pending' %}bg-warning
+											{% if report.report_status == 'Sent' %}bg-success
+											{% elif report.report_status == 'New' %}bg-warning
 											{% else %}bg-secondary{% endif %}">
-											{{ report.status or 'Unknown' }}
+											{{ report.report_status or 'Unknown' }}
 										</span>
 									</td>
 								</tr>

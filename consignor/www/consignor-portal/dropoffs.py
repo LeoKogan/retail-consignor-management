@@ -47,7 +47,7 @@ def get_consignor_for_user():
 
 	consignor_name = frappe.db.get_value(
 		"Store Consignor",
-		filters={"email": user},
+		filters={"portal_user": user},
 		fieldname="name"
 	)
 
@@ -56,7 +56,7 @@ def get_consignor_for_user():
 
 	consignor_name = frappe.db.get_value(
 		"Store Consignor",
-		filters={"user": user},
+		filters={"email_id": user},
 		fieldname="name"
 	)
 

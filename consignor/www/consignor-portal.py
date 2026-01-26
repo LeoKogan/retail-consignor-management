@@ -36,10 +36,10 @@ def get_context(context):
 			filters={"consignor_id": consignor.name}
 		)
 
-		# Get pending sales reports
+		# Get pending sales reports (report_status = New)
 		context.pending_reports = frappe.db.count(
 			"Consignor Sales Report",
-			filters={"consignor_id": consignor.name, "status": "Pending"}
+			filters={"email_id": consignor.name, "report_status": "New"}
 		)
 	else:
 		context.product_count = 0
@@ -52,20 +52,20 @@ def get_consignor_for_user():
 	"""Get the Store Consignor record linked to the current user"""
 	user = frappe.session.user
 
-	# Check if user is linked to a consignor via email
+	# Check if user is linked to a consignor via portal_user
 	consignor_name = frappe.db.get_value(
 		"Store Consignor",
-		filters={"email": user},
+		filters={"portal_user": user},
 		fieldname="name"
 	)
 
 	if consignor_name:
 		return frappe.get_doc("Store Consignor", consignor_name)
 
-	# Also check user field if it exists
+	# Also check if user email matches consignor email_id
 	consignor_name = frappe.db.get_value(
 		"Store Consignor",
-		filters={"user": user},
+		filters={"email_id": user},
 		fieldname="name"
 	)
 

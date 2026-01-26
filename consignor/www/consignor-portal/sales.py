@@ -21,17 +21,17 @@ def get_context(context):
 		# Get all sales reports for this consignor
 		context.reports = frappe.get_all(
 			"Consignor Sales Report",
-			filters={"consignor_id": consignor.name},
+			filters={"email_id": consignor.name},
 			fields=[
 				"name", "report_date", "total_month_sales",
-				"consignor_earned", "store_earned", "status"
+				"total_payment_to_artisan", "consignment_rate", "report_status"
 			],
 			order_by="report_date desc"
 		)
 
 		# Calculate totals
 		context.total_sales = sum(r.total_month_sales or 0 for r in context.reports)
-		context.total_earnings = sum(r.consignor_earned or 0 for r in context.reports)
+		context.total_earnings = sum(r.total_payment_to_artisan or 0 for r in context.reports)
 
 		# Format as currency strings
 		context.total_sales = f"{context.total_sales:,.2f}"
@@ -48,7 +48,7 @@ def get_consignor_for_user():
 
 	consignor_name = frappe.db.get_value(
 		"Store Consignor",
-		filters={"email": user},
+		filters={"portal_user": user},
 		fieldname="name"
 	)
 
@@ -57,7 +57,7 @@ def get_consignor_for_user():
 
 	consignor_name = frappe.db.get_value(
 		"Store Consignor",
-		filters={"user": user},
+		filters={"email_id": user},
 		fieldname="name"
 	)
 
