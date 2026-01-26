@@ -27,8 +27,9 @@
   "application_status",
   "amended_from",
   "consignor_id",
-  "product_image",
-  "attach_product_image",
+  "product_images_section",
+  "product_images",
+  "address_section",
   "address",
   "city",
   "province",
@@ -152,14 +153,20 @@
    "label": "Consignor Id"
   },
   {
-   "fieldname": "product_image",
-   "fieldtype": "Image",
-   "label": "Product Image"
+   "fieldname": "product_images_section",
+   "fieldtype": "Section Break",
+   "label": "Product Images"
   },
   {
-   "fieldname": "attach_product_image",
-   "fieldtype": "Attach Image",
-   "label": "Attach Product Image"
+   "fieldname": "product_images",
+   "fieldtype": "Table",
+   "label": "Product Images",
+   "options": "Consignor Applicant Image"
+  },
+  {
+   "fieldname": "address_section",
+   "fieldtype": "Section Break",
+   "label": "Address"
   },
   {
    "fieldname": "address",
