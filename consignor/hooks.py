@@ -7,6 +7,19 @@ app_description = "Consignor Management System for ERPNext"
 app_email = "leo@nardo.ca"
 app_license = "MIT"
 
+# App logo for the app switcher
+app_logo_url = "/assets/consignor/images/consignor_logo.svg"
+
+# Add module to ERPNext desk
+add_to_apps_screen = [
+    {
+        "name": "consignor",
+        "logo": "/assets/consignor/images/consignor_logo.svg",
+        "title": "Consignor",
+        "route": "/app/consignor"
+    }
+]
+
 # Includes in <head>
 # ------------------
 
