@@ -1,0 +1,26 @@
+[
+  {
+    "doctype": "Consignor Applicant",
+    "first_name": "Jane",
+    "last_name": "Smith",
+    "phone_number": "403-555-1234",
+    "email_id": "jane.smith@example.com",
+    "brand_name": "Artisan Crafts Co",
+    "brand_description": "Handmade jewelry and accessories crafted from locally sourced materials. Specializing in silver earrings, necklaces, and bracelets with natural gemstones.",
+    "organization_terms": "No Organization",
+    "instagram": "@artisancraftsco",
+    "website": "https://artisancraftsco.com",
+    "application_status": "Received",
+    "address": "123 Craft Lane",
+    "city": "Calgary",
+    "province": "Alberta",
+    "postal_code": "T2P 1A1",
+    "company_name": "Artisan Crafts Co Ltd",
+    "gst": "no",
+    "payment_method": "e-transfer",
+    "e_transfer_email": "payments@artisancraftsco.com",
+    "consignor_rate": 50,
+    "consignor_fees": "Rent for the 90 days tryout period is not required.\nAfter the first 90 day period a Rent fee of $50 a month or 1.65 a day. On the 1st of the month of a 3 month period ($150).\n For Both CRAFTED Locations:\n-CMFS $25\n-CMFW $25\n",
+    "applicant_rating": 0
+  }
+]

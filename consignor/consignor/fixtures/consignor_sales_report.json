@@ -1,0 +1,27 @@
+[
+  {
+    "doctype": "Consignor Sales Report",
+    "consignor_name": "John Doe Crafts",
+    "email_id": "john.doe@example.com",
+    "artisan_payment_method": "e-transfer",
+    "report_sent": 0,
+    "consignment_rate": 55,
+    "total_month_sales": 325.00,
+    "total_gst": 16.25,
+    "total_payment_to_artisan": 178.75,
+    "month_of_sales": "December 2024",
+    "report_date": "2025-01-05",
+    "report_status": "New",
+    "summary_of_consignor_sales": [
+      {
+        "product_sku": "JDC-MCB-001",
+        "product_name": "Maple Cutting Board",
+        "quantity_sold": 5,
+        "unit_price": 65.00,
+        "total_amount": 325.00,
+        "consignor_share": 178.75,
+        "store_share": 146.25
+      }
+    ]
+  }
+]

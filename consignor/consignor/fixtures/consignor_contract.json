@@ -1,0 +1,13 @@
+[
+  {
+    "doctype": "Consignor Contract",
+    "is_signed": 0,
+    "brand_name": "jane.smith@example.com",
+    "status": "Unsigned",
+    "fulfilment_status": "N/A",
+    "start_date": "2025-01-01",
+    "end_date": "2025-12-31",
+    "contract_terms": "<h3>CONSIGNMENT AGREEMENT</h3><p>This Consignment Agreement is entered into between CRAFTED (\"Store\") and the Consignor.</p><h4>1. TERMS</h4><p>The consignment period shall be for one (1) year from the start date, automatically renewing unless either party provides 30 days written notice.</p><h4>2. COMMISSION</h4><p>The Store shall retain 45% of the retail selling price of each item sold. The Consignor shall receive 55% of the retail selling price.</p><h4>3. PAYMENT</h4><p>Payments to the Consignor shall be made monthly, by the 15th of each month for the previous month's sales.</p><h4>4. PRICING</h4><p>The Consignor shall set retail prices for all items. The Store reserves the right to discount items by up to 20% during promotional periods.</p><h4>5. LIABILITY</h4><p>The Store shall exercise reasonable care in handling consigned items but shall not be liable for loss or damage beyond the wholesale value of the item.</p>",
+    "requires_fulfilment": 0
+  }
+]

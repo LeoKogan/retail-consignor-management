@@ -110,6 +110,23 @@ website_route_rules = [
 #   "filters": "consignor.utils.jinja_filters"
 # }
 
+# Fixtures
+# --------
+# Fixtures are automatically imported when running bench migrate or bench install-app
+# Load order matters for fixtures with dependencies
+
+fixtures = [
+    {"dt": "Outlets", "filters": []},
+    {"dt": "Consignor Fees", "filters": []},
+    {"dt": "Space for Rental", "filters": []},
+    {"dt": "Consignor Applicant", "filters": []},
+    {"dt": "Store Consignor", "filters": []},
+    {"dt": "Consignor Product", "filters": []},
+    {"dt": "Consignor Dropoff", "filters": []},
+    {"dt": "Consignor Sales Report", "filters": []},
+    {"dt": "Consignor Contract", "filters": []},
+]
+
 # Installation
 # ------------
 

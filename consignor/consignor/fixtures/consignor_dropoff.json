@@ -1,0 +1,33 @@
+[
+  {
+    "doctype": "Consignor Dropoff",
+    "naming_series": "DROP-.YYYY.-",
+    "consignor": "john.doe@example.com",
+    "dropoff_date": "2025-01-15 10:30:00",
+    "status": "Completed",
+    "location_name": "CRAFTED Main Street",
+    "address": "100 Main Street",
+    "city": "Calgary",
+    "state": "Alberta",
+    "country": "Canada",
+    "postal_code": "T2P 1A1",
+    "total_items": 3,
+    "estimated_value": 195.00,
+    "actual_value": 195.00,
+    "notes": "<p>Initial product dropoff for Q1 2025. All items in excellent condition.</p>",
+    "items_section": [
+      {
+        "item_description": "Maple Cutting Board - Large",
+        "quantity": 2,
+        "estimated_value": 130.00,
+        "condition": "New"
+      },
+      {
+        "item_description": "Oak Coaster Set (4 pcs)",
+        "quantity": 1,
+        "estimated_value": 65.00,
+        "condition": "New"
+      }
+    ]
+  }
+]

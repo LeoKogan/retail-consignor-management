@@ -1,0 +1,9 @@
+[
+  {
+    "doctype": "Consignor Fees",
+    "fee_name": "Monthly Shelf Rental",
+    "fee_description": "Monthly rental fee for one shelf space at any CRAFTED location",
+    "fee_frecuency": "Monthly",
+    "fee_cost": 50.00
+  }
+]

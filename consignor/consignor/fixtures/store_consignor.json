@@ -1,0 +1,30 @@
+[
+  {
+    "doctype": "Store Consignor",
+    "first_name": "John",
+    "last_name": "Doe",
+    "email_id": "john.doe@example.com",
+    "mobile_number": "403-555-9876",
+    "phone_number": "403-555-9876",
+    "instagram": "@johndoecrafts",
+    "website": "https://johndoecrafts.com",
+    "address": "456 Maker Street",
+    "city": "Calgary",
+    "province": "Alberta",
+    "postal_code": "T2N 2B2",
+    "company_name": "John Doe Crafts Inc",
+    "brand_name": "",
+    "brand_description": "Handcrafted wooden home decor items including cutting boards, coasters, and decorative signs made from reclaimed Alberta wood.",
+    "payment_method": "e-transfer",
+    "e_transfer_email": "pay@johndoecrafts.com",
+    "consignor_rate": 55,
+    "gst": "yes",
+    "gst_number": "123456789RT0001",
+    "enabled": 1,
+    "prefix": "JDC",
+    "consignor_category": "Home",
+    "contract_status": "Doing Business",
+    "active_vend": 1,
+    "consignor_vend_id": "john.doe@example.com"
+  }
+]

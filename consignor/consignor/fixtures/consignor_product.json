@@ -1,0 +1,26 @@
+[
+  {
+    "doctype": "Consignor Product",
+    "product_name": "Maple Cutting Board",
+    "has_variant": 0,
+    "consignor_code": "JDC",
+    "product_sku": "JDC-MCB-001",
+    "product_sell_price": 65.00,
+    "brand": "",
+    "email_id": "john.doe@example.com",
+    "product_description": "<p>Beautiful handcrafted cutting board made from locally sourced maple wood. Perfect for food preparation or as a serving board for cheese and charcuterie.</p><ul><li>Dimensions: 12\" x 8\" x 1\"</li><li>Food safe mineral oil finish</li><li>Hand wash only</li></ul>",
+    "can_be_shipped": 1,
+    "can_be_sold_online": 1,
+    "status": "Active",
+    "weight_unit": "Gram",
+    "weight": 450,
+    "dimensions_unit": "Centimeter",
+    "width": 20,
+    "height": 2.5,
+    "length": 30,
+    "quantity_in_stock": 5,
+    "sync_with_vend": 0,
+    "product_latest_state": "New Product",
+    "active": 1
+  }
+]

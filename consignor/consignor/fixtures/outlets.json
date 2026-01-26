@@ -1,0 +1,12 @@
+[
+  {
+    "doctype": "Outlets",
+    "outlet_name": "CRAFTED Main Street",
+    "outlet_address": "",
+    "branch": "",
+    "outlet_color": "#4CAF50",
+    "status": "Open",
+    "outlet_id": "OUT-001",
+    "shopify_id": "SHOP-001"
+  }
+]
