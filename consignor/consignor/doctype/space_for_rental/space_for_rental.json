@@ -1,0 +1,75 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "format:{space_name} at {outlet}",
+ "creation": "2025-12-26 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "space_name",
+  "rental_price",
+  "outlet",
+  "space_type"
+ ],
+ "fields": [
+  {
+   "fieldname": "space_name",
+   "fieldtype": "Data",
+   "label": "Space Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "rental_price",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Rental Price",
+   "non_negative": 1,
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "fieldname": "outlet",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Outlet",
+   "options": "Outlets",
+   "reqd": 1
+  },
+  {
+   "default": "Shelf",
+   "fieldname": "space_type",
+   "fieldtype": "Select",
+   "label": "Space Type",
+   "options": "Shelf\nSquare footage\nWarehouse\nWall Space\nWindow space",
+   "reqd": 1,
+   "sort_options": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2025-12-26 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Consignor",
+ "name": "Space for Rental",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
