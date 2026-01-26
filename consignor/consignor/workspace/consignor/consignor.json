@@ -1,6 +1,23 @@
 {
- "charts": [],
- "content": "[{\"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"type\": \"header\", \"data\": {\"text\": \"Reports & Masters\", \"level\": 4, \"col\": 12}}]",
+ "charts": [
+  {
+   "chart_name": "Applications by Status",
+   "label": "Applications by Status"
+  },
+  {
+   "chart_name": "Consignors by Status",
+   "label": "Consignors by Status"
+  },
+  {
+   "chart_name": "Dropoffs by Status",
+   "label": "Dropoffs by Status"
+  },
+  {
+   "chart_name": "Monthly Sales Trend",
+   "label": "Monthly Sales Trend"
+  }
+ ],
+ "content": "[{\"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Consignor Management</b></span>\", \"col\": 12}}, {\"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"type\": \"header\", \"data\": {\"text\": \"Quick Actions\", \"level\": 4, \"col\": 12}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Applicant\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Consignor\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Product\", \"col\": 3}}, {\"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Dropoff\", \"col\": 3}}, {\"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"type\": \"header\", \"data\": {\"text\": \"Key Metrics\", \"level\": 4, \"col\": 12}}, {\"type\": \"number_card\", \"data\": {\"number_card_name\": \"Total Applicants\", \"col\": 3}}, {\"type\": \"number_card\", \"data\": {\"number_card_name\": \"Active Consignors\", \"col\": 3}}, {\"type\": \"number_card\", \"data\": {\"number_card_name\": \"Total Products\", \"col\": 3}}, {\"type\": \"number_card\", \"data\": {\"number_card_name\": \"Pending Dropoffs\", \"col\": 3}}, {\"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"type\": \"header\", \"data\": {\"text\": \"Analytics\", \"level\": 4, \"col\": 12}}, {\"type\": \"chart\", \"data\": {\"chart_name\": \"Applications by Status\", \"col\": 6}}, {\"type\": \"chart\", \"data\": {\"chart_name\": \"Consignors by Status\", \"col\": 6}}, {\"type\": \"chart\", \"data\": {\"chart_name\": \"Dropoffs by Status\", \"col\": 6}}, {\"type\": \"chart\", \"data\": {\"chart_name\": \"Monthly Sales Trend\", \"col\": 6}}, {\"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"type\": \"header\", \"data\": {\"text\": \"Reports & Masters\", \"level\": 4, \"col\": 12}}]",
  "creation": "2025-12-26 00:00:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -15,50 +32,80 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Applicants Consignor",
+   "label": "Consignor Applicant",
    "link_count": 0,
    "link_to": "Consignor Applicant",
    "link_type": "DocType",
-   "onboard": 0,
+   "onboard": 1,
    "type": "Link"
   },
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Consignors",
+   "label": "Store Consignor",
    "link_count": 0,
    "link_to": "Store Consignor",
    "link_type": "DocType",
-   "onboard": 0,
+   "onboard": 1,
    "type": "Link"
   },
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Drop off",
-   "link_count": 0,
-   "link_to": "Consignor Dropoff",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Consignor Products",
+   "label": "Consignor Product",
    "link_count": 0,
    "link_to": "Consignor Product",
    "link_type": "DocType",
-   "onboard": 0,
+   "onboard": 1,
    "type": "Link"
   },
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Consignor Sales Reports",
+   "label": "Consignor Dropoff",
+   "link_count": 0,
+   "link_to": "Consignor Dropoff",
+   "link_type": "DocType",
+   "onboard": 1,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Consignor Sales Report",
    "link_count": 0,
    "link_to": "Consignor Sales Report",
    "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Consignor Sales Summary",
+   "link_count": 0,
+   "link_to": "Consignor Sales Summary",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Product Inventory Report",
+   "link_count": 0,
+   "link_to": "Product Inventory Report",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Applicant Pipeline Report",
+   "link_count": 0,
+   "link_to": "Applicant Pipeline Report",
+   "link_type": "Report",
    "onboard": 0,
    "type": "Link"
   }
@@ -67,13 +114,55 @@
  "modified_by": "Administrator",
  "module": "Consignor",
  "name": "Consignor",
- "number_cards": [],
+ "number_cards": [
+  {
+   "number_card_name": "Total Applicants"
+  },
+  {
+   "number_card_name": "Active Consignors"
+  },
+  {
+   "number_card_name": "Total Products"
+  },
+  {
+   "number_card_name": "Pending Dropoffs"
+  }
+ ],
  "owner": "Administrator",
  "parent_page": "",
  "public": 1,
  "quick_lists": [],
  "roles": [],
  "sequence_id": 35,
- "shortcuts": [],
+ "shortcuts": [
+  {
+   "color": "Blue",
+   "doc_view": "New",
+   "label": "New Applicant",
+   "link_to": "Consignor Applicant",
+   "type": "DocType"
+  },
+  {
+   "color": "Green",
+   "doc_view": "New",
+   "label": "New Consignor",
+   "link_to": "Store Consignor",
+   "type": "DocType"
+  },
+  {
+   "color": "Orange",
+   "doc_view": "New",
+   "label": "New Product",
+   "link_to": "Consignor Product",
+   "type": "DocType"
+  },
+  {
+   "color": "Yellow",
+   "doc_view": "New",
+   "label": "New Dropoff",
+   "link_to": "Consignor Dropoff",
+   "type": "DocType"
+  }
+ ],
  "title": "Consignor"
 }
