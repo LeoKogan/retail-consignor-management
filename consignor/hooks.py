@@ -20,6 +20,43 @@ add_to_apps_screen = [
     }
 ]
 
+# Website Portal Menu
+# -------------------
+# Add portal menu items for logged-in consignors
+
+standard_portal_menu_items = [
+    {
+        "title": "Consignor Portal",
+        "route": "/consignor-portal",
+        "role": "Customer"
+    },
+    {
+        "title": "My Products",
+        "route": "/consignor-portal/products",
+        "role": "Customer"
+    },
+    {
+        "title": "Sales Reports",
+        "route": "/consignor-portal/sales",
+        "role": "Customer"
+    },
+    {
+        "title": "Dropoff History",
+        "route": "/consignor-portal/dropoffs",
+        "role": "Customer"
+    }
+]
+
+# Website Route Rules
+# -------------------
+# Define custom route rules for the website
+
+website_route_rules = [
+    {"from_route": "/consignor-application", "to_route": "consignor-application"},
+    {"from_route": "/consignor-portal", "to_route": "consignor-portal"},
+    {"from_route": "/consignor-portal/<path:app_path>", "to_route": "consignor-portal"},
+]
+
 # Includes in <head>
 # ------------------
 

@@ -1,0 +1,116 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="container py-4">
+	<div class="row mb-4">
+		<div class="col-12">
+			<h1>Welcome, {{ consignor.consignor_name or frappe.session.user }}</h1>
+			<p class="text-muted">Consignor Dashboard</p>
+		</div>
+	</div>
+
+	<!-- Quick Stats -->
+	<div class="row mb-4">
+		<div class="col-md-3 mb-3">
+			<div class="card h-100">
+				<div class="card-body text-center">
+					<h3 class="text-primary">{{ product_count }}</h3>
+					<p class="text-muted mb-0">Total Products</p>
+				</div>
+			</div>
+		</div>
+		<div class="col-md-3 mb-3">
+			<div class="card h-100">
+				<div class="card-body text-center">
+					<h3 class="text-success">{{ active_products }}</h3>
+					<p class="text-muted mb-0">Active Products</p>
+				</div>
+			</div>
+		</div>
+		<div class="col-md-3 mb-3">
+			<div class="card h-100">
+				<div class="card-body text-center">
+					<h3 class="text-info">{{ total_dropoffs }}</h3>
+					<p class="text-muted mb-0">Total Dropoffs</p>
+				</div>
+			</div>
+		</div>
+		<div class="col-md-3 mb-3">
+			<div class="card h-100">
+				<div class="card-body text-center">
+					<h3 class="text-warning">{{ pending_reports }}</h3>
+					<p class="text-muted mb-0">Pending Reports</p>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- Quick Links -->
+	<div class="row mb-4">
+		<div class="col-12">
+			<h4>Quick Links</h4>
+		</div>
+		<div class="col-md-4 mb-3">
+			<a href="/consignor-portal/products" class="card h-100 text-decoration-none">
+				<div class="card-body">
+					<h5 class="card-title">My Products</h5>
+					<p class="card-text text-muted">View and manage your product listings</p>
+				</div>
+			</a>
+		</div>
+		<div class="col-md-4 mb-3">
+			<a href="/consignor-portal/sales" class="card h-100 text-decoration-none">
+				<div class="card-body">
+					<h5 class="card-title">Sales Reports</h5>
+					<p class="card-text text-muted">View your monthly sales reports</p>
+				</div>
+			</a>
+		</div>
+		<div class="col-md-4 mb-3">
+			<a href="/consignor-portal/dropoffs" class="card h-100 text-decoration-none">
+				<div class="card-body">
+					<h5 class="card-title">Dropoff History</h5>
+					<p class="card-text text-muted">View your product dropoff history</p>
+				</div>
+			</a>
+		</div>
+	</div>
+
+	<!-- Consignor Info -->
+	{% if consignor %}
+	<div class="row">
+		<div class="col-12">
+			<h4>Your Information</h4>
+		</div>
+		<div class="col-md-6">
+			<div class="card">
+				<div class="card-body">
+					<table class="table table-borderless mb-0">
+						<tr>
+							<td class="text-muted">Consignor ID:</td>
+							<td>{{ consignor.name }}</td>
+						</tr>
+						<tr>
+							<td class="text-muted">Brand:</td>
+							<td>{{ consignor.brand or '-' }}</td>
+						</tr>
+						<tr>
+							<td class="text-muted">Status:</td>
+							<td>
+								<span class="badge {% if consignor.status == 'Active' %}bg-success{% else %}bg-secondary{% endif %}">
+									{{ consignor.status }}
+								</span>
+							</td>
+						</tr>
+						<tr>
+							<td class="text-muted">Consignment Rate:</td>
+							<td>{{ consignor.consignment_rate }}%</td>
+						</tr>
+					</table>
+				</div>
+			</div>
+		</div>
+	</div>
+	{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,95 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="container py-4">
+	<div class="row mb-4">
+		<div class="col">
+			<nav aria-label="breadcrumb">
+				<ol class="breadcrumb">
+					<li class="breadcrumb-item"><a href="/consignor-portal">Dashboard</a></li>
+					<li class="breadcrumb-item active">My Products</li>
+				</ol>
+			</nav>
+			<h1>My Products</h1>
+			<p class="text-muted">View all your consigned products</p>
+		</div>
+	</div>
+
+	<!-- Filters -->
+	<div class="row mb-4">
+		<div class="col-md-4">
+			<select class="form-select" id="status-filter" onchange="filterProducts()">
+				<option value="">All Statuses</option>
+				<option value="Synced">Synced</option>
+				<option value="New Product">New Product</option>
+				<option value="Failed">Failed</option>
+			</select>
+		</div>
+	</div>
+
+	<!-- Products Table -->
+	<div class="row">
+		<div class="col-12">
+			<div class="card">
+				<div class="card-body">
+					{% if products %}
+					<div class="table-responsive">
+						<table class="table table-hover">
+							<thead>
+								<tr>
+									<th>SKU</th>
+									<th>Product Name</th>
+									<th>Brand</th>
+									<th>Price</th>
+									<th>Status</th>
+									<th>Active</th>
+								</tr>
+							</thead>
+							<tbody>
+								{% for product in products %}
+								<tr>
+									<td>{{ product.product_sku or product.name }}</td>
+									<td>{{ product.product_name }}</td>
+									<td>{{ product.brand or '-' }}</td>
+									<td>${{ product.sale_price or '0.00' }}</td>
+									<td>
+										<span class="badge
+											{% if product.vend_status == 'Synced' %}bg-success
+											{% elif product.vend_status == 'New Product' %}bg-info
+											{% elif product.vend_status == 'Failed' %}bg-danger
+											{% else %}bg-secondary{% endif %}">
+											{{ product.vend_status or 'Unknown' }}
+										</span>
+									</td>
+									<td>
+										{% if product.is_active %}
+										<span class="badge bg-success">Active</span>
+										{% else %}
+										<span class="badge bg-secondary">Inactive</span>
+										{% endif %}
+									</td>
+								</tr>
+								{% endfor %}
+							</tbody>
+						</table>
+					</div>
+					{% else %}
+					<div class="text-center py-5">
+						<p class="text-muted">No products found.</p>
+					</div>
+					{% endif %}
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- Summary -->
+	<div class="row mt-4">
+		<div class="col-12">
+			<p class="text-muted">
+				Showing {{ products | length }} product(s)
+			</p>
+		</div>
+	</div>
+</div>
+{% endblock %}

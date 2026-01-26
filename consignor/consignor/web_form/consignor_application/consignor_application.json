@@ -1,0 +1,174 @@
+{
+ "allow_comments": 0,
+ "allow_delete": 0,
+ "allow_edit": 0,
+ "allow_incomplete": 0,
+ "allow_multiple": 0,
+ "allow_print": 0,
+ "anonymous": 1,
+ "apply_document_permissions": 0,
+ "creation": "2025-12-26 00:00:00.000000",
+ "doc_type": "Consignor Applicant",
+ "docstatus": 0,
+ "doctype": "Web Form",
+ "idx": 0,
+ "introduction_text": "<h3>Become a Consignor</h3>\n<p>Thank you for your interest in becoming a consignor! Please fill out the application form below and we will review your submission.</p>\n<p>Fields marked with <span class=\"text-danger\">*</span> are required.</p>",
+ "is_standard": 1,
+ "login_required": 0,
+ "max_attachment_size": 10,
+ "modified": "2025-12-26 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Consignor",
+ "name": "consignor-application",
+ "owner": "Administrator",
+ "published": 1,
+ "route": "consignor-application",
+ "show_sidebar": 0,
+ "success_message": "Thank you for your application! We will review it and get back to you soon.",
+ "success_url": "/consignor-application-success",
+ "title": "Consignor Application",
+ "web_form_fields": [
+  {
+   "fieldname": "first_name",
+   "fieldtype": "Data",
+   "label": "First Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "last_name",
+   "fieldtype": "Data",
+   "label": "Last Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "email_id",
+   "fieldtype": "Data",
+   "label": "Email Address",
+   "options": "Email",
+   "reqd": 1
+  },
+  {
+   "fieldname": "phone_number",
+   "fieldtype": "Data",
+   "label": "Phone Number",
+   "options": "Phone",
+   "reqd": 1
+  },
+  {
+   "fieldname": "",
+   "fieldtype": "Section Break",
+   "label": "Brand Information"
+  },
+  {
+   "fieldname": "brand_name",
+   "fieldtype": "Data",
+   "label": "Brand Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "brand_description",
+   "fieldtype": "Text",
+   "label": "Products / Brand Description",
+   "reqd": 1
+  },
+  {
+   "fieldname": "instagram",
+   "fieldtype": "Data",
+   "label": "Instagram Handle"
+  },
+  {
+   "fieldname": "website",
+   "fieldtype": "Data",
+   "label": "Website"
+  },
+  {
+   "fieldname": "",
+   "fieldtype": "Section Break",
+   "label": "Address"
+  },
+  {
+   "fieldname": "address",
+   "fieldtype": "Data",
+   "label": "Street Address",
+   "reqd": 1
+  },
+  {
+   "fieldname": "city",
+   "fieldtype": "Data",
+   "label": "City/Town",
+   "reqd": 1
+  },
+  {
+   "fieldname": "province",
+   "fieldtype": "Data",
+   "label": "State/Province",
+   "reqd": 1
+  },
+  {
+   "fieldname": "postal_code",
+   "fieldtype": "Data",
+   "label": "Postal Code",
+   "reqd": 1
+  },
+  {
+   "fieldname": "",
+   "fieldtype": "Section Break",
+   "label": "Business Information"
+  },
+  {
+   "fieldname": "company_name",
+   "fieldtype": "Data",
+   "label": "Company/Business Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "gst",
+   "fieldtype": "Select",
+   "label": "Do you collect GST?",
+   "options": "no\nyes",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.gst == 'yes'",
+   "fieldname": "gst_number",
+   "fieldtype": "Data",
+   "label": "GST Number"
+  },
+  {
+   "fieldname": "",
+   "fieldtype": "Section Break",
+   "label": "Payment Information"
+  },
+  {
+   "fieldname": "payment_method",
+   "fieldtype": "Select",
+   "label": "Preferred Payment Method",
+   "options": "e-transfer\nEFT\nStore Credit\nCredit Card",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.payment_method == 'e-transfer'",
+   "fieldname": "e_transfer_email",
+   "fieldtype": "Data",
+   "label": "E-transfer Email"
+  },
+  {
+   "depends_on": "eval:doc.payment_method == 'EFT'",
+   "fieldname": "bank_institution_number",
+   "fieldtype": "Data",
+   "label": "Bank Institution Number"
+  },
+  {
+   "depends_on": "eval:doc.payment_method == 'EFT'",
+   "fieldname": "bank_transit_number",
+   "fieldtype": "Data",
+   "label": "Bank Transit Number"
+  },
+  {
+   "depends_on": "eval:doc.payment_method == 'EFT'",
+   "fieldname": "bank_account_number",
+   "fieldtype": "Data",
+   "label": "Bank Account Number"
+  }
+ ]
+}
