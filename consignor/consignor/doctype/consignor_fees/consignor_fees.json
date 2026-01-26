@@ -1,0 +1,75 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:fee_name",
+ "creation": "2025-12-26 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "fee_name",
+  "fee_description",
+  "fee_frecuency",
+  "fee_cost"
+ ],
+ "fields": [
+  {
+   "fieldname": "fee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Fee Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "fee_description",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Description",
+   "reqd": 1
+  },
+  {
+   "default": "Monthly",
+   "fieldname": "fee_frecuency",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Frecuency",
+   "options": "Monthly\nDaily\nWeekly\nQuarterly\nYearly",
+   "reqd": 1,
+   "sort_options": 1
+  },
+  {
+   "fieldname": "fee_cost",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Cost",
+   "precision": "2",
+   "reqd": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2025-12-26 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Consignor",
+ "name": "Consignor Fees",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
