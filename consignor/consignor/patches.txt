@@ -1,0 +1,3 @@
+# Patches for Consignor App
+# Format: app_name.patches.patch_module.patch_function
+
