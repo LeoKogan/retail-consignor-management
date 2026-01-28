@@ -2,8 +2,81 @@
 # For license information, please see license.txt
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
+import re
 
 
 class StoreConsignor(Document):
-    pass
+    def validate(self):
+        """Validate phone number, postal code, Instagram, and website formats."""
+        self.validate_phone_number()
+        self.validate_mobile_number()
+        self.validate_postal_code()
+        self.validate_instagram()
+        self.validate_website()
+
+    def validate_phone_number(self):
+        """Validate and format phone number to +1-XXX-XXX-XXXX format."""
+        if not self.phone_number or not self.phone_number.strip():
+            frappe.throw(_("Phone number cannot be empty."))
+
+        # Remove spaces, parentheses, dashes, and +1 prefix
+        sanitized = re.sub(r'[\s()\-]', '', self.phone_number)
+        sanitized = re.sub(r'^\+1', '', sanitized)
+
+        if not re.match(r'^\d{10}$', sanitized):
+            frappe.throw(_("Phone number should contain exactly 10 digits (222-333-4444 or +1-222-333-4444)."))
+
+        self.phone_number = f"+1-{sanitized[:3]}-{sanitized[3:6]}-{sanitized[6:10]}"
+
+    def validate_mobile_number(self):
+        """Validate and format mobile number, defaulting to phone number if empty."""
+        mobile_to_format = self.mobile_number if self.mobile_number and self.mobile_number.strip() else self.phone_number
+
+        if not mobile_to_format:
+            frappe.throw(_("Mobile number cannot be empty."))
+
+        # Remove spaces, parentheses, dashes, and +1 prefix
+        sanitized = re.sub(r'[\s()\-]', '', mobile_to_format)
+        sanitized = re.sub(r'^\+1', '', sanitized)
+
+        if not re.match(r'^\d{10}$', sanitized):
+            frappe.throw(_("Mobile number should contain exactly 10 digits (222-333-4444 or +1-222-333-4444)."))
+
+        self.mobile_number = f"+1-{sanitized[:3]}-{sanitized[3:6]}-{sanitized[6:10]}"
+
+    def validate_postal_code(self):
+        """Validate Canadian postal code format (A1A 1A1)."""
+        if not self.postal_code:
+            frappe.throw(_("Postal code cannot be empty."))
+
+        self.postal_code = self.postal_code.upper()
+        pattern = r'^[A-Z]\d[A-Z]\s*\d[A-Z]\d$'
+
+        if not re.match(pattern, self.postal_code):
+            frappe.throw(_("Postal code should be in the format A1A 1A1."))
+
+    def validate_instagram(self):
+        """Validate Instagram handle format."""
+        if self.instagram and self.instagram.strip():
+            pattern = r'^@?[a-zA-Z0-9._]*$'
+            if not re.match(pattern, self.instagram):
+                frappe.throw(_("Instagram Handle {0} cannot contain special characters.").format(self.instagram))
+
+    def validate_website(self):
+        """Validate and normalize website URL."""
+        if self.website and self.website.strip():
+            website = self.website.strip()
+
+            # Add http:// if no protocol specified
+            if not re.match(r'^https?://', website, re.IGNORECASE):
+                website = 'http://' + website
+
+            # Basic URL validation pattern
+            pattern = r'^(https?://)?((([a-z\d]([a-z\d-]*[a-z\d])*)\.)+[a-z]{2,}|((\d{1,3}\.){3}\d{1,3}))(:\d+)?(/[-a-z\d%_.~+]*)*(\?[;&a-z\d%_.~+=-]*)?(#[-a-z\d_]*)?$'
+
+            if not re.match(pattern, website, re.IGNORECASE):
+                frappe.throw(_("Website URL {0} is not in the correct format.").format(website))
+
+            self.website = website

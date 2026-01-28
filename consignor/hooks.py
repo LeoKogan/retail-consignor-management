@@ -179,24 +179,14 @@ fixtures = [
 
 # Scheduled Tasks
 # ---------------
+# Send sales reports to consignors daily and generate fees report
 
-# scheduler_events = {
-#   "all": [
-#       "consignor.tasks.all"
-#   ],
-#   "daily": [
-#       "consignor.tasks.daily"
-#   ],
-#   "hourly": [
-#       "consignor.tasks.hourly"
-#   ],
-#   "weekly": [
-#       "consignor.tasks.weekly"
-#   ],
-#   "monthly": [
-#       "consignor.tasks.monthly"
-#   ],
-# }
+scheduler_events = {
+    "daily": [
+        "consignor.consignor.tasks.send_reports_to_consignors",
+        "consignor.consignor.tasks.generate_consignor_fees_report"
+    ],
+}
 
 # Testing
 # -------
