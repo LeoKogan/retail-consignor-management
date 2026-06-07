@@ -1,0 +1,2 @@
+# Copyright (c) 2025, Nardo and contributors
+# For license information, please see license.txt

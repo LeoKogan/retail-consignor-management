@@ -12,7 +12,7 @@
  "docstatus": 0,
  "doctype": "Web Form",
  "idx": 0,
- "introduction_text": "<h3>Become a Consignor</h3>\n<p>Thank you for your interest in becoming a consignor! Please fill out the application form below and we will review your submission.</p>\n<p>Fields marked with <span class=\"text-danger\">*</span> are required.</p>",
+ "introduction_text": "<div class=\"text-center mb-4\">\n<h2>Become a CRAFTED Consignor</h2>\n<p class=\"lead\">Join our community of local artisans and makers!</p>\n</div>\n<p>Thank you for your interest in becoming a consignor at CRAFTED. We're always looking for unique, locally-made products to feature in our stores.</p>\n<p><strong>What we're looking for:</strong></p>\n<ul>\n<li>Handmade or locally-designed products</li>\n<li>High-quality craftsmanship</li>\n<li>Unique items that tell a story</li>\n</ul>\n<p>Please fill out the application form below. Fields marked with <span class=\"text-danger\">*</span> are required.</p>\n<hr>",
  "is_standard": 1,
  "login_required": 0,
  "max_attachment_size": 10,
@@ -24,10 +24,15 @@
  "published": 1,
  "route": "consignor-application",
  "show_sidebar": 0,
- "success_message": "Thank you for your application! We will review it and get back to you soon.",
+ "success_message": "Thank you for your application! We will review it and get back to you within 5-7 business days.",
  "success_url": "/consignor-application-success",
  "title": "Consignor Application",
  "web_form_fields": [
+  {
+   "fieldname": "",
+   "fieldtype": "Section Break",
+   "label": "Personal Information"
+  },
   {
    "fieldname": "first_name",
    "fieldtype": "Data",
@@ -41,6 +46,11 @@
    "reqd": 1
   },
   {
+   "fieldname": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "We'll use this email to contact you about your application",
    "fieldname": "email_id",
    "fieldtype": "Data",
    "label": "Email Address",
@@ -48,6 +58,7 @@
    "reqd": 1
   },
   {
+   "description": "Format: 403-555-1234",
    "fieldname": "phone_number",
    "fieldtype": "Data",
    "label": "Phone Number",
@@ -60,26 +71,52 @@
    "label": "Brand Information"
   },
   {
+   "description": "The name your products will be sold under",
    "fieldname": "brand_name",
    "fieldtype": "Data",
    "label": "Brand Name",
    "reqd": 1
   },
   {
+   "fieldname": "organization_terms",
+   "fieldtype": "Select",
+   "label": "Are you part of an organization?",
+   "options": "No Organization\nAWCS"
+  },
+  {
+   "description": "Tell us about your products, materials, and what makes them unique (minimum 50 characters)",
    "fieldname": "brand_description",
    "fieldtype": "Text",
    "label": "Products / Brand Description",
    "reqd": 1
   },
   {
+   "fieldname": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "e.g., @yourbrand (optional)",
    "fieldname": "instagram",
    "fieldtype": "Data",
    "label": "Instagram Handle"
   },
   {
+   "description": "Your website or online shop (optional)",
    "fieldname": "website",
    "fieldtype": "Data",
    "label": "Website"
+  },
+  {
+   "fieldname": "",
+   "fieldtype": "Section Break",
+   "label": "Product Images"
+  },
+  {
+   "description": "Upload 3-5 photos of your products. Accepted formats: JPG, PNG (max 10MB each)",
+   "fieldname": "product_images",
+   "fieldtype": "Table",
+   "label": "Product Photos",
+   "options": "Consignor Applicant Image"
   },
   {
    "fieldname": "",
@@ -99,12 +136,18 @@
    "reqd": 1
   },
   {
+   "fieldname": "",
+   "fieldtype": "Column Break"
+  },
+  {
    "fieldname": "province",
-   "fieldtype": "Data",
-   "label": "State/Province",
+   "fieldtype": "Select",
+   "label": "Province/Territory",
+   "options": "\nAlberta\nBritish Columbia\nManitoba\nNew Brunswick\nNewfoundland and Labrador\nNova Scotia\nOntario\nPrince Edward Island\nQuebec\nSaskatchewan\nNorthwest Territories\nNunavut\nYukon",
    "reqd": 1
   },
   {
+   "description": "Format: A1A 1A1",
    "fieldname": "postal_code",
    "fieldtype": "Data",
    "label": "Postal Code",
@@ -116,6 +159,7 @@
    "label": "Business Information"
   },
   {
+   "description": "Your registered business name (if different from brand name)",
    "fieldname": "company_name",
    "fieldtype": "Data",
    "label": "Company/Business Name",
@@ -132,7 +176,8 @@
    "depends_on": "eval:doc.gst == 'yes'",
    "fieldname": "gst_number",
    "fieldtype": "Data",
-   "label": "GST Number"
+   "label": "GST Number",
+   "mandatory_depends_on": "eval:doc.gst == 'yes'"
   },
   {
    "fieldname": "",
@@ -140,35 +185,48 @@
    "label": "Payment Information"
   },
   {
+   "description": "How would you like to receive your payments?",
    "fieldname": "payment_method",
    "fieldtype": "Select",
    "label": "Preferred Payment Method",
-   "options": "e-transfer\nEFT\nStore Credit\nCredit Card",
+   "options": "e-transfer\nEFT\nStore Credit",
    "reqd": 1
   },
   {
    "depends_on": "eval:doc.payment_method == 'e-transfer'",
+   "description": "Email address for receiving e-transfers",
    "fieldname": "e_transfer_email",
    "fieldtype": "Data",
-   "label": "E-transfer Email"
+   "label": "E-transfer Email",
+   "mandatory_depends_on": "eval:doc.payment_method == 'e-transfer'"
+  },
+  {
+   "fieldname": "",
+   "fieldtype": "Column Break"
   },
   {
    "depends_on": "eval:doc.payment_method == 'EFT'",
+   "description": "3 digits",
    "fieldname": "bank_institution_number",
    "fieldtype": "Data",
-   "label": "Bank Institution Number"
+   "label": "Bank Institution Number",
+   "mandatory_depends_on": "eval:doc.payment_method == 'EFT'"
   },
   {
    "depends_on": "eval:doc.payment_method == 'EFT'",
+   "description": "5 digits",
    "fieldname": "bank_transit_number",
    "fieldtype": "Data",
-   "label": "Bank Transit Number"
+   "label": "Bank Transit Number",
+   "mandatory_depends_on": "eval:doc.payment_method == 'EFT'"
   },
   {
    "depends_on": "eval:doc.payment_method == 'EFT'",
+   "description": "7-12 digits",
    "fieldname": "bank_account_number",
    "fieldtype": "Data",
-   "label": "Bank Account Number"
+   "label": "Bank Account Number",
+   "mandatory_depends_on": "eval:doc.payment_method == 'EFT'"
   }
  ]
 }

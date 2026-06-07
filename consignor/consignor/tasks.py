@@ -164,7 +164,7 @@ def generate_consignor_fees_report():
         # Fetch child table data for each consignor
         fees = frappe.get_all(
             'Consignor Scheduled Fees',
-            fields=['consignor_fee_name', 'first_payment_date', 'frecuency', 'amount'],
+            fields=['consignor_fee_name', 'first_payment_date', 'frequency', 'amount'],
             filters={'parent': cons.name}
         )
         for fee in fees:
@@ -173,7 +173,7 @@ def generate_consignor_fees_report():
                 cons.email_id,
                 fee.consignor_fee_name,
                 str(fee.first_payment_date) if fee.first_payment_date else "",
-                fee.frecuency,
+                fee.frequency,
                 str(fee.amount) if fee.amount else "0"
             ])
 

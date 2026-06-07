@@ -112,23 +112,22 @@ app_version = "0.0.1"
 # Scheduled Tasks
 # ---------------
 
-# scheduler_events = {
-#   "all": [
-#       "consignor.tasks.all"
-#   ],
-#   "daily": [
-#       "consignor.tasks.daily"
-#   ],
-#   "hourly": [
-#       "consignor.tasks.hourly"
-#   ],
-#   "weekly": [
-#       "consignor.tasks.weekly"
-#   ],
-#   "monthly": [
-#       "consignor.tasks.monthly"
-#   ],
-# }
+scheduler_events = {
+    "daily": [
+        "consignor.consignor.tasks.send_reports_to_consignors",
+        "consignor.consignor.tasks.generate_consignor_fees_report"
+    ],
+}
+
+# Fixtures
+# --------
+# Note: Outlets requires manual setup (links to Address and Branch)
+# Load order matters for dependencies
+
+fixtures = [
+    "Consignor Fees",
+    "Consignor Applicant",
+]
 
 # Testing
 # -------
