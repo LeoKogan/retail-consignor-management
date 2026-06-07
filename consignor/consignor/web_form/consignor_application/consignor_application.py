@@ -9,87 +9,91 @@ def get_context(context):
     context.no_cache = 1
 
 
-def validate_phone_number(phone):
-    """Validate Canadian phone number format."""
-    if not phone:
-        return
-    clean_phone = re.sub(r'[\s\-\(\)\.]', '', phone)
-    if not re.match(r'^(\+?1)?[2-9]\d{9}$', clean_phone):
-        frappe.throw("Please enter a valid Canadian phone number (e.g., 403-555-1234)")
+def validate(web_form, doc):
+    """Validate and format the consignor application form data."""
+    errors = []
 
+    # Validate and format phone number
+    if doc.phone_number:
+        phone = doc.phone_number.strip()
+        sanitized = re.sub(r'[\s()\-]', '', phone)
+        sanitized = re.sub(r'^\+1', '', sanitized)
 
-def validate_postal_code(postal_code):
-    """Validate Canadian postal code format."""
-    if not postal_code:
-        return
-    clean_postal = postal_code.upper().replace(' ', '')
-    if not re.match(r'^[A-Z]\d[A-Z]\d[A-Z]\d$', clean_postal):
-        frappe.throw("Please enter a valid Canadian postal code (e.g., A1A 1A1)")
+        if re.match(r'^\d{10}$', sanitized):
+            doc.phone_number = f"+1-{sanitized[:3]}-{sanitized[3:6]}-{sanitized[6:10]}"
+        else:
+            errors.append("Phone number should contain exactly 10 digits (e.g., 403-555-1234)")
+    else:
+        errors.append("Phone number is required")
 
+    # Validate and format postal code
+    if doc.postal_code:
+        postal = doc.postal_code.upper().replace(' ', '')
+        if re.match(r'^[A-Z]\d[A-Z]\d[A-Z]\d$', postal):
+            doc.postal_code = f"{postal[:3]} {postal[3:]}"
+        else:
+            errors.append("Postal code should be in the format A1A 1A1")
+    else:
+        errors.append("Postal code is required")
 
-def validate_email(email):
-    """Validate email format."""
-    if not email:
-        return
-    if not re.match(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$', email):
-        frappe.throw("Please enter a valid email address")
+    # Validate Instagram handle
+    if doc.instagram and doc.instagram.strip():
+        instagram = doc.instagram.strip()
+        if not re.match(r'^@?[a-zA-Z0-9._]+$', instagram):
+            errors.append(f"Instagram handle '{instagram}' cannot contain special characters")
 
+    # Validate and format website URL
+    if doc.website and doc.website.strip():
+        website = doc.website.strip()
+        if not re.match(r'^https?://', website, re.IGNORECASE):
+            website = 'http://' + website
 
-def validate_instagram(instagram):
-    """Validate Instagram handle format."""
-    if not instagram:
-        return
-    if not re.match(r'^@?[a-zA-Z0-9._]{1,30}$', instagram):
-        frappe.throw("Please enter a valid Instagram handle (e.g., @yourbrand)")
+        url_pattern = r'^(https?://)?(([a-z\d]([a-z\d-]*[a-z\d])*)\.)+[a-z]{2,}(:\d+)?(/[-a-z\d%_.~+]*)*(\?[;&a-z\d%_.~+=-]*)?(#[-a-z\d_]*)?$'
+        if re.match(url_pattern, website, re.IGNORECASE):
+            doc.website = website
+        else:
+            errors.append(f"Website URL '{website}' is not in a valid format")
 
+    # Validate email
+    if doc.email_id:
+        if not re.match(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$', doc.email_id):
+            errors.append("Please enter a valid email address")
+    else:
+        errors.append("Email address is required")
 
-def validate_website(website):
-    """Validate website URL format."""
-    if not website:
-        return
-    if not re.match(r'^https?://[^\s/$.?#].[^\s]*$', website, re.IGNORECASE):
-        if not re.match(r'^[a-zA-Z0-9][a-zA-Z0-9-]{0,61}[a-zA-Z0-9]\.[a-zA-Z]{2,}', website):
-            frappe.throw("Please enter a valid website URL")
+    # Validate brand description length
+    if doc.brand_description:
+        if len(doc.brand_description.strip()) < 50:
+            errors.append("Brand description must be at least 50 characters")
+    else:
+        errors.append("Brand description is required")
 
+    # Validate GST number if collecting GST
+    if doc.gst == 'yes':
+        if doc.gst_number:
+            gst = doc.gst_number.upper().replace(' ', '')
+            if not re.match(r'^\d{9}RT\d{4}$', gst):
+                errors.append("GST/HST Business Number should be in format: 123456789 RT0001")
+            else:
+                doc.gst_number = f"{gst[:9]} {gst[9:11]}{gst[11:]}"
+        else:
+            errors.append("GST/HST Business Number is required when you collect GST")
 
-def validate_gst_number(gst_number, collects_gst):
-    """Validate GST/HST Business Number if collecting GST.
-    Format: 123456789 RT0001 (9-digit BN + RT + 4-digit account)
-    """
-    if collects_gst == 'yes' and not gst_number:
-        frappe.throw("GST/HST Business Number is required when you collect GST")
-    if gst_number:
-        clean_gst = gst_number.upper().replace(' ', '')
-        if not re.match(r'^\d{9}RT\d{4}$', clean_gst):
-            frappe.throw("Please enter a valid GST/HST Business Number (e.g., 123456789 RT0001)")
+    # Validate payment method fields
+    if doc.payment_method == 'e-transfer':
+        if not doc.e_transfer_email:
+            errors.append("E-transfer email is required for e-transfer payments")
+        elif not re.match(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$', doc.e_transfer_email):
+            errors.append("Please enter a valid e-transfer email address")
 
+    elif doc.payment_method == 'EFT':
+        if not doc.bank_institution_number or not re.match(r'^\d{3}$', doc.bank_institution_number):
+            errors.append("Bank Institution Number must be exactly 3 digits")
+        if not doc.bank_transit_number or not re.match(r'^\d{5}$', doc.bank_transit_number):
+            errors.append("Bank Transit Number must be exactly 5 digits")
+        if not doc.bank_account_number or not re.match(r'^\d{7,12}$', doc.bank_account_number):
+            errors.append("Bank Account Number must be 7-12 digits")
 
-def validate_bank_info(payment_method, institution, transit, account):
-    """Validate bank information for EFT payments."""
-    if payment_method != 'EFT':
-        return
-
-    if not institution or not re.match(r'^\d{3}$', institution):
-        frappe.throw("Bank Institution Number must be exactly 3 digits")
-
-    if not transit or not re.match(r'^\d{5}$', transit):
-        frappe.throw("Bank Transit Number must be exactly 5 digits")
-
-    if not account or not re.match(r'^\d{7,12}$', account):
-        frappe.throw("Bank Account Number must be 7-12 digits")
-
-
-def validate_etransfer_email(payment_method, etransfer_email):
-    """Validate e-transfer email if payment method is e-transfer."""
-    if payment_method == 'e-transfer':
-        if not etransfer_email:
-            frappe.throw("E-transfer Email is required for e-transfer payments")
-        validate_email(etransfer_email)
-
-
-def validate_brand_description(description):
-    """Validate brand description has minimum length."""
-    if not description:
-        frappe.throw("Brand Description is required")
-    if len(description.strip()) < 50:
-        frappe.throw("Brand Description must be at least 50 characters")
+    # Throw all errors at once
+    if errors:
+        frappe.throw("<br>".join(errors))

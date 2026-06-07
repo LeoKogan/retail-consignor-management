@@ -1,0 +1,159 @@
+[
+  {
+    "doctype": "Workflow",
+    "workflow_name": "New Consignor Workflow",
+    "document_type": "Consignor Applicant",
+    "is_active": 1,
+    "override_status": 0,
+    "send_email_alert": 0,
+    "workflow_state_field": "workflow_state",
+    "states": [
+      {
+        "doctype": "Workflow Document State",
+        "state": "Received",
+        "doc_status": "0",
+        "update_field": "application_status",
+        "update_value": "Received",
+        "is_optional_state": 0,
+        "allow_edit": "All",
+        "send_email": 1
+      },
+      {
+        "doctype": "Workflow Document State",
+        "state": "Replied",
+        "doc_status": "0",
+        "update_field": "application_status",
+        "update_value": "Replied",
+        "is_optional_state": 1,
+        "allow_edit": "All",
+        "send_email": 1
+      },
+      {
+        "doctype": "Workflow Document State",
+        "state": "On Hold",
+        "doc_status": "0",
+        "update_field": "application_status",
+        "update_value": "On Hold",
+        "is_optional_state": 1,
+        "allow_edit": "Consignor Manager",
+        "send_email": 1
+      },
+      {
+        "doctype": "Workflow Document State",
+        "state": "Contract Sent",
+        "doc_status": "0",
+        "update_field": "application_status",
+        "update_value": "Contract Sent",
+        "is_optional_state": 0,
+        "allow_edit": "Consignor Manager",
+        "send_email": 1
+      },
+      {
+        "doctype": "Workflow Document State",
+        "state": "Accepted",
+        "doc_status": "0",
+        "update_field": "application_status",
+        "update_value": "Accepted",
+        "is_optional_state": 1,
+        "allow_edit": "Consignor Manager",
+        "send_email": 1
+      },
+      {
+        "doctype": "Workflow Document State",
+        "state": "Vendor Did Not Agree to conditions",
+        "doc_status": "0",
+        "update_field": "application_status",
+        "update_value": "Vendor Did Not Agree to conditions",
+        "is_optional_state": 1,
+        "allow_edit": "Consignor Manager",
+        "send_email": 1
+      },
+      {
+        "doctype": "Workflow Document State",
+        "state": "Rejected",
+        "doc_status": "0",
+        "update_field": "application_status",
+        "update_value": "Rejected",
+        "is_optional_state": 1,
+        "allow_edit": "Consignor Manager",
+        "send_email": 1
+      },
+      {
+        "doctype": "Workflow Document State",
+        "state": "Consignor Created",
+        "doc_status": "0",
+        "update_field": "application_status",
+        "update_value": "Consignor Created",
+        "is_optional_state": 0,
+        "allow_edit": "Consignor Manager",
+        "send_email": 1
+      }
+    ],
+    "transitions": [
+      {
+        "doctype": "Workflow Transition",
+        "state": "Received",
+        "action": "Reply",
+        "next_state": "Replied",
+        "allowed": "All",
+        "allow_self_approval": 1
+      },
+      {
+        "doctype": "Workflow Transition",
+        "state": "Received",
+        "action": "Reject",
+        "next_state": "Rejected",
+        "allowed": "Consignor Manager",
+        "allow_self_approval": 1
+      },
+      {
+        "doctype": "Workflow Transition",
+        "state": "Replied",
+        "action": "Send Contract",
+        "next_state": "Contract Sent",
+        "allowed": "Consignor Manager",
+        "allow_self_approval": 1
+      },
+      {
+        "doctype": "Workflow Transition",
+        "state": "Contract Sent",
+        "action": "Approve",
+        "next_state": "Accepted",
+        "allowed": "Consignor Manager",
+        "allow_self_approval": 1
+      },
+      {
+        "doctype": "Workflow Transition",
+        "state": "Replied",
+        "action": "Place on Hold",
+        "next_state": "On Hold",
+        "allowed": "Consignor Manager",
+        "allow_self_approval": 1
+      },
+      {
+        "doctype": "Workflow Transition",
+        "state": "On Hold",
+        "action": "Resume",
+        "next_state": "Received",
+        "allowed": "Consignor Manager",
+        "allow_self_approval": 1
+      },
+      {
+        "doctype": "Workflow Transition",
+        "state": "Accepted",
+        "action": "Create",
+        "next_state": "Consignor Created",
+        "allowed": "Consignor Manager",
+        "allow_self_approval": 1
+      },
+      {
+        "doctype": "Workflow Transition",
+        "state": "Vendor Did Not Agree to conditions",
+        "action": "Place on Hold",
+        "next_state": "On Hold",
+        "allowed": "Consignor Manager",
+        "allow_self_approval": 1
+      }
+    ]
+  }
+]

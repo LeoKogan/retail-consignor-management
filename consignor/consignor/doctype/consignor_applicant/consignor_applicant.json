@@ -25,6 +25,7 @@
   "instagram",
   "website",
   "application_status",
+  "workflow_state",
   "amended_from",
   "consignor_id",
   "product_images_section",
@@ -136,7 +137,15 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Application Status",
-   "options": "Received\nReplied\nRejected\nHold\nAccepted\nContract Sent\nContract Received\nVendor Did Not Agree to conditions\nConsignor Created"
+   "options": "Received\nReplied\nOn Hold\nContract Sent\nAccepted\nVendor Did Not Agree to conditions\nRejected\nConsignor Created"
+  },
+  {
+   "fieldname": "workflow_state",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Workflow State",
+   "options": "Workflow State",
+   "read_only": 1
   },
   {
    "fieldname": "amended_from",

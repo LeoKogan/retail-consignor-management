@@ -125,6 +125,7 @@ scheduler_events = {
 # Load order matters for dependencies
 
 fixtures = [
+    "Workflow",
     "Consignor Fees",
     "Consignor Applicant",
 ]
