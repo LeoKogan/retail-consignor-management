@@ -12,10 +12,10 @@ class ConsignorApplicant(Document):
     def validate(self):
         """Validate phone number, postal code, Instagram, and website formats."""
         self.validate_phone_number()
-        self.validate_mobile_number()
         self.validate_postal_code()
         self.validate_instagram()
         self.validate_website()
+        self.validate_gst_number()
 
     def on_update(self):
         """Handle status changes - send contract or create consignor."""
@@ -30,7 +30,6 @@ class ConsignorApplicant(Document):
         if not self.phone_number or not self.phone_number.strip():
             frappe.throw(_("Phone number cannot be empty."))
 
-        # Remove spaces, parentheses, dashes, and +1 prefix
         sanitized = re.sub(r'[\s()\-]', '', self.phone_number)
         sanitized = re.sub(r'^\+1', '', sanitized)
 
@@ -39,86 +38,93 @@ class ConsignorApplicant(Document):
 
         self.phone_number = f"+1-{sanitized[:3]}-{sanitized[3:6]}-{sanitized[6:10]}"
 
-    def validate_mobile_number(self):
-        """Validate and format mobile number, defaulting to phone number if empty."""
-        mobile_to_format = self.mobile_number if self.mobile_number and self.mobile_number.strip() else self.phone_number
-
-        if not mobile_to_format:
-            frappe.throw(_("Mobile number cannot be empty."))
-
-        # Remove spaces, parentheses, dashes, and +1 prefix
-        sanitized = re.sub(r'[\s()\-]', '', mobile_to_format)
-        sanitized = re.sub(r'^\+1', '', sanitized)
-
-        if not re.match(r'^\d{10}$', sanitized):
-            frappe.throw(_("Mobile number should contain exactly 10 digits (222-333-4444 or +1-222-333-4444)."))
-
-        self.mobile_number = f"+1-{sanitized[:3]}-{sanitized[3:6]}-{sanitized[6:10]}"
-
     def validate_postal_code(self):
         """Validate Canadian postal code format (A1A 1A1)."""
         if not self.postal_code:
             frappe.throw(_("Postal code cannot be empty."))
 
-        self.postal_code = self.postal_code.upper()
-        pattern = r'^[A-Z]\d[A-Z]\s*\d[A-Z]\d$'
-
-        if not re.match(pattern, self.postal_code):
+        postal = self.postal_code.upper().replace(' ', '')
+        if not re.match(r'^[A-Z]\d[A-Z]\d[A-Z]\d$', postal):
             frappe.throw(_("Postal code should be in the format A1A 1A1."))
+
+        self.postal_code = f"{postal[:3]} {postal[3:]}"
 
     def validate_instagram(self):
         """Validate Instagram handle format."""
         if self.instagram and self.instagram.strip():
-            pattern = r'^@?[a-zA-Z0-9._]*$'
-            if not re.match(pattern, self.instagram):
+            if not re.match(r'^@?[a-zA-Z0-9._]*$', self.instagram):
                 frappe.throw(_("Instagram Handle {0} cannot contain special characters.").format(self.instagram))
 
     def validate_website(self):
         """Validate and normalize website URL."""
-        if self.website and self.website.strip():
-            website = self.website.strip()
+        if not self.website or not self.website.strip():
+            return
 
-            # Add http:// if no protocol specified
-            if not re.match(r'^https?://', website, re.IGNORECASE):
-                website = 'http://' + website
+        website = self.website.strip()
+        if not re.match(r'^https?://', website, re.IGNORECASE):
+            website = 'http://' + website
 
-            # Basic URL validation pattern
-            pattern = r'^(https?://)?((([a-z\d]([a-z\d-]*[a-z\d])*)\.)+[a-z]{2,}|((\d{1,3}\.){3}\d{1,3}))(:\d+)?(/[-a-z\d%_.~+]*)*(\?[;&a-z\d%_.~+=-]*)?(#[-a-z\d_]*)?$'
+        pattern = r'^(https?://)?((([a-z\d]([a-z\d-]*[a-z\d])*)\.)+[a-z]{2,}|((\d{1,3}\.){3}\d{1,3}))(:\d+)?(/[-a-z\d%_.~+]*)*(\?[;&a-z\d%_.~+=-]*)?(#[-a-z\d_]*)?$'
+        if not re.match(pattern, website, re.IGNORECASE):
+            frappe.throw(_("Website URL {0} is not in the correct format.").format(website))
 
-            if not re.match(pattern, website, re.IGNORECASE):
-                frappe.throw(_("Website URL {0} is not in the correct format.").format(website))
+        self.website = website
 
-            self.website = website
+    def validate_gst_number(self):
+        """Validate GST/HST Business Number format if collecting GST."""
+        if self.gst == 'yes':
+            if not self.gst_number:
+                frappe.throw(_("GST/HST Business Number is required when you collect GST."))
+
+            gst = self.gst_number.upper().replace(' ', '')
+            if not re.match(r'^\d{9}RT\d{4}$', gst):
+                frappe.throw(_("GST/HST Business Number should be in format: 123456789 RT0001"))
+
+            self.gst_number = f"{gst[:9]} {gst[9:11]}{gst[11:]}"
 
     def send_contract_email(self):
         """Send contract PDF to applicant when status changes to 'Contract Sent'."""
-        today_date = today()
+        try:
+            template = frappe.get_doc("Email Template", "Contract to New Consignor")
+        except frappe.DoesNotExistError:
+            frappe.log_error(
+                message="Email Template 'Contract to New Consignor' not found",
+                title="Send Contract Email Failed"
+            )
+            frappe.msgprint(_("Email template not found. Please create 'Contract to New Consignor' template."))
+            return
 
-        # Get email template
-        template = frappe.get_doc("Email Template", "Contract to New Consignor")
+        today_date = today()
 
         if template.use_html:
             email_content = frappe.render_template(
                 template.response_html,
-                {"first_name": self.first_name}
+                {"first_name": self.first_name, "doc": self}
             )
         else:
             email_content = frappe.render_template(
                 template.response,
-                {"first_name": self.first_name}
+                {"first_name": self.first_name, "doc": self}
             )
 
         subject = f"{today_date} {self.brand_name} Contract for Review"
         pdf_name = f"{today_date}_{self.brand_name}_Contract.pdf"
 
-        # Generate PDF
-        pdf_output = frappe.get_print(
-            doctype="Consignor Applicant",
-            name=self.name,
-            print_format="Consignor Applicant Contract",
-            as_pdf=True,
-            no_letterhead=0
-        )
+        try:
+            pdf_output = frappe.get_print(
+                doctype="Consignor Applicant",
+                name=self.name,
+                print_format="Consignor Applicant Contract",
+                as_pdf=True,
+                no_letterhead=0
+            )
+        except Exception as e:
+            frappe.log_error(
+                message=f"Failed to generate PDF: {str(e)}",
+                title="Send Contract Email Failed"
+            )
+            frappe.msgprint(_("Failed to generate contract PDF. Check print format exists."))
+            return
 
         attachments = [{
             'fname': pdf_name,
@@ -137,17 +143,23 @@ class ConsignorApplicant(Document):
 
     def create_consignor(self):
         """Create Brand, Store Consignor, and User when application is accepted."""
-        # Create Brand
-        brand_doc = frappe.get_doc({
-            "doctype": "Brand",
-            "brand": self.brand_name,
-            "description": self.brand_description
-        })
-        brand_doc.insert(ignore_permissions=True)
+        # Check if consignor already exists
+        if frappe.db.exists("Store Consignor", {"email_id": self.email_id}):
+            frappe.msgprint(_("Store Consignor with email {0} already exists.").format(self.email_id))
+            return
+
+        # Create Brand if it doesn't exist
+        if not frappe.db.exists("Brand", self.brand_name):
+            brand_doc = frappe.get_doc({
+                "doctype": "Brand",
+                "brand": self.brand_name,
+                "description": self.brand_description
+            })
+            brand_doc.insert(ignore_permissions=True)
+            frappe.msgprint(_("Brand '{0}' created.").format(self.brand_name))
 
         # Generate prefix from brand name initials
-        brand_name = self.brand_name or ""
-        names = brand_name.split()
+        names = (self.brand_name or "").split()
         prefix = "".join([name[:1].upper() for name in names if name])
 
         # Create Store Consignor
@@ -161,7 +173,7 @@ class ConsignorApplicant(Document):
             "first_name": self.first_name,
             "instagram": self.instagram,
             "last_name": self.last_name,
-            "notes": self.notes,
+            "notes": getattr(self, 'notes', None),
             "phone_number": self.phone_number,
             "postal_code": self.postal_code,
             "province": self.province,
@@ -176,27 +188,42 @@ class ConsignorApplicant(Document):
             "payment_method": getattr(self, 'payment_method', None),
             "prefix": prefix,
             "consignor_vend_id": self.email_id,
-            "consignor_rate": getattr(self, 'consignor_rate', None),
+            "consignor_rate": getattr(self, 'consignor_rate', 50),
             "enabled": 1,
             "active": 1
         })
         consignor_doc.insert(ignore_permissions=True)
 
-        # Create User for portal access
-        user_doc = frappe.get_doc({
-            "doctype": "User",
-            "email": self.email_id,
-            "first_name": self.first_name,
-            "last_name": self.last_name,
-            "phone": self.phone_number,
-            "send_welcome_email": 1
-        })
-        user_doc.insert(ignore_permissions=True)
+        # Create User for portal access if doesn't exist
+        if not frappe.db.exists("User", self.email_id):
+            user_doc = frappe.get_doc({
+                "doctype": "User",
+                "email": self.email_id,
+                "first_name": self.first_name,
+                "last_name": self.last_name,
+                "phone": self.phone_number,
+                "send_welcome_email": 1,
+                "user_type": "Website User"
+            })
+            user_doc.insert(ignore_permissions=True)
+            user_doc.add_roles("Consignor User")
+            frappe.msgprint(_("User account created with email {0}").format(self.email_id))
+        else:
+            # Add role to existing user
+            user = frappe.get_doc("User", self.email_id)
+            user.add_roles("Consignor User")
+            frappe.msgprint(_("Consignor User role added to existing user {0}").format(self.email_id))
 
-        # Add Consignor User role
-        user_doc.add_roles("Consignor User")
+        # Link consignor to applicant
+        frappe.db.set_value("Consignor Applicant", self.name, "consignor_id", consignor_doc.name)
 
-        frappe.msgprint(_("A user was created with email {0}").format(self.email_id))
+        # Update status to Consignor Created (use db.set_value to avoid recursion)
+        frappe.db.set_value(
+            "Consignor Applicant",
+            self.name,
+            "application_status",
+            "Consignor Created",
+            update_modified=True
+        )
 
-        # Update application status
-        self.application_status = "Consignor Created"
+        frappe.msgprint(_("Consignor '{0}' created successfully!").format(self.brand_name))
