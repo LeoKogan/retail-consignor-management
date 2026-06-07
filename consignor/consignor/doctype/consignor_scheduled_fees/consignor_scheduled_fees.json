@@ -10,7 +10,7 @@
   "consignor_fee_description",
   "amount",
   "first_payment_date",
-  "frecuency",
+  "frequency",
   "active",
   "stripe_subscription_id",
   "column_break_yjnv"
@@ -51,11 +51,11 @@
   },
   {
    "default": "Monthly",
-   "fetch_from": "consignor_fee_name.fee_frecuency",
+   "fetch_from": "consignor_fee_name.fee_frequency",
    "fetch_if_empty": 1,
-   "fieldname": "frecuency",
+   "fieldname": "frequency",
    "fieldtype": "Select",
-   "label": "Frecuency",
+   "label": "Frequency",
    "options": "Monthly\nBi-Monthly\nQuarterly\nSemiannual\nAnnually",
    "reqd": 1
   },

@@ -9,7 +9,7 @@
  "field_order": [
   "fee_name",
   "fee_description",
-  "fee_frecuency",
+  "fee_frequency",
   "fee_cost"
  ],
  "fields": [
@@ -30,10 +30,10 @@
   },
   {
    "default": "Monthly",
-   "fieldname": "fee_frecuency",
+   "fieldname": "fee_frequency",
    "fieldtype": "Select",
    "in_list_view": 1,
-   "label": "Frecuency",
+   "label": "Frequency",
    "options": "Monthly\nDaily\nWeekly\nQuarterly\nYearly",
    "reqd": 1,
    "sort_options": 1

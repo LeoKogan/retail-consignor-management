@@ -294,7 +294,7 @@
   {
    "fieldname": "vend_syncronization_parameters_section",
    "fieldtype": "Section Break",
-   "label": "Vend Syncronization Parameters"
+   "label": "Vend Synchronization Parameters"
   },
   {
    "fetch_from": "email_id.consignor_vend_id",
@@ -320,11 +320,11 @@
   {
    "fieldname": "vend_synchronization_section",
    "fieldtype": "Section Break",
-   "label": "Vend Synchronization "
+   "label": "Vend Synchronization"
   },
   {
    "default": "0",
-   "description": "This check mark will syncronize the product with Ligthspeed (Vend).",
+   "description": "This check mark will synchronize the product with Lightspeed (Vend).",
    "fieldname": "sync_with_vend",
    "fieldtype": "Check",
    "label": "Sync with Vend"

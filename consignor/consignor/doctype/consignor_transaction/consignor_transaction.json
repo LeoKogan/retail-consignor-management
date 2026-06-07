@@ -35,7 +35,7 @@
    "description": "Notes for the transaction.",
    "fieldname": "description",
    "fieldtype": "Small Text",
-   "label": "Description "
+   "label": "Description"
   },
   {
    "fieldname": "column_break_gfis",
@@ -67,7 +67,7 @@
    "description": "Transaction amount.",
    "fieldname": "amount",
    "fieldtype": "Currency",
-   "label": "Amount ",
+   "label": "Amount",
    "precision": "2"
   },
   {
