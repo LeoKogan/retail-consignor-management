@@ -3,7 +3,35 @@
     "doctype": "Consignor Fees",
     "fee_name": "Monthly Shelf Rental",
     "fee_description": "Monthly rental fee for one shelf space at any CRAFTED location",
-    "fee_frecuency": "Monthly",
+    "fee_frequency": "Monthly",
     "fee_cost": 50.00
+  },
+  {
+    "doctype": "Consignor Fees",
+    "fee_name": "Quarterly Shelf Rental",
+    "fee_description": "Quarterly rental fee for one shelf space (3 months prepaid with 10% discount)",
+    "fee_frequency": "Quarterly",
+    "fee_cost": 135.00
+  },
+  {
+    "doctype": "Consignor Fees",
+    "fee_name": "Wall Display Monthly",
+    "fee_description": "Monthly rental for wall display space",
+    "fee_frequency": "Monthly",
+    "fee_cost": 75.00
+  },
+  {
+    "doctype": "Consignor Fees",
+    "fee_name": "Window Display Weekly",
+    "fee_description": "Weekly featured window display placement",
+    "fee_frequency": "Weekly",
+    "fee_cost": 100.00
+  },
+  {
+    "doctype": "Consignor Fees",
+    "fee_name": "Online Listing Fee",
+    "fee_description": "Monthly fee for online store product listing and fulfillment",
+    "fee_frequency": "Monthly",
+    "fee_cost": 25.00
   }
 ]

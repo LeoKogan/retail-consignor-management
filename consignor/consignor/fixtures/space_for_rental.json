@@ -5,5 +5,47 @@
     "rental_price": 50.00,
     "outlet": "CRAFTED Main Street",
     "space_type": "Shelf"
+  },
+  {
+    "doctype": "Space for Rental",
+    "space_name": "Shelf A2",
+    "rental_price": 50.00,
+    "outlet": "CRAFTED Main Street",
+    "space_type": "Shelf"
+  },
+  {
+    "doctype": "Space for Rental",
+    "space_name": "Shelf B1",
+    "rental_price": 50.00,
+    "outlet": "CRAFTED Main Street",
+    "space_type": "Shelf"
+  },
+  {
+    "doctype": "Space for Rental",
+    "space_name": "Wall Display 1",
+    "rental_price": 75.00,
+    "outlet": "CRAFTED Main Street",
+    "space_type": "Wall Space"
+  },
+  {
+    "doctype": "Space for Rental",
+    "space_name": "Front Window",
+    "rental_price": 150.00,
+    "outlet": "CRAFTED Main Street",
+    "space_type": "Window space"
+  },
+  {
+    "doctype": "Space for Rental",
+    "space_name": "Shelf W1",
+    "rental_price": 50.00,
+    "outlet": "CRAFTED Westbrook",
+    "space_type": "Shelf"
+  },
+  {
+    "doctype": "Space for Rental",
+    "space_name": "Shelf W2",
+    "rental_price": 50.00,
+    "outlet": "CRAFTED Westbrook",
+    "space_type": "Shelf"
   }
 ]

@@ -6,26 +6,123 @@
     "dropoff_date": "2025-01-15 10:30:00",
     "status": "Completed",
     "location_name": "CRAFTED Main Street",
-    "address": "100 Main Street",
+    "address": "100 Main Street SW",
     "city": "Calgary",
     "state": "Alberta",
     "country": "Canada",
     "postal_code": "T2P 1A1",
-    "total_items": 3,
-    "estimated_value": 195.00,
-    "actual_value": 195.00,
+    "total_items": 10,
+    "estimated_value": 350.00,
+    "actual_value": 350.00,
     "notes": "<p>Initial product dropoff for Q1 2025. All items in excellent condition.</p>",
     "items_section": [
       {
         "item_description": "Maple Cutting Board - Large",
-        "quantity": 2,
-        "estimated_value": 130.00,
+        "quantity": 4,
+        "estimated_value": 260.00,
         "condition": "New"
       },
       {
         "item_description": "Oak Coaster Set (4 pcs)",
-        "quantity": 1,
-        "estimated_value": 65.00,
+        "quantity": 6,
+        "estimated_value": 168.00,
+        "condition": "New"
+      }
+    ]
+  },
+  {
+    "doctype": "Consignor Dropoff",
+    "naming_series": "DROP-.YYYY.-",
+    "consignor": "emily.chen@example.com",
+    "dropoff_date": "2025-01-18 14:00:00",
+    "status": "Completed",
+    "location_name": "CRAFTED Main Street",
+    "address": "100 Main Street SW",
+    "city": "Calgary",
+    "state": "Alberta",
+    "country": "Canada",
+    "postal_code": "T2P 1A1",
+    "total_items": 20,
+    "estimated_value": 890.00,
+    "actual_value": 890.00,
+    "notes": "<p>Jewelry restocking - new mountain pendant design very popular.</p>",
+    "items_section": [
+      {
+        "item_description": "Silver Mountain Pendant",
+        "quantity": 8,
+        "estimated_value": 712.00,
+        "condition": "New"
+      },
+      {
+        "item_description": "Turquoise Stud Earrings",
+        "quantity": 12,
+        "estimated_value": 540.00,
+        "condition": "New"
+      }
+    ]
+  },
+  {
+    "doctype": "Consignor Dropoff",
+    "naming_series": "DROP-.YYYY.-",
+    "consignor": "robert.wilson@example.com",
+    "dropoff_date": "2025-01-20 09:00:00",
+    "status": "Processing",
+    "location_name": "CRAFTED Westbrook",
+    "address": "200 Westbrook Way",
+    "city": "Calgary",
+    "state": "Alberta",
+    "country": "Canada",
+    "postal_code": "T3C 0K8",
+    "total_items": 50,
+    "estimated_value": 600.00,
+    "notes": "<p>Large soap restocking for both locations.</p>",
+    "items_section": [
+      {
+        "item_description": "Lavender Honey Soap Bar",
+        "quantity": 30,
+        "estimated_value": 360.00,
+        "condition": "New"
+      },
+      {
+        "item_description": "Oatmeal Milk Soap Bar",
+        "quantity": 20,
+        "estimated_value": 240.00,
+        "condition": "New"
+      }
+    ]
+  },
+  {
+    "doctype": "Consignor Dropoff",
+    "naming_series": "DROP-.YYYY.-",
+    "consignor": "lisa.taylor@example.com",
+    "dropoff_date": "2025-01-22 11:30:00",
+    "status": "Pending",
+    "location_name": "CRAFTED Main Street",
+    "address": "100 Main Street SW",
+    "city": "Calgary",
+    "state": "Alberta",
+    "country": "Canada",
+    "postal_code": "T2P 1A1",
+    "total_items": 40,
+    "estimated_value": 520.00,
+    "notes": "<p>New spring collection prints and greeting cards.</p>",
+    "items_section": [
+      {
+        "item_description": "Rocky Mountain Print - 8x10",
+        "quantity": 10,
+        "estimated_value": 350.00,
+        "condition": "New"
+      },
+      {
+        "item_description": "Elk Greeting Card Set",
+        "quantity": 15,
+        "estimated_value": 270.00,
+        "condition": "New"
+      },
+      {
+        "item_description": "Wildflower Print - 5x7",
+        "quantity": 15,
+        "estimated_value": 225.00,
         "condition": "New"
       }
     ]

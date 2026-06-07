@@ -4,23 +4,143 @@
     "consignor_name": "John Doe Crafts",
     "email_id": "john.doe@example.com",
     "artisan_payment_method": "e-transfer",
-    "report_sent": 0,
+    "report_sent": 1,
     "consignment_rate": 55,
-    "total_month_sales": 325.00,
-    "total_gst": 16.25,
-    "total_payment_to_artisan": 178.75,
+    "total_month_sales": 455.00,
+    "total_gst": 22.75,
+    "total_payment_to_artisan": 250.25,
     "month_of_sales": "December 2024",
     "report_date": "2025-01-05",
-    "report_status": "New",
+    "report_status": "Sent",
     "summary_of_consignor_sales": [
       {
         "product_sku": "JDC-MCB-001",
-        "product_name": "Maple Cutting Board",
+        "product_name": "Maple Cutting Board - Large",
         "quantity_sold": 5,
         "unit_price": 65.00,
         "total_amount": 325.00,
         "consignor_share": 178.75,
         "store_share": 146.25
+      },
+      {
+        "product_sku": "JDC-OCS-001",
+        "product_name": "Oak Coaster Set (4 pcs)",
+        "quantity_sold": 4,
+        "unit_price": 28.00,
+        "total_amount": 112.00,
+        "consignor_share": 61.60,
+        "store_share": 50.40
+      },
+      {
+        "product_sku": "JDC-WDS-001",
+        "product_name": "Walnut Decorative Sign",
+        "quantity_sold": 1,
+        "unit_price": 45.00,
+        "total_amount": 45.00,
+        "consignor_share": 24.75,
+        "store_share": 20.25
+      }
+    ]
+  },
+  {
+    "doctype": "Consignor Sales Report",
+    "consignor_name": "Emily's Jewels",
+    "email_id": "emily.chen@example.com",
+    "artisan_payment_method": "EFT",
+    "report_sent": 1,
+    "consignment_rate": 50,
+    "total_month_sales": 712.00,
+    "total_gst": 35.60,
+    "total_payment_to_artisan": 356.00,
+    "month_of_sales": "December 2024",
+    "report_date": "2025-01-05",
+    "report_status": "Sent",
+    "summary_of_consignor_sales": [
+      {
+        "product_sku": "ECJ-SMP-001",
+        "product_name": "Silver Mountain Pendant",
+        "quantity_sold": 6,
+        "unit_price": 89.00,
+        "total_amount": 534.00,
+        "consignor_share": 267.00,
+        "store_share": 267.00
+      },
+      {
+        "product_sku": "ECJ-TSE-001",
+        "product_name": "Turquoise Stud Earrings",
+        "quantity_sold": 4,
+        "unit_price": 45.00,
+        "total_amount": 180.00,
+        "consignor_share": 90.00,
+        "store_share": 90.00
+      }
+    ]
+  },
+  {
+    "doctype": "Consignor Sales Report",
+    "consignor_name": "Wilson's Natural Soaps",
+    "email_id": "robert.wilson@example.com",
+    "artisan_payment_method": "e-transfer",
+    "report_sent": 0,
+    "consignment_rate": 55,
+    "total_month_sales": 288.00,
+    "total_gst": 0,
+    "total_payment_to_artisan": 158.40,
+    "month_of_sales": "January 2025",
+    "report_date": "2025-02-01",
+    "report_status": "New",
+    "summary_of_consignor_sales": [
+      {
+        "product_sku": "WNS-LHS-001",
+        "product_name": "Lavender Honey Soap Bar",
+        "quantity_sold": 18,
+        "unit_price": 12.00,
+        "total_amount": 216.00,
+        "consignor_share": 118.80,
+        "store_share": 97.20
+      },
+      {
+        "product_sku": "WNS-OMS-001",
+        "product_name": "Oatmeal Milk Soap Bar",
+        "quantity_sold": 6,
+        "unit_price": 12.00,
+        "total_amount": 72.00,
+        "consignor_share": 39.60,
+        "store_share": 32.40
+      }
+    ]
+  },
+  {
+    "doctype": "Consignor Sales Report",
+    "consignor_name": "Lisa Taylor Art Studio",
+    "email_id": "lisa.taylor@example.com",
+    "artisan_payment_method": "e-transfer",
+    "report_sent": 0,
+    "consignment_rate": 60,
+    "total_month_sales": 385.00,
+    "total_gst": 19.25,
+    "total_payment_to_artisan": 231.00,
+    "month_of_sales": "January 2025",
+    "report_date": "2025-02-01",
+    "report_status": "New",
+    "summary_of_consignor_sales": [
+      {
+        "product_sku": "LTA-RMP-001",
+        "product_name": "Rocky Mountain Print - 8x10",
+        "quantity_sold": 7,
+        "unit_price": 35.00,
+        "total_amount": 245.00,
+        "consignor_share": 147.00,
+        "store_share": 98.00
+      },
+      {
+        "product_sku": "LTA-EGC-001",
+        "product_name": "Elk Greeting Card Set",
+        "quantity_sold": 8,
+        "unit_price": 18.00,
+        "total_amount": 144.00,
+        "consignor_share": 86.40,
+        "store_share": 57.60
       }
     ]
   }

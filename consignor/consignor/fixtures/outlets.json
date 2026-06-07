@@ -2,11 +2,25 @@
   {
     "doctype": "Outlets",
     "outlet_name": "CRAFTED Main Street",
-    "outlet_address": "",
-    "branch": "",
     "outlet_color": "#4CAF50",
     "status": "Open",
-    "outlet_id": "OUT-001",
-    "shopify_id": "SHOP-001"
+    "outlet_id": "CMFS",
+    "shopify_id": "gid://shopify/Location/1001"
+  },
+  {
+    "doctype": "Outlets",
+    "outlet_name": "CRAFTED Westbrook",
+    "outlet_color": "#2196F3",
+    "status": "Open",
+    "outlet_id": "CMFW",
+    "shopify_id": "gid://shopify/Location/1002"
+  },
+  {
+    "doctype": "Outlets",
+    "outlet_name": "CRAFTED Online",
+    "outlet_color": "#9C27B0",
+    "status": "Open",
+    "outlet_id": "ONLINE",
+    "shopify_id": "gid://shopify/Location/1003"
   }
 ]

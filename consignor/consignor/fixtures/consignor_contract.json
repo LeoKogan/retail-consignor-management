@@ -1,13 +1,46 @@
 [
   {
     "doctype": "Consignor Contract",
-    "is_signed": 0,
-    "brand_name": "jane.smith@example.com",
-    "status": "Unsigned",
-    "fulfilment_status": "N/A",
+    "is_signed": 1,
+    "brand_name": "sarah.j@example.com",
+    "status": "Active",
+    "fulfilment_status": "Fulfilled",
     "start_date": "2025-01-01",
     "end_date": "2025-12-31",
-    "contract_terms": "<h3>CONSIGNMENT AGREEMENT</h3><p>This Consignment Agreement is entered into between CRAFTED (\"Store\") and the Consignor.</p><h4>1. TERMS</h4><p>The consignment period shall be for one (1) year from the start date, automatically renewing unless either party provides 30 days written notice.</p><h4>2. COMMISSION</h4><p>The Store shall retain 45% of the retail selling price of each item sold. The Consignor shall receive 55% of the retail selling price.</p><h4>3. PAYMENT</h4><p>Payments to the Consignor shall be made monthly, by the 15th of each month for the previous month's sales.</p><h4>4. PRICING</h4><p>The Consignor shall set retail prices for all items. The Store reserves the right to discount items by up to 20% during promotional periods.</p><h4>5. LIABILITY</h4><p>The Store shall exercise reasonable care in handling consigned items but shall not be liable for loss or damage beyond the wholesale value of the item.</p>",
-    "requires_fulfilment": 0
+    "signee": "Sarah Johnson",
+    "signed_on": "2024-12-28 14:30:00",
+    "ip_address": "192.168.1.100",
+    "contract_terms": "<h3>CONSIGNMENT AGREEMENT</h3><p>This Consignment Agreement (\"Agreement\") is entered into between CRAFTED (\"Store\") and Wild Rose Candles (\"Consignor\").</p><h4>1. TERM</h4><p>This Agreement shall commence on January 1, 2025 and continue for a period of one (1) year, automatically renewing for successive one-year terms unless either party provides written notice of non-renewal at least thirty (30) days prior to the end of the current term.</p><h4>2. CONSIGNMENT RATE</h4><p>The Store shall retain forty-five percent (45%) of the retail selling price of each item sold. The Consignor shall receive fifty-five percent (55%) of the retail selling price.</p><h4>3. PAYMENT TERMS</h4><p>Payments shall be made monthly via e-transfer, by the 15th day of the month following the month in which sales occurred.</p><h4>4. PRODUCT PRICING</h4><p>The Consignor shall set retail prices for all consigned products. The Store reserves the right to discount items by up to 20% during promotional periods with prior notice to the Consignor.</p><h4>5. INSURANCE AND LIABILITY</h4><p>The Store shall exercise reasonable care in handling consigned items but shall not be held liable for loss or damage beyond the wholesale value of items.</p>",
+    "requires_fulfilment": 0,
+    "document_type": "Consignor Applicant",
+    "document_name": "sarah.j@example.com"
+  },
+  {
+    "doctype": "Consignor Contract",
+    "is_signed": 0,
+    "brand_name": "michael.brown@example.com",
+    "status": "Unsigned",
+    "fulfilment_status": "N/A",
+    "start_date": "2025-02-01",
+    "end_date": "2026-01-31",
+    "contract_terms": "<h3>CONSIGNMENT AGREEMENT</h3><p>This Consignment Agreement (\"Agreement\") is entered into between CRAFTED (\"Store\") and Prairie Pottery (\"Consignor\").</p><h4>1. TERM</h4><p>This Agreement shall commence on February 1, 2025 and continue for a period of one (1) year.</p><h4>2. CONSIGNMENT RATE</h4><p>The Store shall retain fifty percent (50%) of the retail selling price. The Consignor shall receive fifty percent (50%).</p><h4>3. PAYMENT TERMS</h4><p>Payments shall be made monthly via EFT by the 15th day of the following month.</p><h4>4. SPECIAL CONDITIONS</h4><p>Due to the fragile nature of ceramic products, the Consignor agrees to provide adequate packaging for all items. The Store shall not be liable for breakage during normal handling.</p>",
+    "requires_fulfilment": 1,
+    "fulfilment_deadline": "2025-01-25",
+    "document_type": "Consignor Applicant",
+    "document_name": "michael.brown@example.com"
+  },
+  {
+    "doctype": "Consignor Contract",
+    "is_signed": 0,
+    "brand_name": "david.lee@example.com",
+    "status": "Unsigned",
+    "fulfilment_status": "Unfulfilled",
+    "start_date": "2025-02-15",
+    "end_date": "2026-02-14",
+    "contract_terms": "<h3>CONSIGNMENT AGREEMENT</h3><p>This Consignment Agreement is between CRAFTED and Mountain Woodworks.</p><h4>1. TERM</h4><p>One year from February 15, 2025.</p><h4>2. CONSIGNMENT RATE</h4><p>Store: 50%, Consignor: 50%</p><h4>3. PAYMENT</h4><p>Monthly via e-transfer.</p>",
+    "requires_fulfilment": 1,
+    "fulfilment_deadline": "2025-02-10",
+    "document_type": "Consignor Applicant",
+    "document_name": "david.lee@example.com"
   }
 ]
