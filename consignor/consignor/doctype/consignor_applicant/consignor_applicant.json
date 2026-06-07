@@ -210,9 +210,10 @@
   },
   {
    "depends_on": "eval:doc.gst == 'yes';",
+   "description": "Format: 123456789 RT0001",
    "fieldname": "gst_number",
    "fieldtype": "Data",
-   "label": "GST Number",
+   "label": "GST/HST Business Number",
    "mandatory_depends_on": "eval:doc.gst == 'yes'"
   },
   {

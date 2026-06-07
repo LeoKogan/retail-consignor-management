@@ -53,13 +53,15 @@ def validate_website(website):
 
 
 def validate_gst_number(gst_number, collects_gst):
-    """Validate GST number if collecting GST."""
+    """Validate GST/HST Business Number if collecting GST.
+    Format: 123456789 RT0001 (9-digit BN + RT + 4-digit account)
+    """
     if collects_gst == 'yes' and not gst_number:
-        frappe.throw("GST Number is required when you collect GST")
+        frappe.throw("GST/HST Business Number is required when you collect GST")
     if gst_number:
         clean_gst = gst_number.upper().replace(' ', '')
         if not re.match(r'^\d{9}RT\d{4}$', clean_gst):
-            frappe.throw("Please enter a valid GST number (e.g., 123456789RT0001)")
+            frappe.throw("Please enter a valid GST/HST Business Number (e.g., 123456789 RT0001)")
 
 
 def validate_bank_info(payment_method, institution, transit, account):
