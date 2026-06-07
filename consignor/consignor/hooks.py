@@ -126,6 +126,7 @@ scheduler_events = {
 
 fixtures = [
     "Workflow",
+    "Notification",
     "Consignor Fees",
     "Consignor Applicant",
 ]

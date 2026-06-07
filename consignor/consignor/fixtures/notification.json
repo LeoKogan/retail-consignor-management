@@ -1,0 +1,98 @@
+[
+  {
+    "doctype": "Notification",
+    "name": "New Consignor Application",
+    "enabled": 1,
+    "channel": "Email",
+    "subject": "{{ doc.brand_name }} has applied to be a Consignor",
+    "event": "Save",
+    "document_type": "Consignor Applicant",
+    "value_changed": "status",
+    "sender": "C R A F T E D",
+    "send_system_notification": 1,
+    "sender_email": "shop@craftedgoods.ca",
+    "condition": "doc.application_status==\"Received\"",
+    "send_to_all_assignees": 0,
+    "message_type": "Markdown",
+    "message": "<b>New Consignor Application Received</b>\n<br>\nYou can review it <a style=\"color: #0001ff\" href=\"https://erp.craftedgoods.ca/app/consignor-applicant/{{ doc.name }}\">here</a>\n<table>\n<tr><th>Details</th></tr>\n<tr><td>Consignor's Brand:</td><td><b>{{ doc.brand_name }}</b></td></tr>\n<tr><td>Contact's Name</td><td><b>{{ doc.first_name }} {{ doc.last_name }}</b></td></tr>\n<tr><td>Instagram:</td><td><b>{{ doc.instagram }}</b></td></tr>\n<tr><td>Web:</td><td><b>{{ doc.website}}</b></td></tr>\n<tr><td>Email Address:</td><td><b>{{ doc.email_id }}</b></td></tr>\n<tr><td>Phone Number:</td><td><b>{{ doc.phone_number }}</b></td></tr>\n<tr><td>Address Details:</td><td><b>{{ doc.address }}, {{ doc.city }}, {{ doc.province }}, {{ doc.postal_code }}.</b></td></tr>\n</table>\n<br><b>Products / Brand description:</b>\n{{ doc.brand_description }}",
+    "attach_print": 0,
+    "recipients": [
+      {
+        "doctype": "Notification Recipient",
+        "receiver_by_role": "Consignor Manager"
+      }
+    ]
+  },
+  {
+    "doctype": "Notification",
+    "name": "Consignment Application Confirmation",
+    "enabled": 1,
+    "channel": "Email",
+    "subject": "{{ doc.brand_name }} Consignment Application Confirmation",
+    "event": "Submit",
+    "document_type": "Consignor Applicant",
+    "value_changed": "status",
+    "sender": "C R A F T E D",
+    "send_system_notification": 0,
+    "sender_email": "shop@craftedgoods.ca",
+    "condition": "",
+    "send_to_all_assignees": 1,
+    "message_type": "Markdown",
+    "message": "<p>Hi {{doc.first_name}},</p>\n\n<p>We are thrilled and honoured that you would like to partner with us here at Crafted.</p>\n<p>Here is a confirmation that we received your application. One of our team members will be in contact with you as soon as we can! We kindly appreciate your patience as days are short and applicants are many.\nIf we don't feel we are a match, we will let you know via email. In the meantime, stay in touch on <a style=\"color: #0001ff\" href=\"https://www.instagram.com/crafted.shop/\">Instagram</a> and <a style=\"color: #0001ff\" href=\"http://tiktok.com/@crafted.shop\">TikTok</a>.</p>\n<p>Thank you so much for applying to consign with us!</p>\n\n<p><em><strong>Thank you for supporting local!!</strong></em></p>\n<p><strong>C R A F T E D Team</strong><br>\n+1 (587) 885-3910<br>\n<a href=\"https://www.google.com/maps/dir/?api=1&destination=T2V+5A8\">#130A - 1600 90 Ave SW</a><br>\n<a href=\"https://www.craftedgoods.ca\"><strong>www.craftedgoods.ca</strong></a><br>\n<a href=\"http://www.instagram.com/crafted.shop/\"><strong>Instagram</strong></a></p>",
+    "attach_print": 0,
+    "recipients": [
+      {
+        "doctype": "Notification Recipient",
+        "receiver_by_document_field": "email_id"
+      }
+    ]
+  },
+  {
+    "doctype": "Notification",
+    "name": "Consignor Applicant Replied",
+    "enabled": 1,
+    "channel": "Email",
+    "subject": "{{ doc.brand_name }} Consignor Application Follow-Up",
+    "event": "Save",
+    "document_type": "Consignor Applicant",
+    "value_changed": "status",
+    "sender": "C R A F T E D",
+    "send_system_notification": 0,
+    "sender_email": "shop@craftedgoods.ca",
+    "condition": "doc.application_status==\"Replied\"",
+    "send_to_all_assignees": 1,
+    "message_type": "Markdown",
+    "message": "<p>Hello {{doc.first_name}},</p>\n\n<p>Thank you for reaching out to us! We are excited to see your products, they look wonderful.</p>\n\n<p>At CRAFTED, we operate on a consignment basis along with a small rental fee. Here's an overview of how it works:</p>\n\n<p>We split sales 50/50 with the vendor.</p>\n<p>Initially, we try a 90-day trial period to ensure both the vendor and the products are a good fit for the store.</p>\n<p>After the 90-day period, we charge a rental fee of $50 per month. This fee covers placement in both of our locations (CFM South and West).</p>\n<p>The rental fee is collected every 3 months, with the first payment due on the 1st day of the initial 3-month period.</p>\n<p>You set the sale prices, and we take our 50% commission after each sale.</p>\n<p>We place a SKU with a QR code on your products, allowing us to track both sales and inventory in real-time.</p>\n<p>At the end of each month, you will receive a detailed inventory file along with a payment transfer for your sales. Payments are made within the first 10 days of the following month.</p>\n<p>If you're interested, we would be happy to send over the contract for your review.</p>\n<p></p>\n<p>Thank you so much, and we look forward to hearing from you soon.</p>\n<p></p>\n<p>Kind regards,</p>\n<p>Cris</p>\n\n<p><em><strong>Thank you for supporting local!!</strong></em></p>\n<p><strong>C R A F T E D Team</strong></p>\n<p><br>+1 (587) 885-3910<br></p>\n<p><a href=\"https://www.craftedgoods.ca\"><strong>www.craftedgoods.ca</strong></a><br></p>\n<p><a href=\"http://www.instagram.com/crafted.shop/\"><strong>Instagram</strong></a></p>",
+    "attach_print": 0,
+    "recipients": [
+      {
+        "doctype": "Notification Recipient",
+        "receiver_by_document_field": "email_id"
+      }
+    ]
+  },
+  {
+    "doctype": "Notification",
+    "name": "Consignor Applicant Rejected",
+    "enabled": 1,
+    "channel": "Email",
+    "subject": "{{ doc.brand_name }} Consignor Application Follow-Up",
+    "event": "Save",
+    "document_type": "Consignor Applicant",
+    "value_changed": "status",
+    "sender": "C R A F T E D",
+    "send_system_notification": 0,
+    "sender_email": "shop@craftedgoods.ca",
+    "condition": "doc.application_status==\"Rejected\"",
+    "send_to_all_assignees": 1,
+    "message_type": "Markdown",
+    "message": "<p>Hi {{doc.first_name}},</p>\n\n<p>Thank you for your consignment application, we really appreciate your interest in partnering with our company.</p>\n\n<p>We received a large number of applications, and after carefully reviewing all of them, unfortunately, we have to inform you that at this time we won't be able to invite you to move forward in our selection process. However, we really do appreciate your interest, and we want to thank you for the time and energy invested in applying.</p>\n\n<p>We wish you every personal and professional success in your future endeavours.</p>\n<p>Once again, thank you for your interest in working with us.</p>\n\n<p><em><strong>Thank you for supporting local!!</strong></em></p>\n\n<p><strong>C R A F T E D Team</strong><br>\n+1 (587) 885-3910<br>\n<a href=\"https://www.google.com/maps/dir/?api=1&destination=T2V+5A8\">#130A - 1600 90 Ave SW</a><br>\n<a href=\"https://www.craftedgoods.ca\"><strong>www.craftedgoods.ca</strong></a><br>\n<a href=\"http://www.instagram.com/crafted.shop/\"><strong>Instagram</strong></a></p>",
+    "attach_print": 0,
+    "recipients": [
+      {
+        "doctype": "Notification Recipient",
+        "receiver_by_document_field": "email_id"
+      }
+    ]
+  }
+]
