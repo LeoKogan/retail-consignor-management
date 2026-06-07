@@ -113,7 +113,7 @@
    "in_preview": 1,
    "in_standard_filter": 1,
    "label": "Organization",
-   "options": "No Organization\\nAWCS"
+   "options": "No Organization\nAWCS"
   },
   {
    "fieldname": "column_break_3",
@@ -136,7 +136,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Application Status",
-   "options": "Received\\nReplied\\nRejected\\nHold\\nAccepted\\nContract Sent\\nContract Received\\nVendor Did Not Agree to conditions\\nConsignor Created"
+   "options": "Received\nReplied\nRejected\nHold\nAccepted\nContract Sent\nContract Received\nVendor Did Not Agree to conditions\nConsignor Created"
   },
   {
    "fieldname": "amended_from",
@@ -220,7 +220,7 @@
    "fieldname": "gst",
    "fieldtype": "Select",
    "label": "Collect GST",
-   "options": "yes\\nno",
+   "options": "yes\nno",
    "reqd": 1
   },
   {
@@ -232,7 +232,7 @@
    "fieldname": "payment_method",
    "fieldtype": "Select",
    "label": "Payment method",
-   "options": "EFT\\ne-transfer\\nStore Credit\\nCredit Card",
+   "options": "EFT\ne-transfer\nStore Credit\nCredit Card",
    "reqd": 1,
    "sort_options": 1
   },
@@ -284,7 +284,7 @@
    "precision": "0"
   },
   {
-   "default": "Rent for the 90 days tryout period is not required.\\nAfter the first 90 day period a Rent fee of $50 a month or 1.65 a day. On the 1st of the month of a 3 month period ($150).\\n For Both CRAFTED Locations:\\n-CMFS $25\\n-CMFW $25\\n",
+   "default": "Rent for the 90 days tryout period is not required.\nAfter the first 90 day period a Rent fee of $50 a month or 1.65 a day. On the 1st of the month of a 3 month period ($150).\nFor Both CRAFTED Locations:\n-CMFS $25\n-CMFW $25",
    "fetch_if_empty": 1,
    "fieldname": "consignor_fees",
    "fieldtype": "Text",

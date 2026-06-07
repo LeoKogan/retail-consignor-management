@@ -131,7 +131,7 @@
    "label": "Product Image"
   },
   {
-   "description": "This is the description that your product will show on the website.\\nMake it good!",
+   "description": "This is the description that your product will show on the website. Make it good!",
    "fieldname": "product_description",
    "fieldtype": "Text Editor",
    "in_preview": 1,
@@ -334,7 +334,7 @@
    "fieldname": "product_latest_state",
    "fieldtype": "Select",
    "label": "Product Latest State",
-   "options": "New Product\\nSynced\\nFailed\\nto be Deleted"
+   "options": "New Product\nSynced\nFailed\nto be Deleted"
   },
   {
    "fieldname": "time_of_last_state",

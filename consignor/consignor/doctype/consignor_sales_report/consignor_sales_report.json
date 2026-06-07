@@ -117,7 +117,7 @@
    "fieldname": "report_status",
    "fieldtype": "Select",
    "label": "Report Status",
-   "options": "New\\nSent"
+   "options": "New\nSent"
   },
   {
    "fieldname": "summary_of_consignor_monthly_sales",
