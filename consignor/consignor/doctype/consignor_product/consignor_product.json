@@ -10,7 +10,7 @@
  "field_order": [
   "product_section",
   "product_name",
-  "has_variant",
+  "has_variants",
   "consignor_code",
   "product_sku",
   "product_sell_price",
@@ -27,7 +27,6 @@
   "can_be_sold_online",
   "status",
   "images",
-  "has_variants",
   "weight_section",
   "weight_unit",
   "column_break_24",
@@ -71,9 +70,9 @@
   },
   {
    "default": "0",
-   "fieldname": "has_variant",
+   "fieldname": "has_variants",
    "fieldtype": "Check",
-   "label": "Has variant"
+   "label": "Has Variants"
   },
   {
    "fieldname": "consignor_code",
@@ -185,12 +184,6 @@
    "fieldname": "images",
    "fieldtype": "Attach Image",
    "label": "images"
-  },
-  {
-   "default": "0",
-   "fieldname": "has_variants",
-   "fieldtype": "Check",
-   "label": "Has Variants"
   },
   {
    "fieldname": "weight_section",

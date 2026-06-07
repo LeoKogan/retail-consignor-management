@@ -73,7 +73,6 @@
    "fieldname": "shopify_id",
    "fieldtype": "Data",
    "label": "Outlet Shopify Id",
-   "reqd": 1,
    "unique": 1
   }
  ],
