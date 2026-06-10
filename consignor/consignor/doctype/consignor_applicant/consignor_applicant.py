@@ -38,6 +38,11 @@ class ConsignorApplicant(Document):
         if gst_error:
             errors.append(gst_error)
 
+        # Validate payment method fields
+        payment_errors = self.validate_payment_info()
+        if payment_errors:
+            errors.extend(payment_errors)
+
         # Throw all errors at once
         if errors:
             frappe.throw("<br>".join(errors), title=_("Validation Error"))
@@ -111,6 +116,32 @@ class ConsignorApplicant(Document):
 
             self.gst_number = f"{gst[:9]} {gst[9:11]}{gst[11:]}"
         return None
+
+    def validate_payment_info(self):
+        """Validate payment method fields including e-transfer email and bank info."""
+        errors = []
+        payment_method = getattr(self, 'payment_method', None)
+
+        if payment_method == 'e-transfer':
+            e_transfer_email = getattr(self, 'e_transfer_email', None)
+            if not e_transfer_email:
+                errors.append(_("E-transfer email is required for e-transfer payments."))
+            elif not re.match(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$', e_transfer_email):
+                errors.append(_("E-transfer email '{0}' is not a valid email address.").format(e_transfer_email))
+
+        elif payment_method == 'EFT':
+            institution = getattr(self, 'bank_institution_number', None)
+            transit = getattr(self, 'bank_transit_number', None)
+            account = getattr(self, 'bank_account_number', None)
+
+            if not institution or not re.match(r'^\d{3}$', str(institution)):
+                errors.append(_("Bank Institution Number must be exactly 3 digits."))
+            if not transit or not re.match(r'^\d{5}$', str(transit)):
+                errors.append(_("Bank Transit Number must be exactly 5 digits."))
+            if not account or not re.match(r'^\d{7,12}$', str(account)):
+                errors.append(_("Bank Account Number must be 7-12 digits."))
+
+        return errors if errors else None
 
     def send_contract_email(self):
         """Send contract PDF to applicant when status changes to 'Contract Sent'."""
