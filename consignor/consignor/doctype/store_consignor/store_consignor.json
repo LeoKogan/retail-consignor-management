@@ -217,9 +217,9 @@
   {
    "default": "e-transfer",
    "fieldname": "payment_method",
-   "fieldtype": "Link",
-   "label": "Payment method",
-   "options": "Mode of Payment",
+   "fieldtype": "Select",
+   "label": "Payment Method",
+   "options": "e-transfer\nEFT\nStore Credit\nCredit Card",
    "reqd": 1
   },
   {
