@@ -167,7 +167,7 @@
    "fieldname": "province",
    "fieldtype": "Select",
    "label": "Province/Territory:",
-   "options": "Alberta\nBritish Columbia\nManitoba\nNew Brunswick\nNewfoundland and Labrador\nNova Scotia\nOntario\nPrince Edward Island\nQuebec\nSaskatchewan\nNorthwest Territories\nNunavut\nYukon",
+   "options": "\nAlberta\nBritish Columbia\nManitoba\nNew Brunswick\nNewfoundland and Labrador\nNorthwest Territories\nNova Scotia\nNunavut\nOntario\nPrince Edward Island\nQuebec\nSaskatchewan\nYukon",
    "reqd": 1
   },
   {

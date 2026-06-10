@@ -191,8 +191,9 @@
   },
   {
    "fieldname": "province",
-   "fieldtype": "Data",
-   "label": "State/Province",
+   "fieldtype": "Select",
+   "label": "Province/Territory",
+   "options": "\nAlberta\nBritish Columbia\nManitoba\nNew Brunswick\nNewfoundland and Labrador\nNorthwest Territories\nNova Scotia\nNunavut\nOntario\nPrince Edward Island\nQuebec\nSaskatchewan\nYukon",
    "reqd": 1
   },
   {
