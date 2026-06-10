@@ -11,13 +11,6 @@ frappe.query_reports["Applicant Pipeline Report"] = {
 			"reqd": 0
 		},
 		{
-			"fieldname": "organization",
-			"label": __("Organization"),
-			"fieldtype": "Select",
-			"options": "\nNo Organization\nAWCS",
-			"reqd": 0
-		},
-		{
 			"fieldname": "from_date",
 			"label": __("From Date"),
 			"fieldtype": "Date",

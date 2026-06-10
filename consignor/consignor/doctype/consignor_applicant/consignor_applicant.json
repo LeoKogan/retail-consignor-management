@@ -20,7 +20,6 @@
   "email_id",
   "brand_name",
   "brand_description",
-  "organization_terms",
   "column_break_3",
   "instagram",
   "website",
@@ -103,18 +102,6 @@
    "fieldtype": "Long Text",
    "label": "Products / Brand description",
    "reqd": 1
-  },
-  {
-   "default": "No Organization",
-   "fieldname": "organization_terms",
-   "fieldtype": "Select",
-   "in_filter": 1,
-   "in_global_search": 1,
-   "in_list_view": 1,
-   "in_preview": 1,
-   "in_standard_filter": 1,
-   "label": "Organization",
-   "options": "No Organization\nAWCS"
   },
   {
    "fieldname": "column_break_3",
@@ -351,7 +338,7 @@
    "write": 1
   }
  ],
- "search_fields": "first_name,last_name, email_id, brand_name, phone_number,organization_terms",
+ "search_fields": "first_name,last_name,email_id,brand_name,phone_number",
  "sender_field": "email_id",
  "sort_field": "modified",
  "sort_order": "DESC",

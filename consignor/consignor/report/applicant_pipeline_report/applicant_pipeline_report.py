@@ -47,12 +47,6 @@ def get_columns():
 			"width": 140
 		},
 		{
-			"fieldname": "organization_terms",
-			"label": _("Organization"),
-			"fieldtype": "Data",
-			"width": 130
-		},
-		{
 			"fieldname": "consignor_rate",
 			"label": _("Consignor Rate (%)"),
 			"fieldtype": "Percent",
@@ -84,8 +78,6 @@ def get_data(filters):
 	if filters:
 		if filters.get("status"):
 			conditions += f" AND ca.application_status = '{filters.get('status')}'"
-		if filters.get("organization"):
-			conditions += f" AND ca.organization_terms = '{filters.get('organization')}'"
 		if filters.get("from_date"):
 			conditions += f" AND ca.creation >= '{filters.get('from_date')}'"
 		if filters.get("to_date"):
@@ -98,7 +90,6 @@ def get_data(filters):
 			ca.brand_name,
 			ca.phone_number,
 			ca.application_status,
-			ca.organization_terms,
 			ca.consignor_rate,
 			ca.applicant_rating,
 			ca.city,

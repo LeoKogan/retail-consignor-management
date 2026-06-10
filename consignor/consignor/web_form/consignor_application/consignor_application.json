@@ -78,12 +78,6 @@
    "reqd": 1
   },
   {
-   "fieldname": "organization_terms",
-   "fieldtype": "Select",
-   "label": "Are you part of an organization?",
-   "options": "No Organization\nAWCS"
-  },
-  {
    "description": "Tell us about your products, materials, and what makes them unique (minimum 50 characters)",
    "fieldname": "brand_description",
    "fieldtype": "Text",
