@@ -10,12 +10,37 @@ import re
 
 class ConsignorApplicant(Document):
     def validate(self):
-        """Validate phone number, postal code, Instagram, and website formats."""
-        self.validate_phone_number()
-        self.validate_postal_code()
-        self.validate_instagram()
-        self.validate_website()
-        self.validate_gst_number()
+        """Validate all fields and show all errors at once."""
+        errors = []
+
+        # Validate and format phone number
+        phone_error = self.validate_phone_number()
+        if phone_error:
+            errors.append(phone_error)
+
+        # Validate and format postal code
+        postal_error = self.validate_postal_code()
+        if postal_error:
+            errors.append(postal_error)
+
+        # Validate Instagram handle
+        instagram_error = self.validate_instagram()
+        if instagram_error:
+            errors.append(instagram_error)
+
+        # Validate and format website
+        website_error = self.validate_website()
+        if website_error:
+            errors.append(website_error)
+
+        # Validate GST number
+        gst_error = self.validate_gst_number()
+        if gst_error:
+            errors.append(gst_error)
+
+        # Throw all errors at once
+        if errors:
+            frappe.throw("<br>".join(errors), title=_("Validation Error"))
 
     def on_update(self):
         """Handle status changes - send contract or create consignor."""
@@ -28,37 +53,40 @@ class ConsignorApplicant(Document):
     def validate_phone_number(self):
         """Validate and format phone number to +1-XXX-XXX-XXXX format."""
         if not self.phone_number or not self.phone_number.strip():
-            frappe.throw(_("Phone number cannot be empty."))
+            return _("Phone number cannot be empty.")
 
         sanitized = re.sub(r'[\s()\-]', '', self.phone_number)
         sanitized = re.sub(r'^\+1', '', sanitized)
 
         if not re.match(r'^\d{10}$', sanitized):
-            frappe.throw(_("Phone number should contain exactly 10 digits (222-333-4444 or +1-222-333-4444)."))
+            return _("Phone number should contain exactly 10 digits (e.g., 403-555-1234).")
 
         self.phone_number = f"+1-{sanitized[:3]}-{sanitized[3:6]}-{sanitized[6:10]}"
+        return None
 
     def validate_postal_code(self):
         """Validate Canadian postal code format (A1A 1A1)."""
         if not self.postal_code:
-            frappe.throw(_("Postal code cannot be empty."))
+            return _("Postal code cannot be empty.")
 
         postal = self.postal_code.upper().replace(' ', '')
         if not re.match(r'^[A-Z]\d[A-Z]\d[A-Z]\d$', postal):
-            frappe.throw(_("Postal code should be in the format A1A 1A1."))
+            return _("Postal code should be in the format A1A 1A1.")
 
         self.postal_code = f"{postal[:3]} {postal[3:]}"
+        return None
 
     def validate_instagram(self):
         """Validate Instagram handle format."""
         if self.instagram and self.instagram.strip():
             if not re.match(r'^@?[a-zA-Z0-9._]*$', self.instagram):
-                frappe.throw(_("Instagram Handle {0} cannot contain special characters.").format(self.instagram))
+                return _("Instagram handle '{0}' cannot contain special characters.").format(self.instagram)
+        return None
 
     def validate_website(self):
         """Validate and normalize website URL."""
         if not self.website or not self.website.strip():
-            return
+            return None
 
         website = self.website.strip()
         if not re.match(r'^https?://', website, re.IGNORECASE):
@@ -66,21 +94,23 @@ class ConsignorApplicant(Document):
 
         pattern = r'^(https?://)?((([a-z\d]([a-z\d-]*[a-z\d])*)\.)+[a-z]{2,}|((\d{1,3}\.){3}\d{1,3}))(:\d+)?(/[-a-z\d%_.~+]*)*(\?[;&a-z\d%_.~+=-]*)?(#[-a-z\d_]*)?$'
         if not re.match(pattern, website, re.IGNORECASE):
-            frappe.throw(_("Website URL {0} is not in the correct format.").format(website))
+            return _("Website URL '{0}' is not in the correct format.").format(website)
 
         self.website = website
+        return None
 
     def validate_gst_number(self):
         """Validate GST/HST Business Number format if collecting GST."""
         if self.gst == 'yes':
             if not self.gst_number:
-                frappe.throw(_("GST/HST Business Number is required when you collect GST."))
+                return _("GST/HST Business Number is required when you collect GST.")
 
             gst = self.gst_number.upper().replace(' ', '')
             if not re.match(r'^\d{9}RT\d{4}$', gst):
-                frappe.throw(_("GST/HST Business Number should be in format: 123456789 RT0001"))
+                return _("GST/HST Business Number should be in format: 123456789 RT0001")
 
             self.gst_number = f"{gst[:9]} {gst[9:11]}{gst[11:]}"
+        return None
 
     def send_contract_email(self):
         """Send contract PDF to applicant when status changes to 'Contract Sent'."""
