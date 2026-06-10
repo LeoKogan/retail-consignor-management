@@ -4,15 +4,15 @@
 frappe.ui.form.on("Store Consignor", {
     refresh: function(frm) {
         // Vend/Lightspeed integration buttons
-        frm.add_custom_button(__('<i class="fa fa-fire" style="font-size:16px;color:#b30000"></i> Consignor'), function() {
+        frm.add_custom_button(__('<i class="fa fa-fire" style="color:#b30000"></i> Consignor'), function() {
             window.open("https://crafted.retail.lightspeed.app/products/suppliers/" + frm.doc.consignor_vend_id);
         }, __("Vend"));
 
-        frm.add_custom_button(__('<i class="fa fa-fire" style="font-size:16px;color:#b30000"></i> Products'), function() {
+        frm.add_custom_button(__('<i class="fa fa-fire" style="color:#b30000"></i> Products'), function() {
             window.open(frm.doc.vend_product_supplier_link);
         }, __("Vend"));
 
-        frm.add_custom_button(__('<i class="fa fa-fire" style="font-size:16px;color:#b30000"></i> Sales'), function() {
+        frm.add_custom_button(__('<i class="fa fa-fire" style="color:#b30000"></i> Sales'), function() {
             const today = new Date();
             const year = today.getFullYear();
             const month = String(today.getMonth() + 1).padStart(2, '0');
@@ -27,14 +27,19 @@ frappe.ui.form.on("Store Consignor", {
 
         // Instagram button (only if handle is present)
         if (frm.doc.instagram && frm.doc.instagram.trim() !== "") {
-            frm.add_custom_button(__('<i class="fa fa-instagram" style="font-size:24px;color:purple"></i>'), function() {
+            let handle = frm.doc.instagram.trim();
+            if (!handle.startsWith('@')) {
+                handle = '@' + handle;
+            }
+            frm.add_custom_button(__('<i class="fa fa-instagram" style="color:purple"></i> ' + handle), function() {
                 window.open("https://www.instagram.com/" + frm.doc.instagram.replace("@", ""));
             }, __("Social"));
         }
 
         // Website button (only if URL is present)
         if (frm.doc.website && frm.doc.website.trim() !== "") {
-            frm.add_custom_button(__('<i class="fa fa-globe" style="font-size:24px;color:blue"></i> www'), function() {
+            let displayUrl = frm.doc.website.replace(/^https?:\/\//, '').replace(/\/$/, '');
+            frm.add_custom_button(__('<i class="fa fa-globe" style="color:blue"></i> ' + displayUrl), function() {
                 window.open(frm.doc.website);
             }, __("Social"));
         }
@@ -44,7 +49,7 @@ frappe.ui.form.on("Store Consignor", {
             frm.doc.consignor_fees.forEach(function(fee) {
                 if (fee.stripe_subscription_id && fee.stripe_subscription_id.trim() !== "") {
                     frm.add_custom_button(
-                        __('<i class="fa fa-credit-card" style="font-size:24px;color:green"></i> Stripe'),
+                        __('<i class="fa fa-credit-card" style="color:green"></i> Stripe'),
                         function() {
                             window.open("https://dashboard.stripe.com/subscriptions/" + fee.stripe_subscription_id, "_blank");
                         },
@@ -55,11 +60,11 @@ frappe.ui.form.on("Store Consignor", {
         }
 
         // ERPNext links
-        frm.add_custom_button(__('<i class="fa fa-bars" style="font-size:24px;color:black"></i> Sales Report'), function() {
+        frm.add_custom_button(__('<i class="fa fa-bars" style="color:black"></i> Sales Report'), function() {
             window.open("/app/consignor-sales-report?email_id=" + encodeURIComponent(frm.doc.email_id));
         }, __("Reports"));
 
-        frm.add_custom_button(__('<i class="fa fa-bars" style="font-size:24px;color:black"></i> Products'), function() {
+        frm.add_custom_button(__('<i class="fa fa-bars" style="color:black"></i> Products'), function() {
             window.open("/app/consignor-product?email_id=" + encodeURIComponent(frm.doc.email_id));
         }, __("Reports"));
     }
