@@ -63,7 +63,8 @@ app_version = "0.0.1"
 # ------------
 
 # before_install = "consignor.install.before_install"
-# after_install = "consignor.install.after_install"
+after_install = "consignor.consignor.install.after_install"
+after_migrate = "consignor.consignor.install.after_migrate"
 
 # Uninstallation
 # ------------
