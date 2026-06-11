@@ -2,7 +2,7 @@
   {
     "doctype": "Consignor Product",
     "product_name": "Maple Cutting Board - Large",
-    "has_variant": 0,
+    "has_variants": 0,
     "consignor_code": "MCB-001",
     "product_sku": "JDC-MCB-001",
     "product_sell_price": 65.00,
@@ -26,7 +26,7 @@
   {
     "doctype": "Consignor Product",
     "product_name": "Oak Coaster Set (4 pcs)",
-    "has_variant": 0,
+    "has_variants": 0,
     "consignor_code": "OCS-001",
     "product_sku": "JDC-OCS-001",
     "product_sell_price": 28.00,
@@ -46,7 +46,7 @@
   {
     "doctype": "Consignor Product",
     "product_name": "Silver Mountain Pendant",
-    "has_variant": 0,
+    "has_variants": 0,
     "consignor_code": "SMP-001",
     "product_sku": "ECJ-SMP-001",
     "product_sell_price": 89.00,
@@ -66,7 +66,7 @@
   {
     "doctype": "Consignor Product",
     "product_name": "Turquoise Stud Earrings",
-    "has_variant": 0,
+    "has_variants": 0,
     "consignor_code": "TSE-001",
     "product_sku": "ECJ-TSE-001",
     "product_sell_price": 45.00,
@@ -86,7 +86,7 @@
   {
     "doctype": "Consignor Product",
     "product_name": "Lavender Honey Soap Bar",
-    "has_variant": 0,
+    "has_variants": 0,
     "consignor_code": "LHS-001",
     "product_sku": "WNS-LHS-001",
     "product_sell_price": 12.00,
@@ -106,7 +106,7 @@
   {
     "doctype": "Consignor Product",
     "product_name": "Rocky Mountain Print - 8x10",
-    "has_variant": 0,
+    "has_variants": 0,
     "consignor_code": "RMP-001",
     "product_sku": "LTA-RMP-001",
     "product_sell_price": 35.00,
@@ -126,7 +126,7 @@
   {
     "doctype": "Consignor Product",
     "product_name": "Elk Greeting Card Set",
-    "has_variant": 0,
+    "has_variants": 0,
     "consignor_code": "EGC-001",
     "product_sku": "LTA-EGC-001",
     "product_sell_price": 18.00,
@@ -146,7 +146,7 @@
   {
     "doctype": "Consignor Product",
     "product_name": "Hand-woven Wool Scarf",
-    "has_variant": 0,
+    "has_variants": 0,
     "consignor_code": "HWS-001",
     "product_sku": "ATX-HWS-001",
     "product_sell_price": 95.00,
