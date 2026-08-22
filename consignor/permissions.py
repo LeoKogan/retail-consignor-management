@@ -1,0 +1,115 @@
+# koganyyc01 / 2026-08-22 — consignor portal foundation
+# Copyright (c) 2026, Nardo and contributors
+# For license information, please see license.txt
+
+import frappe
+
+
+STAFF_ROLES = ("System Manager", "Consignor Manager")
+
+CONSIGNOR_FIELD = {
+    "Store Consignor": "name",
+    "Consignor Product": "email_id",
+    "Consignor Dropoff": "consignor",
+    "Consignor Sales Report": "email_id",
+    "Consignor Return": "consignor",
+    "Consignor Ledger Entry": "consignor",
+    "Consignor Payment": "consignor",
+}
+
+
+def is_staff(user=None):
+    user = user or frappe.session.user
+    if user == "Administrator":
+        return True
+    if user == "Guest":
+        return False
+    roles = set(frappe.get_roles(user))
+    return bool(roles.intersection(STAFF_ROLES))
+
+
+def get_store_consignor_for_user(user=None):
+    user = user or frappe.session.user
+    if not user or user == "Guest":
+        return None
+    name = frappe.db.get_value("Store Consignor", {"portal_user": user}, "name")
+    if name:
+        return name
+    return frappe.db.get_value("Store Consignor", {"owner": user}, "name")
+
+
+def _pqc(doctype, user):
+    user = user or frappe.session.user
+    if is_staff(user):
+        return ""
+    if "Consignor" not in frappe.get_roles(user):
+        return ""
+    consignor = get_store_consignor_for_user(user)
+    if not consignor:
+        return "1=0"
+    field = CONSIGNOR_FIELD.get(doctype)
+    if not field:
+        return "1=0"
+    esc_c = frappe.db.escape(consignor)
+    esc_u = frappe.db.escape(user)
+    if doctype == "Store Consignor":
+        return "(`name` = {0} or `portal_user` = {1} or `owner` = {1})".format(esc_c, esc_u)
+    return "`{0}` = {1}".format(field, esc_c)
+
+
+def get_permission_query_conditions(user):
+    """Frappe calls this as (user) only. Infer doctype from the hook map caller.
+
+    Each doctype is wired to a thin wrapper below so the filter is correct.
+    """
+    return _pqc("Store Consignor", user)
+
+
+def pqc_store_consignor(user):
+    return _pqc("Store Consignor", user)
+
+
+def pqc_product(user):
+    return _pqc("Consignor Product", user)
+
+
+def pqc_dropoff(user):
+    return _pqc("Consignor Dropoff", user)
+
+
+def pqc_sales_report(user):
+    return _pqc("Consignor Sales Report", user)
+
+
+def pqc_return(user):
+    return _pqc("Consignor Return", user)
+
+
+def pqc_ledger(user):
+    return _pqc("Consignor Ledger Entry", user)
+
+
+def pqc_payment(user):
+    return _pqc("Consignor Payment", user)
+
+
+def has_permission(doc, user=None, ptype=None):
+    user = user or frappe.session.user
+    if is_staff(user):
+        return True
+    if "Consignor" not in frappe.get_roles(user):
+        return True
+    consignor = get_store_consignor_for_user(user)
+    if not consignor:
+        return False
+    doctype = doc.doctype if hasattr(doc, "doctype") else doc.get("doctype")
+    field = CONSIGNOR_FIELD.get(doctype)
+    if not field:
+        return False
+    if doctype == "Store Consignor":
+        name = doc.name if hasattr(doc, "name") else doc.get("name")
+        portal = doc.get("portal_user") if hasattr(doc, "get") else getattr(doc, "portal_user", None)
+        owner = doc.get("owner") if hasattr(doc, "get") else getattr(doc, "owner", None)
+        return name == consignor or portal == user or owner == user
+    value = doc.get(field) if hasattr(doc, "get") else getattr(doc, field, None)
+    return value == consignor

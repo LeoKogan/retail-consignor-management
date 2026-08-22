@@ -1,0 +1,14 @@
+<!-- koganyyc01 / 2026-08-22 — consignor portal foundation -->
+{% extends "templates/web.html" %}
+{% block page_content %}
+<div class="container my-4">
+  <h2>Consignor portal</h2>
+  <p class="text-muted">{% if consignor_name %}Store Consignor: <strong>{{ consignor_name }}</strong>{% else %}Staff view — pick a consignor in Desk.{% endif %}</p>
+  <div class="row">
+    <div class="col-md-4"><a class="card p-3 d-block" href="/consignor/products"><strong>Products</strong><div>{{ product_count }}</div></a></div>
+    <div class="col-md-4"><a class="card p-3 d-block" href="/consignor/dropoffs"><strong>Drop-offs</strong><div>{{ dropoff_count }}</div></a></div>
+    <div class="col-md-4"><a class="card p-3 d-block" href="/consignor/returns"><strong>Returns</strong><div>{{ return_count }}</div></a></div>
+  </div>
+  <p class="mt-4"><a href="/logout">Log out</a></p>
+</div>
+{% endblock %}

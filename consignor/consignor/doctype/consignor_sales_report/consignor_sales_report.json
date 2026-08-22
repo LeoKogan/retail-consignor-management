@@ -165,6 +165,18 @@
    "role": "Consignor Manager",
    "share": 1,
    "write": 1
+  },
+  {
+   "role": "Consignor",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 0,
+   "print": 1,
+   "report": 1,
+   "share": 0
   }
  ],
  "sort_field": "modified",

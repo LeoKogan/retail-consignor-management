@@ -18,6 +18,10 @@
   "brand",
   "email_id",
   "product_image",
+  "photos",
+  "description",
+  "sale_price",
+  "qty_on_hand",
   "product_description",
   "consignor_prefix",
   "online_tab",
@@ -128,7 +132,7 @@
   {
    "fieldname": "product_image",
    "fieldtype": "Attach Image",
-   "label": "Product Image"
+   "label": "Main Photo"
   },
   {
    "description": "This is the description that your product will show on the website.\\nMake it good!",
@@ -347,6 +351,30 @@
    "fieldname": "active",
    "fieldtype": "Check",
    "label": "Active"
+  },
+  {
+   "fieldname": "photos",
+   "fieldtype": "Table",
+   "label": "Photos",
+   "options": "Consignor Product Photo"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Text Editor",
+   "label": "Description"
+  },
+  {
+   "fieldname": "sale_price",
+   "fieldtype": "Currency",
+   "label": "Sale Price",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "qty_on_hand",
+   "fieldtype": "Int",
+   "label": "Stock We Are Holding",
+   "read_only": 1,
+   "description": "Qty the store is holding. Staff or later HDM-Sales.ps1 updates this; not a live POS feed."
   }
  ],
  "image_field": "product_image",
@@ -397,6 +425,18 @@
    "role": "Consignor User",
    "share": 1,
    "write": 1
+  },
+  {
+   "role": "Consignor",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 0,
+   "print": 1,
+   "report": 1,
+   "share": 0
   }
  ],
  "search_fields": "email_id,vend_product_id,product_name,product_sku",
