@@ -9,12 +9,63 @@ from frappe.utils import nowdate, flt
 from consignor.permissions import get_store_consignor_for_user, is_staff
 
 
+
+def _cache_key():
+    return "consignor_portal_pick:" + (frappe.session.user or "")
+
+
+def list_store_consignors():
+    if not is_staff():
+        return []
+    fields = ["name"]
+    meta = frappe.get_meta("Store Consignor")
+    for fname in ("consignor_name", "consignor_code", "email"):
+        if meta.has_field(fname):
+            fields.append(fname)
+    return frappe.get_all(
+        "Store Consignor",
+        fields=fields,
+        order_by="name asc",
+        limit_page_length=500,
+    )
+
+
+def _set_staff_consignor(name):
+    if name and frappe.db.exists("Store Consignor", name):
+        frappe.cache().set_value(_cache_key(), name, expires_in_sec=60 * 60 * 24 * 30)
+        return name
+    return None
+
+
+def resolve_staff_consignor():
+    """Staff can impersonate a Store Consignor on the website (not Desk)."""
+    if not is_staff():
+        return get_store_consignor_for_user()
+    picked = (frappe.form_dict.get("consignor") or "").strip()
+    if picked:
+        return _set_staff_consignor(picked)
+    cached = frappe.cache().get_value(_cache_key())
+    if cached and frappe.db.exists("Store Consignor", cached):
+        return cached
+    linked = get_store_consignor_for_user()
+    if linked:
+        return _set_staff_consignor(linked)
+    return None
+
+
+def apply_portal_context(context, consignor):
+    context.no_cache = 1
+    context.show_sidebar = False
+    context.consignor_name = consignor
+    context.is_staff = is_staff()
+    context.consignor_list = list_store_consignors() if is_staff() else []
+
 def require_consignor_user():
     if frappe.session.user == "Guest":
         frappe.local.flags.redirect_location = "/login?redirect-to=/consignor/home"
         raise frappe.Redirect
     if is_staff():
-        return get_store_consignor_for_user()
+        return resolve_staff_consignor()
     if "Consignor" not in frappe.get_roles():
         frappe.throw(_("You need the Consignor role to use this portal."), frappe.PermissionError)
     consignor = get_store_consignor_for_user()
@@ -74,6 +125,8 @@ def create_portal_user(store_consignor, email=None, send_welcome=1):
 @frappe.whitelist()
 def create_product(product_name, product_sku=None, sale_price=None, retail_price=None, description=None):
     consignor = require_consignor_user()
+    if not consignor:
+        frappe.throw(_("Pick a consignor first."))
     sku = (product_sku or "").strip() or frappe.generate_hash(length=8).upper()
     price = flt(sale_price if sale_price not in (None, "") else retail_price)
     doc = frappe.get_doc({
@@ -106,6 +159,8 @@ def attach_product_photo(product, file_url, caption=None, as_main=0):
 @frappe.whitelist()
 def create_dropoff(items, dropoff_date=None, notes=None, location_name=None):
     consignor = require_consignor_user()
+    if not consignor:
+        frappe.throw(_("Pick a consignor first."))
     if isinstance(items, str):
         items = frappe.parse_json(items)
     if not items:
@@ -134,6 +189,8 @@ def create_dropoff(items, dropoff_date=None, notes=None, location_name=None):
 @frappe.whitelist()
 def create_return(items, return_date=None, remarks=None):
     consignor = require_consignor_user()
+    if not consignor:
+        frappe.throw(_("Pick a consignor first."))
     if isinstance(items, str):
         items = frappe.parse_json(items)
     if not items:

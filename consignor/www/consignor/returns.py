@@ -2,14 +2,13 @@
 # Copyright (c) 2026, Nardo and contributors
 
 import frappe
-from consignor.portal import require_consignor_user
+from consignor.portal import require_consignor_user, apply_portal_context
 from consignor.permissions import is_staff
 
 
 def get_context(context):
-    context.no_cache = 1
     consignor = require_consignor_user()
-    context.consignor_name = consignor
+    apply_portal_context(context, consignor)
     name = frappe.form_dict.get("name")
     context.view = None
     if name:

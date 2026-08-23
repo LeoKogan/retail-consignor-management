@@ -2,15 +2,12 @@
 # Copyright (c) 2026, Nardo and contributors
 
 import frappe
-from consignor.portal import require_consignor_user
-from consignor.permissions import get_store_consignor_for_user, is_staff
+from consignor.portal import require_consignor_user, apply_portal_context
 
 
 def get_context(context):
-    context.no_cache = 1
     consignor = require_consignor_user()
-    context.consignor_name = consignor
-    context.is_staff = is_staff()
+    apply_portal_context(context, consignor)
     filters = {"email_id": consignor} if consignor else {}
     drop_filters = {"consignor": consignor} if consignor else {}
     context.product_count = frappe.db.count("Consignor Product", filters) if consignor else 0
@@ -19,4 +16,3 @@ def get_context(context):
         context.return_count = frappe.db.count("Consignor Return", drop_filters) if consignor else 0
     else:
         context.return_count = 0
-    context.show_sidebar = False
