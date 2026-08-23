@@ -3,7 +3,7 @@
 {% block page_content %}
 <div class="container my-4">
   <h2>Consignor portal</h2>
-  {% include "consignor/templates/includes/consignor_picker.html" ignore missing %}
+  {% include "includes/consignor_picker.html" ignore missing %}
   {% if is_staff and not consignor_name %}
     <p class="text-muted">Select a consignor to see their products, drop-offs, and returns.</p>
   {% elif consignor_name %}

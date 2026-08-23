@@ -3,7 +3,7 @@
 {% block page_content %}
 <div class="container my-4">
   <p><a href="/consignor/home">&larr; Portal home</a></p>
-  {% include "consignor/templates/includes/consignor_picker.html" ignore missing %}
+  {% include "includes/consignor_picker.html" ignore missing %}
   {% if view %}
     <h2>{{ view.product_name or view.name }}</h2>
     {% if view.product_image %}
