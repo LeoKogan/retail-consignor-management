@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "consignor"
+version = "0.0.1"
+description = "Consignor Management System for ERPNext"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "Nardo", email = "leo@nardo.ca"}
+]
+requires-python = ">=3.10"
+dependencies = [
+    "frappe",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: Frappe",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+keywords = ["frappe", "erpnext", "consignment", "retail"]
+
+[project.urls]
+Homepage = "https://github.com/LeoKogan/Consignor"
+Repository = "https://github.com/LeoKogan/Consignor"
+Issues = "https://github.com/LeoKogan/Consignor/issues"
+
+[tool.setuptools]
+zip-safe = false
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["consignor*"]
+
+[tool.setuptools.package-data]
+"*" = [
+    "*.json",
+    "*.js",
+    "*.css",
+    "*.html",
+    "*.md",
+    "*.txt",
+    "*.py",
+]
