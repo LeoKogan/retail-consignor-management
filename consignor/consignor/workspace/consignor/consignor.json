@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"type\": \"header\", \"data\": {\"text\": \"Reports & Masters\", \"level\": 4, \"col\": 12}}]",
+ "content": "[{\"id\": \"c_hdr1\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\">Consignor</span>\", \"col\": 12}}, {\"id\": \"c_sc1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Store Consignor\", \"col\": 3}}, {\"id\": \"c_sc2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Consignor Product\", \"col\": 3}}, {\"id\": \"c_sc3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Consignor Dropoff\", \"col\": 3}}, {\"id\": \"c_sc4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Consignor Return\", \"col\": 3}}, {\"id\": \"c_sc5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Consignor Applicant\", \"col\": 3}}, {\"id\": \"c_sc6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Consignor Sales Report\", \"col\": 3}}, {\"id\": \"c_hdr2\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h5\\\">Reports & Masters</span>\", \"col\": 12}}, {\"id\": \"c_card1\", \"type\": \"card\", \"data\": {\"card_name\": \"Masters\", \"col\": 4}}]",
  "creation": "2025-12-26 00:00:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -15,17 +15,16 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Applicants Consignor",
-   "link_count": 0,
-   "link_to": "Consignor Applicant",
+   "label": "Masters",
+   "link_count": 6,
    "link_type": "DocType",
    "onboard": 0,
-   "type": "Link"
+   "type": "Card Break"
   },
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Consignors",
+   "label": "Store Consignor",
    "link_count": 0,
    "link_to": "Store Consignor",
    "link_type": "DocType",
@@ -35,17 +34,7 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Drop off",
-   "link_count": 0,
-   "link_to": "Consignor Dropoff",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Consignor Products",
+   "label": "Consignor Product",
    "link_count": 0,
    "link_to": "Consignor Product",
    "link_type": "DocType",
@@ -55,7 +44,37 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Consignor Sales Reports",
+   "label": "Consignor Dropoff",
+   "link_count": 0,
+   "link_to": "Consignor Dropoff",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Consignor Return",
+   "link_count": 0,
+   "link_to": "Consignor Return",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Consignor Applicant",
+   "link_count": 0,
+   "link_to": "Consignor Applicant",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Consignor Sales Report",
    "link_count": 0,
    "link_to": "Consignor Sales Report",
    "link_type": "DocType",
@@ -63,7 +82,7 @@
    "type": "Link"
   }
  ],
- "modified": "2025-12-26 00:00:00.000000",
+ "modified": "2026-09-01 02:40:00.000000",
  "modified_by": "Administrator",
  "module": "Consignor",
  "name": "Consignor",
@@ -74,6 +93,50 @@
  "quick_lists": [],
  "roles": [],
  "sequence_id": 35,
- "shortcuts": [],
- "title": "Consignor"
+ "shortcuts": [
+  {
+   "color": "Blue",
+   "doc_view": "List",
+   "label": "Store Consignor",
+   "link_to": "Store Consignor",
+   "type": "DocType"
+  },
+  {
+   "color": "Green",
+   "doc_view": "List",
+   "label": "Consignor Product",
+   "link_to": "Consignor Product",
+   "type": "DocType"
+  },
+  {
+   "color": "Orange",
+   "doc_view": "List",
+   "label": "Consignor Dropoff",
+   "link_to": "Consignor Dropoff",
+   "type": "DocType"
+  },
+  {
+   "color": "Red",
+   "doc_view": "List",
+   "label": "Consignor Return",
+   "link_to": "Consignor Return",
+   "type": "DocType"
+  },
+  {
+   "color": "Yellow",
+   "doc_view": "List",
+   "label": "Consignor Applicant",
+   "link_to": "Consignor Applicant",
+   "type": "DocType"
+  },
+  {
+   "color": "Purple",
+   "doc_view": "List",
+   "label": "Consignor Sales Report",
+   "link_to": "Consignor Sales Report",
+   "type": "DocType"
+  }
+ ],
+ "title": "Consignor",
+ "type": "Workspace"
 }
