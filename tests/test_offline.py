@@ -2008,6 +2008,15 @@ class ApplicantTests(OfflineTest):
 		self.applicant.ConsignorApplicant.create_consignor(doc)
 		self.assertEqual(len(self.s.find("Store Consignor")), 1)
 
+	def test_migrate_stops_without_retail_store(self):
+		install = importlib.import_module("retail_consignor_management.install")
+		with mock.patch.object(install.frappe, "get_installed_apps", lambda: ["frappe", "erpnext"], create=True):
+			with self.assertRaisesRegex(Exception, "retail_store"):
+				install.before_migrate()
+		apps = ["frappe", "erpnext", "hrms", "retail_store"]
+		with mock.patch.object(install.frappe, "get_installed_apps", lambda: apps, create=True):
+			install.before_migrate()
+
 
 if __name__ == "__main__":
 	unittest.main()

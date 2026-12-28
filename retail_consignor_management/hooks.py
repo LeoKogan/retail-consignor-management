@@ -28,7 +28,8 @@ after_sync = "retail_consignor_management.install.after_sync"
 
 update_website_context = "retail_consignor_management.portal.update_website_context"
 
-required_apps = ["frappe", "erpnext"]
+# retail_store brings hrms. It is a bare app name: Frappe reads "owner/repo" as an app called "retail-store".
+required_apps = ["frappe", "erpnext", "retail_store"]
 
 # Only consignors' website logins land on the portal. role_home_page would also send
 # Administrator there, who holds every role. Staff home pages belong to the retail app.

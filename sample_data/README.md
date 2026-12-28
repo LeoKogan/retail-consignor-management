@@ -6,7 +6,7 @@ Dates use Monday **2026-12-28** as day 0, matching the offsets in the source sam
 
 ## Prerequisites
 
-1. Install ERPNext v16 and this app, then run `bench --site <site> migrate`.
+1. Install ERPNext v16, Frappe HR (`hrms`), the Retail Store app (`retail_store`) and this app, in that order, then run `bench --site <site> migrate`.
 2. Complete the ERPNext setup wizard, or create:
    - Company **CRAFTED** with abbreviation **CGS**
    - Default currency CAD and country Canada

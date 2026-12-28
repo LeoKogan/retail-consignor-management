@@ -40,7 +40,17 @@ def before_install():
 
 
 def before_migrate():
+	check_retail_store()
 	ensure_roles()
+
+
+def check_retail_store():
+	"""Frappe installs required apps only with a new install, so an older site can lack Retail Store."""
+	if "retail_store" not in frappe.get_installed_apps():
+		frappe.throw(
+			"Retail Consignor Management now needs the Retail Store app. Back up the site, install hrms "
+			"and retail_store on it, then run migrate again. Nothing was changed by this app."
+		)
 
 
 def after_install():

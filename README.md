@@ -4,17 +4,23 @@ Consignment management for Frappe v16 and ERPNext v16. Consignors sign in to a w
 
 ## Fresh install
 
-Requirements: Frappe v16 and ERPNext v16. The `retail` app is optional. If both are installed, `retail` owns the staff portal (`/staff`, `/clock`, `/manage-shifts`) and Consignor owns the consignor portal.
+Requirements: Frappe v16, ERPNext v16, Frappe HR (`hrms`) v16 and the [Retail Store app](https://github.com/LeoKogan/retail-store) (`retail_store`). This app can't be installed without them. Retail Store owns the staff portal (`/staff`, `/clock`, `/manage-shifts`) and Consignor owns the consignor portal.
 
-On a bench that already has ERPNext:
+On a bench that already has ERPNext, get the apps in this order:
 
 ```bash
+bench get-app hrms --branch version-16
+bench get-app https://github.com/LeoKogan/retail-store.git --branch develop
 bench get-app https://github.com/LeoKogan/retail-consignor-management.git --branch develop
+bench --site your-site install-app hrms
+bench --site your-site install-app retail_store
 bench --site your-site install-app retail_consignor_management
 bench --site your-site migrate
 ```
 
-Use `version-16` instead of `develop` once this version has been merged there. On Frappe Cloud, add the app to the bench, deploy, and install **Retail Consignor Management** on the new site.
+If a site already has this app without Retail Store, back it up and install `hrms` and `retail_store` before you run `migrate`. Until then `migrate` stops with a message that says so.
+
+Use `version-16` instead of `develop` once this version has been merged there. On Frappe Cloud, add all three apps to the bench, deploy, and install Frappe HR, Retail Store and then **Retail Consignor Management** on the new site.
 
 The app can be installed before the ERPNext setup wizard creates a Company. Installation creates only configuration:
 
@@ -95,6 +101,6 @@ These checks do not need a Frappe site:
 
 ```bash
 python3 scripts/verify_fresh_install.py
-python3 scripts/verify_fresh_install.py --retail /path/to/retail
+python3 scripts/verify_fresh_install.py --retail /path/to/retail-store
 python3 -m unittest discover -s tests -v
 ```

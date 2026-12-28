@@ -97,7 +97,7 @@ def main():
 			others.append((p, d))
 
 	hooks = load_hooks(APP / "hooks.py")
-	check(hooks.get("required_apps") == ["frappe", "erpnext"], "required_apps must be ['frappe', 'erpnext']")
+	check(hooks.get("required_apps") == ["frappe", "erpnext", "retail_store"], "required_apps must be frappe, erpnext and retail_store")
 
 	registered = {}
 	for spec in hooks.get("fixtures", []):
@@ -277,18 +277,18 @@ def main():
 			tree = ast.parse(text, filename=str(p))
 			for node in ast.walk(tree):
 				if isinstance(node, ast.ImportFrom) and node.module:
-					check(node.module.split(".")[0] not in ("retail", "retail_employee"),
+					check(node.module.split(".")[0] not in ("retail", "retail_store", "retail_employee"),
 					      f"{rel}:{node.lineno}: imports optional app {node.module}")
 				elif isinstance(node, ast.Import):
 					for alias in node.names:
-						check(alias.name.split(".")[0] not in ("retail", "retail_employee"),
+						check(alias.name.split(".")[0] not in ("retail", "retail_store", "retail_employee"),
 						      f"{rel}:{node.lineno}: imports optional app {alias.name}")
 
 	if args.retail:
 		retail = args.retail.resolve()
-		rhooks = load_hooks(retail / "retail" / "hooks.py")
+		rhooks = load_hooks(retail / "retail_store" / "hooks.py")
 		retail_docs = set()
-		for p in (retail / "retail").rglob("*.json"):
+		for p in (retail / "retail_store").rglob("*.json"):
 			try:
 				d = json.loads(p.read_text(encoding="utf-8"))
 			except Exception:
@@ -297,14 +297,14 @@ def main():
 				retail_docs.add(d["name"])
 		for name in sorted(set(docs) & retail_docs):
 			errors.append(f"DocType {name} is defined by both Consignor and retail")
-		for route in sorted(own_routes & routes(retail / "retail")):
+		for route in sorted(own_routes & routes(retail / "retail_store")):
 			errors.append(f"website route /{route} exists in both apps")
 		r_rules = {r["from_route"] for r in rhooks.get("website_route_rules", [])}
 		for rule in hooks.get("website_route_rules", []):
 			check(rule["from_route"] not in r_rules, f"route rule {rule['from_route']} conflicts with retail")
 		for role in set(hooks.get("role_home_page", {})) & set(rhooks.get("role_home_page", {})):
 			errors.append(f"role_home_page for {role} conflicts with retail")
-		for p in (retail / "retail" / "fixtures").glob("*.json"):
+		for p in (retail / "retail_store" / "fixtures").glob("*.json"):
 			for r in json.loads(p.read_text(encoding="utf-8")):
 				if (r.get("doctype"), r.get("name")) in seen:
 					errors.append(f"fixture {r.get('doctype')} {r.get('name')} also exists in retail")

@@ -5,11 +5,6 @@ from retail_consignor_management.portal import require_consignor_user, apply_por
 
 
 def get_context(context):
-    from retail_consignor_management.permissions import is_staff
-    if is_staff() and not frappe.form_dict.get("stay") and "retail" in frappe.get_installed_apps():
-        frappe.local.flags.redirect_location = "/staff"
-        raise frappe.Redirect
-
     # Handle access denied gracefully instead of HTTP 500
     try:
         consignor = require_consignor_user()
