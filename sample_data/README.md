@@ -26,6 +26,7 @@ Dates use Monday **2026-12-28** as day 0, matching the offsets in the source sam
    - User Type: **Website User**
    - Role: **Consignor**
    - Send Welcome Email: unchecked
+   - Set a password on the User record yourself. These files contain no passwords; never add one.
 6. Open **Consignor Settings**, set Company to **CRAFTED**, and optionally set the default warehouse to `CFM West - CGS`. Leave **Post ERPNext Stock Entries** unchecked unless you also want Material Receipts / Issues.
 7. In **Data Import**, leave **Don't Send Emails** checked. Import as **Insert New Records**.
 
