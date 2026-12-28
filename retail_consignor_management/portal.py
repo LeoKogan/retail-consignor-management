@@ -135,12 +135,6 @@ def create_portal_user(store_consignor, email=None, send_welcome=1):
 		user.append("roles", {"role": "Consignor"})
 		user.save(ignore_permissions=True)
 
-	if not frappe.utils.cint(send_welcome) and frappe.db.exists("User", email):
-		try:
-			user.reset_password(send_email=True)
-		except Exception:
-			frappe.log_error(frappe.get_traceback(), "create_portal_user reset_password")
-
 	doc.db_set("portal_user", user.name)
 	return {"user": user.name, "store_consignor": doc.name}
 

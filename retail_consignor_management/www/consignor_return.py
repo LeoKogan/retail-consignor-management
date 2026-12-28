@@ -42,4 +42,4 @@ def get_context(context):
             order_by="product_name asc",
             limit_page_length=200,
         )
-        context.products_json = frappe.as_json(context.products)
+        context.products_json = frappe.as_json(context.products).replace("<", "\\u003c")

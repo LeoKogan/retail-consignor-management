@@ -24,11 +24,14 @@
     <tfoot><tr class="font-weight-bold"><td>Total</td>{% if is_staff_view %}<td></td>{% endif %}<td></td><td></td><td class="text-right">{{ totals.quantity }}</td><td class="text-right">{{ frappe.format(totals.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="text-right">{{ frappe.format(totals.consignor_share, {"fieldtype":"Currency"}) }}</td><td></td></tr></tfoot>
   </table>
 </div>
+<script>window.cxFrappe = window.frappe;</script>
 <script src="https://cdn.jsdelivr.net/npm/frappe-charts@1.6.2/dist/frappe-charts.min.umd.js"></script>
 <script>
   (function(){ var c = {{ chart | json }};
-    if (window.frappe && frappe.Chart === undefined && window.frappeCharts) {}
-    var Ch = (window.frappeCharts && window.frappeCharts.Chart) || window.Chart;
+    // The chart library can replace window.frappe, which the page still needs.
+    var lib = window.frappe;
+    window.frappe = window.cxFrappe || lib;
+    var Ch = (lib && lib.Chart) || (window.frappeCharts && window.frappeCharts.Chart);
     if (Ch && c.data.labels.length) new Ch("#cs-chart", {data: c.data, type: "bar", height: 220, colors: ["#2490ef"]});
   })();
 </script>

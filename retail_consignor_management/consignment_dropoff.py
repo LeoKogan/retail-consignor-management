@@ -22,6 +22,7 @@ CLEARING_PREFERRED_NUMBER = "2220"
 DEFAULT_CONSIGNOR_RATE = 50.0
 STORE_STAFF_ROLE = "Store Associate"
 STORE_MANAGER_ROLE = "Store Manager"
+DRAFT_EDITOR_ROLES = (STORE_STAFF_ROLE, "Consignor Manager", STORE_MANAGER_ROLE)
 APPROVER_ROLES = ("Consignor Manager", STORE_MANAGER_ROLE, STORE_STAFF_ROLE, "System Manager")
 LEGACY_SCRIPTS = ("Quantity Increase", "Quantity Decrease")
 FLAG = "dropoff_posts_stock"
@@ -302,8 +303,11 @@ def ensure_dropoff_permissions():
 	"""
 	from frappe.permissions import add_permission, update_permission_property
 
-	for dt in ("Warehouse", "Consignor Product"):
-		for role in (STORE_STAFF_ROLE, STORE_MANAGER_ROLE):
+	for dt, roles in (
+		("Warehouse", (STORE_STAFF_ROLE, STORE_MANAGER_ROLE, "Consignor Manager")),
+		("Consignor Product", (STORE_STAFF_ROLE, STORE_MANAGER_ROLE)),
+	):
+		for role in roles:
 			if not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": role, "permlevel": 0}):
 				add_permission(dt, role, 0)
 			update_permission_property(dt, role, 0, "read", 1)
@@ -394,22 +398,25 @@ def ensure_workflows():
 					{
 						"state": state,
 						"doc_status": docstatus,
-						"allow_edit": STORE_STAFF_ROLE if docstatus == "0" else "Consignor Manager",
+						"allow_edit": role,
 						"update_field": "status",
 						"update_value": status,
 						"send_email": 0,
 					}
 					for state, docstatus, status in spec["states"]
+					# Frappe allows one editing role per row, so drafts get a row for each role.
+					for role in (DRAFT_EDITOR_ROLES if docstatus == "0" else ("Consignor Manager",))
 				],
 				"transitions": transitions,
 			}
 		).insert(ignore_permissions=True)
 
 
-def add_store_manager_transitions():
-	"""Let Store Managers use the workflows this app created before they were included.
+def update_workflow_roles():
+	"""Bring workflows this app created earlier up to date.
 
-	Copies the Consignor Manager transitions. Other workflows are left alone.
+	Store Managers get the Consignor Manager transitions, and every staff role can
+	edit drafts. Other workflows are left alone.
 	"""
 	for spec in WORKFLOWS:
 		if not frappe.db.exists("Workflow", spec["name"]):
@@ -433,7 +440,22 @@ def add_store_manager_transitions():
 					"condition": t.condition,
 				},
 			)
-		if missing:
+		editors = {s.allow_edit for s in workflow.states if s.state == spec["initial"]}
+		draft = next((s for s in workflow.states if s.state == spec["initial"]), None)
+		new_editors = [r for r in DRAFT_EDITOR_ROLES if draft and r not in editors]
+		for role in new_editors:
+			workflow.append(
+				"states",
+				{
+					"state": draft.state,
+					"doc_status": draft.doc_status,
+					"allow_edit": role,
+					"update_field": draft.update_field,
+					"update_value": draft.update_value,
+					"send_email": draft.send_email,
+				},
+			)
+		if missing or new_editors:
 			workflow.save(ignore_permissions=True)
 
 

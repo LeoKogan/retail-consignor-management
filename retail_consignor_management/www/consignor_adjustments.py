@@ -20,7 +20,7 @@ def get_context(context):
         order_by="product_name asc",
         limit_page_length=500,
     )
-    context.products_json = frappe.as_json(context.products)
+    context.products_json = frappe.as_json(context.products).replace("<", "\\u003c")
 
     if frappe.db.exists("DocType", "Consignor Ledger Entry"):
         context.recent_adjustments = frappe.get_all(

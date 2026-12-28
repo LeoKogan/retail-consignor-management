@@ -7,25 +7,26 @@ from frappe.utils import flt
 
 
 class ConsignorLedgerEntry(Document):
-	def before_insert(self):
-		# Keep a running on-hand balance per consignor after this movement.
-		prev = frappe.db.sql(
-			"""
-			select qty_holding
-			from `tabConsignor Ledger Entry`
-			where consignor=%s
-			order by posting_date desc, creation desc
-			limit 1
-			""",
-			(self.consignor,),
-		)
-		prev_holding = flt(prev[0][0]) if prev else 0
-		# If older rows lack qty_holding, fall back to sum of movement qty
-		if not prev and frappe.db.exists("DocType", "Consignor Ledger Entry"):
-			prev_holding = flt(
-				frappe.db.sql(
-					"select coalesce(sum(qty),0) from `tabConsignor Ledger Entry` where consignor=%s",
-					(self.consignor,),
-				)[0][0]
+	def after_insert(self):
+		# An entry can be backdated, which changes the balance of every later entry.
+		self.qty_holding = recalculate_holdings(self.consignor).get(self.name)
+
+
+def recalculate_holdings(consignor):
+	"""Set the running quantity on each of a consignor's entries, in posting order."""
+	holding = 0
+	holdings = {}
+	for entry in frappe.get_all(
+		"Consignor Ledger Entry",
+		filters={"consignor": consignor},
+		fields=["name", "qty", "qty_holding"],
+		order_by="posting_date asc, creation asc",
+		limit_page_length=0,
+	):
+		holding += flt(entry.qty)
+		holdings[entry.name] = holding
+		if entry.qty_holding is None or flt(entry.qty_holding) != holding:
+			frappe.db.set_value(
+				"Consignor Ledger Entry", entry.name, "qty_holding", holding, update_modified=False
 			)
-		self.qty_holding = prev_holding + flt(self.qty)
+	return holdings

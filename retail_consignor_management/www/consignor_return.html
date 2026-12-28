@@ -43,7 +43,7 @@
       {% endfor %}
       </tbody>
     </table></div>
-    {% if r.remarks %}<p class="cx-muted" style="margin-top:0.5rem">{{ r.remarks }}</p>{% endif %}
+    {% if r.remarks %}<p class="cx-muted" style="margin-top:0.5rem">{{ r.remarks | e }}</p>{% endif %}
   </div>
   {% endfor %}
 
@@ -100,23 +100,26 @@
       {% endfor %}
       </tbody>
     </table></div>
-    {% if r.remarks %}<p class="cx-muted" style="margin-top:0.5rem">{{ r.remarks }}</p>{% endif %}
+    {% if r.remarks %}<p class="cx-muted" style="margin-top:0.5rem">{{ r.remarks | e }}</p>{% endif %}
   </div>
   {% endfor %}
   {% endif %}
 </div>
 <script>
 (function(){
+  function esc(value){
+    return String(value===null || value===undefined ? "" : value).replace(/[&<>"']/g, function(c){ return "&#"+c.charCodeAt(0)+";"; });
+  }
   function productOptionsHtml(){
     var el=document.getElementById("return-products-json");
-    if(!el) return "<option value="">— none —</option>";
+    if(!el) return '<option value="">— none —</option>';
     var products=[];
     try { products=JSON.parse(el.textContent||"[]"); } catch(e) { products=[]; }
-    var opts="<option value="">— select product —</option>";
+    var opts='<option value="">— select product —</option>';
     products.forEach(function(p){
       var hold=p.qty_on_hand||0;
       var label=(p.product_sku||"")+" — "+(p.product_name||p.name)+" (hold "+hold+")";
-      opts+="<option value=""+p.name+"">"+label+"</option>";
+      opts+='<option value="'+esc(p.name)+'">'+esc(label)+'</option>';
     });
     return opts;
   }
@@ -125,10 +128,10 @@
     if(!tbody) return;
     var tr=document.createElement("tr");
     tr.innerHTML=
-      "<td><select class="line-product" required>"+productOptionsHtml()+"</select></td>"+
-      "<td><input class="line-qty" type="number" min="1" value="1" required></td>"+
-      "<td><input class="line-reason" placeholder="Optional"></td>"+
-      "<td><button type="button" class="cx-btn cx-btn-secondary line-remove">Remove</button></td>";
+      '<td><select class="line-product" required>'+productOptionsHtml()+'</select></td>'+
+      '<td><input class="line-qty" type="number" min="1" value="1" required></td>'+
+      '<td><input class="line-reason" placeholder="Optional"></td>'+
+      '<td><button type="button" class="cx-btn cx-btn-secondary line-remove">Remove</button></td>';
     tbody.appendChild(tr);
     tr.querySelector(".line-remove").addEventListener("click", function(){
       if(tbody.querySelectorAll("tr").length>1) tr.remove();

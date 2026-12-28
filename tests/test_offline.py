@@ -9,6 +9,9 @@ import datetime
 import html
 import importlib
 import json
+import re
+import shutil
+import subprocess
 import sys
 import types
 import unittest
@@ -399,7 +402,7 @@ class InstallTests(OfflineTest):
 		roles = [r.name for r in self.s.find("Role")]
 		self.assertEqual(sorted(roles), sorted(self.install.ROLES))
 		self.assertEqual(len(self.s.find("Workflow")), 2)
-		self.assertEqual(len(self.s.find("Custom DocPerm")), 4)
+		self.assertEqual(len(self.s.find("Custom DocPerm")), 5)
 		for dt in ("Company", "User", "Store Consignor", "Consignor Product", "Account", "Has Role"):
 			self.assertEqual(self.s.find(dt), [], dt)
 		self.assertEqual(self.s.find("Role", "Consignor")[0].desk_access, 0)
@@ -537,13 +540,15 @@ class DropoffFixTests(OfflineTest):
 		self.drop.ensure_workflows()
 		workflow = self.s.find("Workflow", "Consignor Dropoff Workflow")[0]
 		total = len(workflow.transitions)
+		rows = len(workflow.states)
 		workflow.transitions = [t for t in workflow.transitions if t.allowed != "Store Manager"]
+		workflow.states = [s for s in workflow.states if s.state != "Received" or s.allow_edit == "Store Associate"]
 		saves = []
 		save = lambda doc, ignore_permissions=False: saves.append(doc.name)
 		with mock.patch.object(Doc, "save", save, create=True):
-			self.drop.add_store_manager_transitions()
-			self.drop.add_store_manager_transitions()
-		self.assertEqual(len(workflow.transitions), total)
+			self.drop.update_workflow_roles()
+			self.drop.update_workflow_roles()
+		self.assertEqual((len(workflow.transitions), len(workflow.states)), (total, rows))
 		self.assertEqual(saves, ["Consignor Dropoff Workflow"])
 
 
@@ -562,6 +567,27 @@ class PackagingTests(OfflineTest):
 		module = (ROOT / "retail_consignor_management" / "modules.txt").read_text().strip()
 		self.s.add("DocType", name="Consignor Dropoff", module=module, istable=0)
 		self.assertEqual(sidebar.get_consignor_doctypes(), ["Consignor Dropoff"])
+
+
+class PageScriptTests(unittest.TestCase):
+	@unittest.skipUnless(shutil.which("node"), "node is not installed")
+	def test_page_scripts_parse(self):
+		for page in (ROOT / "retail_consignor_management" / "www").rglob("*.html"):
+			for script in re.findall(r"<script>(.*?)</script>", page.read_text(encoding="utf-8"), re.S):
+				source = re.sub(r"\{\{.*?\}\}", "0", re.sub(r"\{%.*?%\}", "", script, flags=re.S), flags=re.S)
+				result = subprocess.run(["node", "--check", "-"], input=source, capture_output=True, text=True)
+				self.assertEqual(result.returncode, 0, f"{page.name}: {result.stderr}")
+
+
+class LedgerTests(OfflineTest):
+	def test_backdated_entry_corrects_later_holdings(self):
+		ledger = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry"
+		)
+		self.s.add("Consignor Ledger Entry", name="B", consignor="a", posting_date="2027-01-01", qty=10)
+		self.s.add("Consignor Ledger Entry", name="A", consignor="a", posting_date="2027-01-05", qty=-3, qty_holding=-3)
+		self.assertEqual(ledger.recalculate_holdings("a"), {"B": 10, "A": 7})
+		self.assertEqual([e.qty_holding for e in self.s.find("Consignor Ledger Entry")], [10, 7])
 
 
 class LandingPageTests(OfflineTest):

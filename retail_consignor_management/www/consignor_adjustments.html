@@ -55,6 +55,9 @@
 </div>
 <script>
 (function(){
+  function esc(value){
+    return String(value===null || value===undefined ? "" : value).replace(/[&<>"']/g, function(c){ return "&#"+c.charCodeAt(0)+";"; });
+  }
   function products(){
     var el=document.getElementById("adj-products-json");
     if(!el) return [];
@@ -65,7 +68,7 @@
     products().forEach(function(p){
       var hold=p.qty_on_hand!=null?p.qty_on_hand:(p.quantity_in_stock||0);
       var label=(p.product_sku||"")+" — "+(p.product_name||p.name)+" (on hand "+hold+")";
-      opts+='<option value="'+p.name+'" data-onhand="'+hold+'">'+label+'</option>';
+      opts+='<option value="'+esc(p.name)+'" data-onhand="'+esc(hold)+'">'+esc(label)+'</option>';
     });
     return opts;
   }
