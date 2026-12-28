@@ -1,5 +1,5 @@
 {
- "app": "consignor",
+ "app": "retail_consignor_management",
  "charts": [
   {
    "chart_name": "Applications by Status",

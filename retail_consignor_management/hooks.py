@@ -8,6 +8,15 @@ app_email = "leo@nardo.ca"
 app_license = "MIT"
 app_logo_url = "/assets/retail_consignor_management/images/retail_consignor_management.svg"
 
+add_to_apps_screen = [
+	{
+		"name": "retail_consignor_management",
+		"logo": "/assets/retail_consignor_management/images/retail_consignor_management.svg",
+		"title": "Retail Consignor Management",
+		"route": "/app/consignor",
+	}
+]
+
 # koganyyc01 / 2026-08-22 — portal foundation hooks
 
 before_install = "retail_consignor_management.install.before_install"
