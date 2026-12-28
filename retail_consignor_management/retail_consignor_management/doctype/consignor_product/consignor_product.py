@@ -48,8 +48,8 @@ class ConsignorProduct(Document):
 			frappe.msgprint(_("Item {0} already exists and has been linked.").format(self.product_sku))
 			return existing_item.name
 
-		# Get default item group
-		item_group = frappe.db.get_single_value("Stock Settings", "item_naming_by")
+		# Get default item group from Stock Settings
+		item_group = frappe.db.get_single_value("Stock Settings", "item_group")
 		if not item_group:
 			item_group = frappe.db.get_value("Item Group", {"is_group": 0}, "name", order_by="name asc")
 		if not item_group:
