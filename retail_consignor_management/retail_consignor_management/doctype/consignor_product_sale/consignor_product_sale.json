@@ -1,5 +1,6 @@
 {
  "actions": [],
+ "allow_import": 1,
  "creation": "2026-12-27 20:40:00.000000",
  "doctype": "DocType",
  "editable_grid": 1,
@@ -152,5 +153,5 @@
   "consignor_discount",
   "notes"
  ],
- "modified": "2026-12-27 20:40:00.000000"
+ "modified": "2026-12-28 19:30:00.000000"
 }

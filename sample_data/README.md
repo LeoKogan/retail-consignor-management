@@ -1,0 +1,86 @@
+# Sample data for Data Import
+
+These CSV files load anonymized consignor records into a fresh Frappe v16 / ERPNext v16 site through **Data Import**. Every identity, phone number, address, and email is a fictional test value.
+
+Dates use Monday **2026-12-28** as day 0, matching the offsets in the source sample dataset.
+
+## Prerequisites
+
+1. Install ERPNext v16 and this app, then run `bench --site <site> migrate`.
+2. Complete the ERPNext setup wizard, or create:
+   - Company **CRAFTED** with abbreviation **CGS**
+   - Default currency CAD and country Canada
+3. Confirm these ERPNext masters exist (the setup wizard creates them):
+   - Item Group **All Item Groups**
+   - UOMs **Nos**, **Gram**, **Centimeter**
+   - Price List **Standard Selling**
+   - Country **Canada**
+4. Create three warehouses for company CRAFTED. ERPNext names them with the company abbreviation:
+   - `CFM West - CGS`
+   - `CFM South - CGS`
+   - `Lake Bonavista - CGS`
+5. Create a Website User for portal testing:
+   - Email: `consignor@craftedgoods.ca`
+   - First name: Test
+   - Last name: Consignor
+   - User Type: **Website User**
+   - Role: **Consignor**
+   - Send Welcome Email: unchecked
+6. Open **Consignor Settings**, set Company to **CRAFTED**, and optionally set the default warehouse to `CFM West - CGS`. Leave **Post ERPNext Stock Entries** unchecked unless you also want Material Receipts / Issues.
+7. In **Data Import**, leave **Don't Send Emails** checked. Import as **Insert New Records**.
+
+If a DocType does not appear in the Data Import list, open it in **Customize Form** and enable **Allow Import**.
+
+## Import order
+
+Import the files in this order. Parent rows come first; extra child-table rows leave every parent column blank.
+
+| Step | File | DocType | Submit After Importing |
+| --- | --- | --- | --- |
+| 1 | `01_consignor_category.csv` | Consignor Category | No |
+| 2 | `02_item_group.csv` | Item Group | No |
+| 3 | `03_brand.csv` | Brand | No |
+| 4 | `04_store_consignor.csv` | Store Consignor | No |
+| 5 | `05_item.csv` | Item | No |
+| 6 | `06_consignor_product.csv` | Consignor Product | No |
+| 7 | `07_item_price.csv` | Item Price | No |
+| 8 | `08_consignor_dropoff.csv` | Consignor Dropoff | No |
+| 9 | `09_consignor_product_sale.csv` | Consignor Product Sale | No |
+| 10 | `10_consignor_ledger_entry.csv` | Consignor Ledger Entry | No |
+| 11 | `11_consignor_sales_report.csv` | Consignor Sales Report | No |
+| 12 | `12_consignor_payout.csv` | Consignor Payout | No (leave Draft) |
+| 13 | `13_consignor_return.csv` | Consignor Return | No |
+| 14 | `14_consignor_applicant.csv` | Consignor Applicant | No |
+
+`05_item.csv` includes one **Item Defaults** child row per Item (`Company (Item Defaults)`, `Default Warehouse (Item Defaults)`).
+
+`08_consignor_dropoff.csv`, `11_consignor_sales_report.csv`, and `13_consignor_return.csv` use Frappe child-table headers such as `Product (Items)` and blank parent columns on later child rows.
+
+## After import
+
+- Store Consignor `04` links portal user `consignor@craftedgoods.ca`. Sign in at `/login` to open `/consignor/home`.
+- Products `TESTC-001` through `TESTC-004` are **Approved**. `TESTC-005` stays **Pending Manager Approval** so approval can be tested.
+- Drop-offs `DROP-2026-00001` and `DROP-2026-00002` are **Received**. `DROP-2026-00003` is **Pending**. Approve the Received drop-offs in Desk if you want stock on hand before testing returns. Leave **Submit After Importing** unchecked so the pending drop-off stays a draft.
+- Return `RET-2026-00001` is **Approved** and creates a Consignor Adjustment on save. Return `RET-2026-00002` is **Pending Consignor Approval**. Import returns **after** drop-offs: a pending return blocks new drop-offs.
+- Payout `PAY-consignor@craftedgoods.ca--0001` stays **Draft**. Check **Submit After Importing** only if you want the payout submitted (that deducts the consignor account balance).
+- Applicants: `applicant1@example.com` is **Received** and `applicant2@example.com` is **Replied**. Set either record to **Accepted** or **Contract Signed** to test conversion into a Brand, Store Consignor, and website user.
+
+## Column format
+
+Headers match Frappe v16 Data Import templates:
+
+- Parent columns use the DocField **label** (`Category Name`, `Email Address`, `Dropoff Date`).
+- Child columns use **`Field Label (Table Label)`** (`Quantity (Items)`).
+- Dates are `YYYY-MM-DD`. Datetimes are `YYYY-MM-DD HH:MM:SS`.
+- Check fields use `1` / `0`.
+- Select values match the DocType options exactly (`e-transfer`, `e-Transfer`, `Pending Consignor Approval`).
+
+Stable IDs are set on sales, drop-offs, ledger entries, the sales report, the payout, and returns so later files can link to them.
+
+## Validate locally
+
+```bash
+python3 scripts/validate_sample_data.py
+```
+
+The script parses every CSV, checks headers against the DocType fields on this branch, checks Select options, and scans for placeholder-only contact data.
