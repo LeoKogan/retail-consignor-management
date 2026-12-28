@@ -55,6 +55,7 @@ class ConsignorReturn(Document):
 			}
 		)
 		adj.flags.ignore_permissions = True
+		adj.flags.approved_by_return = True
 		adj.insert(ignore_permissions=True)
 		adj.workflow_state = "Approved"
 		adj.submit()

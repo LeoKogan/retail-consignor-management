@@ -1,0 +1,32 @@
+{# One order as an expandable row. Expects `r` and `detail_mode`. #}
+<details class="cx-order"{% if detail_mode %} open{% endif %}>
+  <summary>
+    <strong>{{ r.name }}</strong>
+    <span class="cx-muted">{{ r.return_date }}</span>
+    <span class="cx-badge {% if r.status in ('Approved', 'Accepted', 'Completed') %}cx-badge-approved{% elif r.status in ('Rejected', 'Cancelled') %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ r.status }}</span>
+    <span class="cx-muted cx-order-count">{{ r.line_items|length }} product{% if r.line_items|length != 1 %}s{% endif %}</span>
+  </summary>
+  <div class="cx-order-body">
+    <div class="cx-table-wrap"><table class="cx-table">
+      <thead><tr><th>Product</th><th>Qty</th><th>Reason</th></tr></thead>
+      <tbody>
+      {% for it in r.line_items %}
+        <tr>
+          <td>{{ (it.product_name or it.product) | e }}</td>
+          <td>{{ it.qty }}</td>
+          <td>{{ (it.reason or "") | e }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="3" class="cx-muted">No lines</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if r.remarks %}<p class="cx-muted" style="margin-top:0.5rem">{{ r.remarks | e }}</p>{% endif %}
+    {% if r.status == "Pending Consignor Approval" %}
+    <div class="cx-actions" style="margin-top:12px">
+      <button class="cx-btn" onclick="respondReturn('{{ r.name }}','approve')">Approve order</button>
+      <button class="cx-btn cx-btn-secondary" onclick="respondReturn('{{ r.name }}','reject')">Reject</button>
+    </div>
+    {% endif %}
+  </div>
+</details>

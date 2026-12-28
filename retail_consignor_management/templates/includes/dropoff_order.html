@@ -1,0 +1,31 @@
+{# One order as an expandable row. Expects `d` and `detail_mode`. #}
+<details class="cx-order"{% if detail_mode %} open{% endif %}>
+  <summary>
+    <strong>{{ d.name }}</strong>
+    <span class="cx-muted">{{ d.dropoff_date }}</span>
+    <span class="cx-badge {% if d.status in ('Approved', 'Accepted', 'Completed') %}cx-badge-approved{% elif d.status in ('Rejected', 'Cancelled') %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ d.status }}</span>
+    <span class="cx-muted cx-order-count">{{ d.line_items|length }} product{% if d.line_items|length != 1 %}s{% endif %}</span>
+  </summary>
+  <div class="cx-order-body">
+    <div class="cx-table-wrap"><table class="cx-table">
+      <thead><tr><th>Product</th><th>Retail price</th><th>Qty</th></tr></thead>
+      <tbody>
+      {% for it in d.line_items %}
+        <tr>
+          <td>{{ (it.product_name or it.item_description or it.product) | e }}</td>
+          <td class="cx-price">{% if it.retail_price is not none %}${{ "%.2f"|format(it.retail_price) }}{% else %}—{% endif %}</td>
+          <td>{{ it.quantity }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="3" class="cx-muted">No lines</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if d.notes %}<p class="cx-muted" style="margin-top:0.5rem">{{ d.notes | e }}</p>{% endif %}
+    {% if can_approve and d.docstatus==0 %}
+    <div class="cx-actions" style="margin-top:12px">
+      <button class="cx-btn" onclick="approveDrop('{{ d.name }}')">Approve order</button>
+    </div>
+    {% endif %}
+  </div>
+</details>

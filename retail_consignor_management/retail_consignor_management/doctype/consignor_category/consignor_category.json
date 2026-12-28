@@ -50,9 +50,16 @@
    "report": 1,
    "role": "Consignor Manager",
    "write": 1
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "select": 1,
+   "report": 1,
+   "print": 1
   }
  ],
- "modified": "2026-12-28 19:30:00.000000",
+ "modified": "2026-12-28 20:40:00.000000",
  "quick_entry": 1,
  "sort_field": "modified",
  "sort_order": "DESC",

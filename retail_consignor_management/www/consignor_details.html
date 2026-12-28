@@ -2,16 +2,7 @@
 {% block page_content %}
 {% include "includes/portal_style.html" ignore missing %}
 <div class="cx-wrap">
-  <div class="cx-nav">
-    <a href="/consignor/home">Home</a>
-    <a href="/consignor-details">Details</a>
-    <a href="/consignor-products">Products</a>
-    <a href="/consignor-products-create">New product</a>
-    <a href="/consignor-dropoff">Dropoff</a>
-    <a href="/consignor-return">Returns</a>
-    <a href="/consignor-adjustments">Adjustments</a>
-    <a href="/consignor-ledger">Ledger</a>
-  </div>
+  {% include "includes/portal_nav.html" ignore missing %}
   {% include "includes/consignor_picker.html" ignore missing %}
 
   <h2>Consignor details</h2>

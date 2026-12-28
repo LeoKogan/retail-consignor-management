@@ -16,35 +16,7 @@
     <div class="cx-empty">Return <strong>{{ focus_name }}</strong> was not found for this consignor.</div>
   {% endif %}
   {% for r in returns %}
-  <div class="cx-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-      <div>
-        <strong>{{ r.name }}</strong>
-        <span class="cx-muted"> · {{ r.return_date }} · {{ r.status }} · {{ r.line_items|length }} line{% if r.line_items|length != 1 %}s{% endif %}</span>
-      </div>
-      {% if r.status == "Pending Consignor Approval" %}
-      <div class="cx-actions">
-        <button class="cx-btn" onclick="respondReturn('{{ r.name }}','approve')">Approve order</button>
-        <button class="cx-btn cx-btn-secondary" onclick="respondReturn('{{ r.name }}','reject')">Reject</button>
-      </div>
-      {% endif %}
-    </div>
-    <div class="cx-table-wrap" style="margin-top:0.75rem"><table class="cx-table">
-      <thead><tr><th>Product</th><th>Qty</th><th>Reason</th></tr></thead>
-      <tbody>
-      {% for it in r.line_items %}
-        <tr>
-          <td>{{ it.product_name or it.product }}</td>
-          <td>{{ it.qty }}</td>
-          <td>{{ it.reason or "" }}</td>
-        </tr>
-      {% else %}
-        <tr><td colspan="3" class="cx-muted">No lines</td></tr>
-      {% endfor %}
-      </tbody>
-    </table></div>
-    {% if r.remarks %}<p class="cx-muted" style="margin-top:0.5rem">{{ r.remarks | e }}</p>{% endif %}
-  </div>
+  {% include "includes/return_order.html" %}
   {% endfor %}
 
   {% else %}
@@ -55,8 +27,9 @@
     </div>
   </div>
   {% if can_create_return and consignor_name %}
-  <form id="new-return" class="cx-card">
-    <h4>New return order</h4>
+  <details class="cx-order cx-order-new">
+  <summary><strong>+ New return order</strong></summary>
+  <form id="new-return" class="cx-order-body">
     <p class="cx-muted">Add one or more products, then submit the order for consignor approval.</p>
     <div class="cx-table-wrap"><table class="cx-table" id="return-lines">
       <thead><tr><th>Product</th><th style="width:110px">Qty</th><th>Reason</th><th style="width:70px"></th></tr></thead>
@@ -69,39 +42,14 @@
     <textarea name="remarks" rows="2" placeholder="Optional remarks for this return order"></textarea>
     <p style="margin-top:1rem"><button class="cx-btn" type="submit">Submit return order for approval</button></p>
   </form>
+  </details>
   <script type="application/json" id="return-products-json">{{ products_json }}</script>
   {% endif %}
 
   {% for r in returns %}
-  <div class="cx-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-      <div>
-        <a href="/consignor-return?name={{ r.name|urlencode }}"><strong>{{ r.name }}</strong></a>
-        <span class="cx-muted"> · {{ r.return_date }} · {{ r.status }} · {{ r.line_items|length }} line{% if r.line_items|length != 1 %}s{% endif %}</span>
-      </div>
-      {% if r.status == "Pending Consignor Approval" %}
-      <div class="cx-actions">
-        <button class="cx-btn" onclick="respondReturn('{{ r.name }}','approve')">Approve order</button>
-        <button class="cx-btn cx-btn-secondary" onclick="respondReturn('{{ r.name }}','reject')">Reject</button>
-      </div>
-      {% endif %}
-    </div>
-    <div class="cx-table-wrap" style="margin-top:0.75rem"><table class="cx-table">
-      <thead><tr><th>Product</th><th>Qty</th><th>Reason</th></tr></thead>
-      <tbody>
-      {% for it in r.line_items %}
-        <tr>
-          <td>{{ it.product_name or it.product }}</td>
-          <td>{{ it.qty }}</td>
-          <td>{{ it.reason or "" }}</td>
-        </tr>
-      {% else %}
-        <tr><td colspan="3" class="cx-muted">No lines</td></tr>
-      {% endfor %}
-      </tbody>
-    </table></div>
-    {% if r.remarks %}<p class="cx-muted" style="margin-top:0.5rem">{{ r.remarks | e }}</p>{% endif %}
-  </div>
+  {% include "includes/return_order.html" %}
+  {% else %}
+  <div class="cx-empty">No orders yet.</div>
   {% endfor %}
   {% endif %}
 </div>

@@ -19,6 +19,12 @@ class ConsignorAdjustment(Document):
 		if self.docstatus == 0:
 			self.status = "Prepared"
 
+	def validate_workflow(self):
+		# The consignor approved the return itself, and holds no role in this workflow.
+		if self.flags.get("approved_by_return") and self.docstatus == 1:
+			return
+		super().validate_workflow()
+
 	def before_submit(self):
 		self.workflow_state = "Approved"
 		self.status = "Approved"

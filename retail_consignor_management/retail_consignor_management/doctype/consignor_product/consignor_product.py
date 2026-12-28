@@ -27,6 +27,8 @@ class ConsignorProduct(Document):
 			self.product_sell_price = self.sale_price
 		if self.product_sell_price and not self.sale_price:
 			self.sale_price = self.product_sell_price
+		if not self.original_price:
+			self.original_price = self.product_sell_price
 		if not self.product_description and self.description:
 			self.product_description = self.description
 		elif not self.description and self.product_description:

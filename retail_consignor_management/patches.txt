@@ -7,3 +7,4 @@
 [post_model_sync]
 retail_consignor_management.patches.update_workflow_roles
 retail_consignor_management.patches.recalculate_ledger_holdings
+retail_consignor_management.patches.grant_store_manager_product_access

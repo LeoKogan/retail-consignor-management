@@ -70,6 +70,7 @@ def apply_portal_context(context, consignor):
 	context.can_adjust = is_manager()
 	context.can_create_return = is_manager()
 	context.can_see_ledger = is_manager() or (not is_staff())
+	context.can_see_sales = is_manager() or (not is_staff()) or "Sales Associate" in frappe.get_roles()
 	context.can_create_product = is_manager() or (not is_staff())
 
 

@@ -569,6 +569,21 @@ class PackagingTests(OfflineTest):
 		self.assertEqual(sidebar.get_consignor_doctypes(), ["Consignor Dropoff"])
 
 
+class MenuTests(unittest.TestCase):
+	def test_every_portal_page_shows_the_menu(self):
+		for page in (ROOT / "retail_consignor_management" / "www").rglob("*.html"):
+			text = page.read_text(encoding="utf-8")
+			if "cx-wrap" in text or "consignor_picker" in text:
+				self.assertIn("includes/portal_nav.html", text, page.name)
+
+	def test_desk_sidebar_lists_every_top_level_doctype(self):
+		module = ROOT / "retail_consignor_management" / "retail_consignor_management"
+		sidebar = json.loads((module / "sidebar" / "consignment" / "consignment.json").read_text())
+		listed = {i["link_to"] for i in sidebar["items"] if i.get("link_type") == "DocType" and i.get("link_to")}
+		docs = [json.loads(p.read_text()) for p in (module / "doctype").glob("*/*.json")]
+		self.assertEqual(listed, {d["name"] for d in docs if not d.get("istable")})
+
+
 class PageScriptTests(unittest.TestCase):
 	@unittest.skipUnless(shutil.which("node"), "node is not installed")
 	def test_page_scripts_parse(self):
@@ -577,6 +592,39 @@ class PageScriptTests(unittest.TestCase):
 				source = re.sub(r"\{\{.*?\}\}", "0", re.sub(r"\{%.*?%\}", "", script, flags=re.S), flags=re.S)
 				result = subprocess.run(["node", "--check", "-"], input=source, capture_output=True, text=True)
 				self.assertEqual(result.returncode, 0, f"{page.name}: {result.stderr}")
+
+
+class ProductTests(OfflineTest):
+	def test_portal_product_has_every_required_field(self):
+		path = "retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
+		product_class = importlib.import_module(path).ConsignorProduct
+		portal = importlib.import_module("retail_consignor_management.portal")
+		self.f.user_roles = ["Consignor"]
+		self.f.session.user = "artist@example.com"
+		self.s.add("Brand", name="Artist")
+		self.s.add(
+			"Store Consignor", name="artist@example.com", portal_user="artist@example.com",
+			prefix="ART", brand_name="Artist", consignor_rate=60,
+		)
+		name = portal.create_product("Mug", "MUG-1", retail_price="12.50", description="A mug")["name"]
+		product = self.s.find("Consignor Product", name)[0]
+		product_class.before_insert(product)
+		product_class.validate(product)
+		meta = json.loads(ROOT.joinpath(*path.split(".")).with_suffix(".json").read_text())
+		missing = [f["fieldname"] for f in meta["fields"] if f.get("reqd") and not product.get(f["fieldname"])]
+		self.assertEqual(missing, [])
+		self.assertEqual((product.original_price, product.approval_status), (12.5, "Pending Manager Approval"))
+
+
+class OrderListTests(unittest.TestCase):
+	def test_orders_are_expandable_and_escape_names(self):
+		folder = ROOT / "retail_consignor_management" / "templates" / "includes"
+		for page, name in (("consignor_dropoff", "dropoff_order"), ("consignor_return", "return_order")):
+			text = (ROOT / "retail_consignor_management" / "www" / f"{page}.html").read_text(encoding="utf-8")
+			self.assertEqual(text.count(f"includes/{name}.html"), 2)
+			row = (folder / f"{name}.html").read_text(encoding="utf-8")
+			self.assertIn("<summary>", row)
+			self.assertRegex(row, r"it\.product_name or .*\| e")
 
 
 class LedgerTests(OfflineTest):
