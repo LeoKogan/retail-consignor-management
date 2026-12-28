@@ -14,6 +14,8 @@ def get_context(context):
     context.warehouses = get_allowed_warehouses() if context.can_adjust and posting_enabled() else []
     context.default_warehouse = get_default_store_warehouse() if context.warehouses else None
 
+    context.focus_entry = (frappe.form_dict.get("entry") or "").strip()
+
     if not consignor:
         return
 
@@ -29,7 +31,11 @@ def get_context(context):
     if frappe.db.exists("DocType", "Consignor Ledger Entry"):
         context.recent_adjustments = frappe.get_all(
             "Consignor Ledger Entry",
-            filters={"consignor": consignor, "reference_doctype": "Consignor Product"},
+            filters={
+                "consignor": consignor,
+                "reference_doctype": "Consignor Product",
+                **({"name": context.focus_entry} if context.focus_entry else {}),
+            },
             fields=["name", "posting_date", "entry_type", "qty", "qty_holding", "amount", "reference_name", "remarks", "creation"],
             order_by="creation desc",
             limit_page_length=50,

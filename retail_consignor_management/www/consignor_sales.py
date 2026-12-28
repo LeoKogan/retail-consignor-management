@@ -30,6 +30,7 @@ def get_context(context):
 		"consignor": consignor,
 		"outlet": fd.get("outlet"),
 		"product": fd.get("product"),
+		"invoice": (fd.get("invoice") or "").strip(),
 	}
 	context.products = frappe.get_all(
 		"Consignor Product",
@@ -45,6 +46,7 @@ def get_context(context):
 	_columns, data, _msg, chart, _summary = execute(filters)
 	context.filters = frappe._dict(filters)
 	context.rows = data
+	context.is_cancelled = bool(filters["invoice"] and data and data[0].docstatus == 2)
 	context.totals = get_totals(data)
 	context.is_staff_view = allowed is None
 	context.consignor = consignor

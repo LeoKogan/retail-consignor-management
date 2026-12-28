@@ -142,6 +142,7 @@ website_route_rules = [
 	{"from_route": "/consignor-return", "to_route": "consignor_return"},
 	{"from_route": "/consignor-adjustments", "to_route": "consignor_adjustments"},
 	{"from_route": "/consignor-ledger", "to_route": "consignor_ledger"},
+	{"from_route": "/consignor-payout", "to_route": "consignor_payout"},
 	{"from_route": "/consignor-sales", "to_route": "consignor_sales"},
 	{"from_route": "/consignor-monthly-report", "to_route": "consignor_monthly_report"},
 	{"from_route": "/consignor-monthly-report-detail/<report_number>", "to_route": "consignor_monthly_report"},

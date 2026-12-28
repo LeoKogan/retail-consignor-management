@@ -47,7 +47,8 @@ def execute(filters=None):
 		conditions.append("cps.vend_product_id = %(product)s")
 		values["product"] = filters.product
 
-	rows = frappe.db.sql(
+	invoice = filters.get("invoice")  # one sale, opened from the ledger
+	rows = [] if invoice else frappe.db.sql(
 		f"""
 		select cps.sale_date, cps.sku, cps.product_name, cps.quantity, cps.unit_price,
 			cps.outlet_vend_id as outlet, cps.consignor_vend_id as consignor,
@@ -64,7 +65,12 @@ def execute(filters=None):
 	# Submitted ERPNext sales of Items linked to consignor products. Closing the till merges
 	# POS Invoices into a consolidated Sales Invoice, so that one is left out: the POS Invoices
 	# are there from the moment of sale and keep their own date.
-	inv_conditions = ["si.docstatus = 1", "si.posting_date between %(from_date)s and %(to_date)s"]
+	if invoice:
+		# Any date, and cancelled ones too: the ledger keeps both the sale and its cancellation.
+		inv_conditions = ["si.docstatus in (1, 2)", "si.name = %(invoice)s"]
+		values["invoice"] = invoice
+	else:
+		inv_conditions = ["si.docstatus = 1", "si.posting_date between %(from_date)s and %(to_date)s"]
 	if consignor:
 		inv_conditions.append("cp.email_id = %(consignor)s")
 	if filters.get("outlet"):
@@ -75,7 +81,7 @@ def execute(filters=None):
 	for doctype, extra in (("POS Invoice", ""), ("Sales Invoice", " and ifnull(si.is_consolidated, 0) = 0")):
 		invoice_rows += frappe.db.sql(
 			f"""
-			select si.posting_date as sale_date, cp.product_sku as sku, cp.product_name,
+			select si.posting_date as sale_date, si.docstatus, cp.product_sku as sku, cp.product_name,
 				sii.qty as quantity, sii.net_rate as unit_price,
 				sii.warehouse as outlet, cp.email_id as consignor,
 				ifnull(sc.consignor_rate, 0) as consignor_rate

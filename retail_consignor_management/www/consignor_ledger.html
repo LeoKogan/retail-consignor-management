@@ -29,6 +29,7 @@
       </tr>
     </thead>
     <tbody>
+    {% set link_labels = {"Consignor Dropoff": "Drop-off", "Consignor Return": "Return", "Consignor Adjustment": "Return", "Consignor Payout": "Payout", "POS Invoice": "Sale", "Sales Invoice": "Sale"} %}
     {% for e in entries %}
       <tr>
         <td class="cx-nowrap">{{ e.posting_date }}</td>
@@ -41,14 +42,12 @@
         <td class="cx-num">{{ e.qty_holding | int if e.qty_holding is not none else "—" }}</td>
         <td class="cx-num">{% if e.show_amount and e.amount is not none %}{{ "-" if e.amount < 0 else "" }}${{ "{:,.2f}".format(e.amount | abs) }}{% else %}—{% endif %}</td>
         <td>
-          {% if e.reference_name and e.reference_doctype == "Consignor Dropoff" %}
-            <a href="/consignor-dropoff?name={{ e.reference_name }}">Drop-off {{ e.reference_name }}</a>
-          {% elif e.reference_name and e.reference_doctype == "Consignor Return" %}
-            <a href="/consignor-return?name={{ e.reference_name }}">Return {{ e.reference_name }}</a>
-          {% elif e.reference_name and e.reference_doctype == "Consignor Product" %}
-            <a href="/consignor-products">{{ (e.remarks or e.reference_name) | e }}</a>
+          {% if e.link and e.reference_doctype == "Consignor Product" %}
+            <a href="{{ e.link | e }}">{{ (e.remarks or e.reference_name) | e }}</a>
+          {% elif e.link %}
+            <a href="{{ e.link | e }}">{{ link_labels[e.reference_doctype] }} {{ e.reference_name | e }}</a>{% if e.is_cancellation %}<br><span class="cx-muted">Cancelled</span>{% endif %}
           {% elif e.reference_name and e.reference_doctype %}
-            {{ e.reference_doctype }} {{ e.reference_name | e }}{% if e.remarks %}<br><span class="cx-muted">{{ e.remarks | e }}</span>{% endif %}
+            {{ e.reference_doctype | e }} {{ e.reference_name | e }}{% if e.remarks %}<br><span class="cx-muted">{{ e.remarks | e }}</span>{% endif %}
           {% elif e.remarks %}
             <span class="cx-muted">{{ e.remarks | e }}</span>
           {% else %}

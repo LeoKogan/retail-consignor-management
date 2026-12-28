@@ -1,0 +1,34 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<div class="cx-wrap">
+{% include "templates/includes/portal_nav.html" %}
+{% include "templates/includes/consignor_picker.html" %}
+
+  <div class="cx-toolbar">
+    <div>
+      <h2>{{ "Payout" if focus_name else "Payouts" }}</h2>
+      <p class="cx-muted">{% if focus_name %}Viewing a single payout. <a href="/consignor-payout">All payouts</a> · {% endif %}<a href="/consignor-ledger">Back to ledger</a></p>
+    </div>
+  </div>
+  {% if not can_see_ledger %}
+  <div class="cx-empty">Payouts are for consignors and store managers.</div>
+  {% else %}
+  <div class="cx-table-wrap"><table class="cx-table">
+    <thead><tr><th>Payout</th><th>Date</th><th>Status</th><th>Paid by</th><th class="cx-num">Amount</th></tr></thead>
+    <tbody>
+    {% for p in payouts %}
+      <tr>
+        <td>{{ p.name | e }}</td>
+        <td class="cx-nowrap">{{ p.payout_date or "—" }}</td>
+        <td><span class="cx-badge {% if p.docstatus == 2 %}cx-badge-rejected{% elif p.status == 'Paid' %}cx-badge-approved{% else %}cx-badge-pending{% endif %}">{{ "Cancelled" if p.docstatus == 2 else (p.status or "Pending") }}</span></td>
+        <td>{{ (p.payment_method or "—") | e }}{% if p.payment_method == "Cheque" and p.cheque_number %} {{ p.cheque_number | e }}{% endif %}</td>
+        <td class="cx-num">${{ "{:,.2f}".format(p.payout_amount or 0) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="cx-muted">{{ "This payout was not found for this consignor." if focus_name else "No payouts yet." }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+</div>
+{% endblock %}

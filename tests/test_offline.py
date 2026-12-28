@@ -76,6 +76,8 @@ def matches(actual, expected):
 			return actual in value
 		if op == "!=":
 			return actual != value
+		if op == "is":
+			return bool(actual) == (value == "set")
 		if op == "<":
 			return actual is not None and actual < value
 		raise AssertionError(f"Unsupported operator {op}")
@@ -252,6 +254,7 @@ def make_frappe():
 	)
 	modules["frappe.permissions"].update_permission_property = lambda *args: None
 	modules["frappe.model.document"].Document = Doc
+	modules["frappe.utils"].strip_html = lambda text: re.sub(r"<[^>]*>", "", text)
 	modules["frappe.model.workflow"].get_workflow_name = lambda dt: f.db.exists("Workflow", {"document_type": dt})
 	modules["frappe.model.workflow"].get_workflow = lambda dt: f.store.find("Workflow", {"document_type": dt})[0]
 
@@ -722,6 +725,41 @@ class ActivityLedgerTests(OfflineTest):
 					portal.create_inventory_count([{"product": "SKU-1", "counted": bad}])
 			portal.create_inventory_count([{"product": "SKU-1", "counted": 0}])
 			self.assertEqual(product.qty_on_hand, 0)
+
+
+class ActivityLinkTests(OfflineTest):
+	def link(self, doctype, **values):
+		return self.stock.get_activity_link(D(name="CLE-1", reference_doctype=doctype, reference_name="X 1"), **values)
+
+	def test_every_activity_opens_a_portal_page_that_exists(self):
+		hooks = importlib.import_module("retail_consignor_management.hooks")
+		routes = {r["from_route"]: r["to_route"] for r in hooks.website_route_rules}
+		page = (ROOT / "retail_consignor_management/www/consignor_ledger.html").read_text(encoding="utf-8")
+		for doctype in ("Consignor Dropoff", "Consignor Return", "Consignor Adjustment", "Consignor Payout",
+		                "Consignor Product", "POS Invoice", "Sales Invoice"):
+			route = self.link(doctype).split("?")[0]
+			self.assertTrue((ROOT / "retail_consignor_management/www" / f"{routes[route]}.html").is_file(), doctype)
+			self.assertIn(f'"{doctype}"', page)
+		self.assertEqual(self.link("POS Invoice", consignor="a@b.c"), "/consignor-sales?invoice=X+1&consignor=a%40b.c")
+		self.assertIsNone(self.link("Customer"))
+
+	def test_return_link_opens_returns_made_in_the_portal_and_in_desk(self):
+		get_returns = importlib.import_module("retail_consignor_management.www.consignor_return").get_returns
+		self.consignment(stock=5)
+		me = "artist@example.com"
+		self.s.add("Consignor Return", name="RET-1", consignor=me, status="Approved", modified="1")
+		self.s.add("Consignor Adjustment", name="CON-RE-1", consignor=me, consignor_return="RET-1", modified="2")
+		self.s.add("Consignor Adjustment", name="CON-RE-2", consignor=me, status="Approved", date="2026-12-28",
+		           comments="<p>Unsold</p>", modified="3")
+		self.s.add("Consignor Adjustment", name="CON-RE-3", consignor="other@example.com", modified="4")
+		self.s.add("Consignor Dropoff Products", parent="CON-RE-2", parenttype="Consignor Adjustment",
+		           product_name="SKU-1", quantity=1)
+		names = lambda name=None: [r.name for r in get_returns(me, name)]
+		self.assertEqual(names(), ["CON-RE-2", "RET-1"])
+		self.assertEqual((names("CON-RE-1"), names("CON-RE-2"), names("CON-RE-3")), (["RET-1"], ["CON-RE-2"], []))
+		made_in_desk = get_returns(me, "CON-RE-2")[0]
+		self.assertEqual((made_in_desk.return_date, made_in_desk.line_items[0]["product"], made_in_desk.line_items[0]["qty"]),
+		                 ("2026-12-28", "SKU-1", 1))
 
 
 class EmailThreadTests(OfflineTest):

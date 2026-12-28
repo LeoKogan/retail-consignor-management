@@ -1,6 +1,8 @@
 # koganyyc01 / 2026-09-05 — portal experience v1 stock + ledger helpers
 # Copyright (c) 2026, Nardo and contributors
 
+from urllib.parse import urlencode
+
 import frappe
 from frappe import _
 from frappe.utils import flt, nowdate, cint
@@ -42,6 +44,24 @@ ACTIVITY_LABELS = {
 	"Damage": "Adjustment: damaged",
 	"Inventory Count": "Inventory count",
 }
+
+
+def get_activity_link(entry, consignor=None):
+	"""Portal page that shows what a ledger entry is about. Consignors have no Desk, so it is never a Desk address."""
+	page, params = {
+		"Consignor Dropoff": ("consignor-dropoff", {"name": entry.reference_name}),
+		"Consignor Return": ("consignor-return", {"name": entry.reference_name}),
+		"Consignor Adjustment": ("consignor-return", {"name": entry.reference_name}),
+		"Consignor Payout": ("consignor-payout", {"name": entry.reference_name}),
+		"Consignor Product": ("consignor-adjustments", {"entry": entry.name}),
+		"POS Invoice": ("consignor-sales", {"invoice": entry.reference_name}),
+		"Sales Invoice": ("consignor-sales", {"invoice": entry.reference_name}),
+	}.get(entry.reference_doctype, (None, None))
+	if not page or not entry.reference_name:
+		return None
+	if consignor:
+		params["consignor"] = consignor
+	return "/" + page + "?" + urlencode(params)
 
 
 def change_account_balance(consignor, amount):

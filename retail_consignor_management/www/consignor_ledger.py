@@ -1,7 +1,7 @@
 # koganyyc01 portal — movement history ledger
 import frappe
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
-from retail_consignor_management.stock import ACTIVITY_LABELS
+from retail_consignor_management.stock import ACTIVITY_LABELS, get_activity_link
 
 MAX_ENTRIES = 500
 MONEY_TYPES = ("Sale", "Payout", "Store Credit")
@@ -33,6 +33,7 @@ def get_context(context):
         for entry in context.entries:
             entry.activity = ACTIVITY_LABELS.get(entry.entry_type, entry.entry_type)
             entry.is_cancellation = (entry.remarks or "").startswith("Cancelled:")
+            entry.link = get_activity_link(entry, consignor if context.is_staff else None)
             # A drop-off's amount is an estimate, not money owed or paid.
             entry.show_amount = entry.entry_type in MONEY_TYPES
         if context.entries:

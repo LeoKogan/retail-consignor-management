@@ -12,7 +12,7 @@
     </div>
   </div>
   {% if not returns %}
-    <div class="cx-empty">Return <strong>{{ focus_name }}</strong> was not found for this consignor.</div>
+    <div class="cx-empty">Return <strong>{{ focus_name | e }}</strong> was not found for this consignor.</div>
   {% endif %}
   {% for r in returns %}
   {% include "templates/includes/return_order.html" %}

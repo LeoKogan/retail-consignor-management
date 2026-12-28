@@ -11,7 +11,9 @@
     </div>
   </div>
 
-  {% if not can_adjust %}
+  {% if focus_entry %}
+    <p class="cx-muted">Viewing a single entry. <a href="/consignor-adjustments">All adjustments</a> · <a href="/consignor-ledger">Back to ledger</a></p>
+  {% elif not can_adjust %}
     <div class="cx-empty">Only consignor managers can create inventory adjustments. You can still see recent adjustment ledger lines below.</div>
   {% elif not consignor_name %}
     <div class="cx-empty">Pick a consignor above before adjusting inventory.</div>
@@ -47,7 +49,7 @@
   <script type="application/json" id="adj-products-json">{{ products_json }}</script>
   {% endif %}
 
-  <h3>Recent adjustments</h3>
+  <h3>{{ "Ledger entry" if focus_entry else "Recent adjustments" }}</h3>
   <div class="cx-table-wrap">
   <table class="cx-table">
     <thead><tr><th>Date</th><th>Type</th><th>Product</th><th class="cx-num">Qty</th><th>Note</th></tr></thead>
@@ -61,7 +63,7 @@
         <td>{{ (a.remarks or "") | e }}</td>
       </tr>
     {% else %}
-      <tr><td colspan="5" class="cx-muted">No adjustments yet.</td></tr>
+      <tr><td colspan="5" class="cx-muted">{{ "This entry was not found for this consignor." if focus_entry else "No adjustments yet." }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

@@ -35,7 +35,10 @@ def get_context(context):
     # Basic counts
     context.product_count = frappe.db.count("Consignor Product", filters)
     context.dropoff_count = frappe.db.count("Consignor Dropoff", drop_filters)
-    context.return_count = frappe.db.count("Consignor Return", drop_filters) if frappe.db.exists("DocType", "Consignor Return") else 0
+    # The same returns the Returns page lists: made in the portal or directly in Desk.
+    context.return_count = frappe.db.count("Consignor Return", drop_filters) + frappe.db.count(
+        "Consignor Adjustment", {**drop_filters, "consignor_return": ["is", "not set"]}
+    )
     context.ledger_count = frappe.db.count("Consignor Ledger Entry", drop_filters) if frappe.db.exists("DocType", "Consignor Ledger Entry") else 0
 
     # Account summary
