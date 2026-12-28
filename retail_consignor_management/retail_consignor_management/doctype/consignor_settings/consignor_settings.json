@@ -33,11 +33,20 @@
    "description": "Liability account. Leave empty to use or create Consignment Stock Clearing for the selected company."
   },
   {
+   "fieldname": "outlet_warehouse_group",
+   "label": "Outlet Warehouse Group",
+   "fieldtype": "Link",
+   "options": "Warehouse",
+   "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",1]]",
+   "description": "Every enabled warehouse under this group is an outlet, so a new store only has to be added to the group."
+  },
+  {
    "fieldname": "allowed_warehouses",
    "label": "Outlets",
    "fieldtype": "Table",
    "options": "Consignor Settings Warehouse",
-   "description": "The stores that hold consignment products. Each outlet is an ERPNext warehouse. If empty, every enabled warehouse of the company is an outlet."
+   "description": "Used when there is no Outlet Warehouse Group. The stores that hold consignment products. If both are empty, every enabled warehouse of the company is an outlet.",
+   "depends_on": "eval:!doc.outlet_warehouse_group"
   },
   {
    "fieldname": "pricing_section",
@@ -184,6 +193,7 @@
   "enable_stock_posting",
   "default_warehouse",
   "clearing_account",
+  "outlet_warehouse_group",
   "allowed_warehouses",
   "pricing_section",
   "enable_tiered_discounts",
@@ -203,6 +213,6 @@
   "minimum_payout_amount",
   "auto_payout_threshold"
  ],
- "modified": "2026-12-28 22:30:00.000000",
+ "modified": "2026-12-28 23:50:00.000000",
  "icon": "fa fa-cog"
 }

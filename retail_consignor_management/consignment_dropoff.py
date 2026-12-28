@@ -60,7 +60,7 @@ def get_company_abbr(company=None):
 
 
 def get_allowed_warehouses(company=None):
-	"""Enabled, non-group warehouses of the company, optionally restricted in Consignor Settings."""
+	"""Enabled, non-group warehouses of the company: those of the outlet group, or listed in Consignor Settings, or all."""
 	company = company or get_company(required=False)
 	if not company:
 		return []
@@ -70,6 +70,10 @@ def get_allowed_warehouses(company=None):
 		fields=["name", "warehouse_name", "warehouse_type"],
 		order_by="name asc",
 	)
+	group = _setting("outlet_warehouse_group")
+	if group:
+		inside = get_group_warehouses(group)
+		return [r.name for r in rows if r.name in inside]
 	restricted = []
 	if frappe.db.exists("DocType", "Consignor Settings Warehouse"):
 		restricted = frappe.get_all(
@@ -80,6 +84,16 @@ def get_allowed_warehouses(company=None):
 	if restricted:
 		return [r.name for r in rows if r.name in restricted]
 	return [r.name for r in rows if (r.warehouse_type or "") != "Transit"]
+
+
+def get_group_warehouses(group):
+	"""Everything below a group warehouse, at any depth."""
+	bounds = frappe.db.get_value("Warehouse", group, ["lft", "rgt"], as_dict=True)
+	if not bounds:
+		return []
+	return frappe.get_all(
+		"Warehouse", filters={"lft": [">", bounds.lft], "rgt": ["<", bounds.rgt]}, pluck="name", limit_page_length=0
+	)
 
 
 def clearing_account_name(company=None):

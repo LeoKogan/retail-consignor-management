@@ -33,8 +33,19 @@ class ConsignorSettings(Document):
 				)
 
 		allowed = [r.warehouse for r in (self.allowed_warehouses or [])]
+		if self.outlet_warehouse_group:
+			from retail_consignor_management.consignment_dropoff import get_group_warehouses
+
+			group = frappe.db.get_value(
+				"Warehouse", self.outlet_warehouse_group, ["company", "is_group", "disabled"], as_dict=True
+			)
+			if not group or group.company != company or not group.is_group or group.disabled:
+				frappe.throw(_("The outlet group must be an enabled group warehouse of company {0}.").format(company))
+			allowed = get_group_warehouses(self.outlet_warehouse_group)
+			if not allowed:
+				frappe.throw(_("The group {0} has no warehouses yet. Add the outlets to it first.").format(self.outlet_warehouse_group))
 		if self.default_warehouse and allowed and self.default_warehouse not in allowed:
-			frappe.throw(_("The default warehouse must be one of the allowed warehouses."))
+			frappe.throw(_("The default outlet must be one of the outlets."))
 
 		if self.clearing_account:
 			acc = frappe.db.get_value(

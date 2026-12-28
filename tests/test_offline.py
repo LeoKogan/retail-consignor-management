@@ -83,6 +83,8 @@ def matches(actual, expected):
 			return actual != value
 		if op == "is":
 			return bool(actual) == (value == "set")
+		if op == ">":
+			return actual is not None and actual > value
 		if op == "<":
 			return actual is not None and actual < value
 		raise AssertionError(f"Unsupported operator {op}")
@@ -976,6 +978,18 @@ class OutletTests(OfflineTest):
 		self.f.user_roles = ["Consignor"]
 		with self.assertRaises(PermissionError_):
 			move("1")
+
+	def test_a_warehouse_group_decides_the_outlets(self):
+		for name, bounds in (("Outlets - TST", (1, 6)), (self.wh, (2, 3)), ("South - TST", (4, 5)), ("Back - TST", (7, 8))):
+			if not self.s.find("Warehouse", name):
+				self.s.add("Warehouse", name=name, company="Test Company", is_group=int(name == "Outlets - TST"), disabled=0)
+			self.s.find("Warehouse", name)[0].update(lft=bounds[0], rgt=bounds[1])
+		names = lambda: [o.name for o in self.outlets.get_outlets()]
+		self.assertIn("Back - TST", names())
+		self.s.singles[("Consignor Settings", "outlet_warehouse_group")] = "Outlets - TST"
+		self.assertEqual(names(), [self.wh, "South - TST"])
+		self.s.find("Warehouse", "South - TST")[0].disabled = 1
+		self.assertEqual(names(), [self.wh])
 
 	def test_open_till_sales_count_as_gone(self):
 		self.s.add("POS Invoice", name="POS-1", docstatus=1)
