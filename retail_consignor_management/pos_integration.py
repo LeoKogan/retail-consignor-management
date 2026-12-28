@@ -21,6 +21,26 @@ def get_consignor_product_for_item(item_code):
 	)
 
 
+def get_sale_remark(item_code, qty):
+	"""How the ledger names an invoice line. The sales report finds the recorded share by it."""
+	return f"Sale return of {item_code} x {-qty}" if qty < 0 else f"Sale of {item_code} x {qty}"
+
+
+def get_original_sale(doc, item):
+	"""The ledger entry of the sale that this line returns, for the rate used at the time."""
+	if not doc.get("return_against"):
+		return None
+	for entry in frappe.get_all(
+		"Consignor Ledger Entry",
+		filters={"entry_type": "Sale", "reference_doctype": doc.doctype, "reference_name": doc.return_against},
+		fields=["consignor", "consignor_rate", "remarks"],
+		limit_page_length=0,
+	):
+		if (entry.remarks or "").startswith(f"Sale of {item.item_code} x "):
+			return entry
+	return None
+
+
 def on_pos_invoice_submit(doc, method=None):
 	"""When a POS Invoice is submitted, post sales of consignment items to the ledger."""
 	if doc.docstatus != 1:
@@ -49,20 +69,25 @@ def on_pos_invoice_submit(doc, method=None):
 		# Use the item's actual sold amount: after any discount on the invoice, and without tax
 		net_amount = item.get("net_amount")
 		sold_amount = flt(item.amount if net_amount is None else net_amount)
-		consignor_rate = get_consignor_rate(product)
-		consignor_share = flt(sold_amount * consignor_rate / 100, 2)
-
 		qty = flt(item.qty)
+		# A customer's return has negative quantities and amounts. It takes back what the sale gave.
+		original = get_original_sale(doc, item) if qty < 0 else None
+		consignor_rate = get_consignor_rate(product)
+		if original:
+			consignor = original.consignor
+			consignor_rate = flt(original.consignor_rate) or consignor_rate
+		consignor_share = flt(sold_amount * consignor_rate / 100, 2)
 
 		# Create ledger entry for the sale
 		create_ledger_entry(
 			consignor=consignor,
-			entry_type="Sale",
-			qty=-qty,  # Negative because stock decreases
+			entry_type="Sale Return" if qty < 0 else "Sale",
+			qty=-qty,  # Negative for a sale, because stock decreases
 			amount=consignor_share,
 			reference_doctype=doc.doctype,
 			reference_name=doc.name,
-			remarks=f"Sale of {item.item_code} x {qty}",
+			remarks=get_sale_remark(item.item_code, qty),
+			original_invoice=doc.get("return_against") if qty < 0 else None,
 			posting_date=posting_date,
 			consignor_rate=consignor_rate,
 			outlet=item.get("warehouse") or doc.get("set_warehouse"),
@@ -86,7 +111,7 @@ def on_pos_invoice_cancel(doc, method=None):
 		"Consignor Ledger Entry",
 		# Sales Invoice entries were once saved with POS Invoice as their reference type.
 		filters={"reference_doctype": ["in", ["POS Invoice", doc.doctype]], "reference_name": doc.name},
-		fields=["consignor", "qty", "amount", "consignor_rate", "outlet", "remarks"],
+		fields=["entry_type", "consignor", "qty", "amount", "consignor_rate", "outlet", "original_invoice", "remarks"],
 	)
 	# Nothing was posted (for example a consolidated invoice), or already reversed.
 	if not entries or any((e.remarks or "").startswith("Cancelled:") for e in entries):
@@ -95,7 +120,8 @@ def on_pos_invoice_cancel(doc, method=None):
 	for entry in entries:
 		create_ledger_entry(
 			consignor=entry.consignor,
-			entry_type="Sale",
+			entry_type=entry.entry_type or "Sale",
+			original_invoice=entry.get("original_invoice"),
 			qty=-flt(entry.qty),
 			amount=-flt(entry.amount),  # The amount credited, even if the rate changed since
 			reference_doctype=doc.doctype,

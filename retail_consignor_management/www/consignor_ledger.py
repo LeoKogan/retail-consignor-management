@@ -5,7 +5,7 @@ from retail_consignor_management.stock import ACTIVITY_LABELS, get_activity_link
 from retail_consignor_management.outlets import get_label
 
 MAX_ENTRIES = 500
-MONEY_TYPES = ("Sale", "Payout", "Store Credit")
+MONEY_TYPES = ("Sale", "Sale Return", "Payout", "Store Credit")
 
 def get_context(context):
     consignor = require_consignor_user()
@@ -26,6 +26,7 @@ def get_context(context):
                 "reference_doctype",
                 "reference_name",
                 "invoice_number",
+                "original_invoice",
                 "remarks",
                 "outlet",
             ],
@@ -38,6 +39,9 @@ def get_context(context):
             entry.activity = ACTIVITY_LABELS.get(entry.entry_type, entry.entry_type)
             entry.is_cancellation = (entry.remarks or "").startswith("Cancelled:")
             entry.link = get_activity_link(entry, consignor if context.is_staff else None)
+            if entry.original_invoice:
+                original = frappe._dict(reference_doctype=entry.reference_doctype, reference_name=entry.original_invoice)
+                entry.original_link = get_activity_link(original, consignor if context.is_staff else None)
             # A drop-off's amount is an estimate, not money owed or paid.
             entry.show_amount = entry.entry_type in MONEY_TYPES
         if context.entries:

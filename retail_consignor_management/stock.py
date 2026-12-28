@@ -26,7 +26,7 @@ def has_pending_returns(consignor):
 def assert_no_pending_returns(consignor):
 	if has_pending_returns(consignor):
 		frappe.throw(
-			_("Cannot create or submit dropoffs while returns are pending approval."),
+			_("Cannot create or submit stock drop-offs while stock returns are pending approval."),
 			frappe.ValidationError,
 		)
 
@@ -34,10 +34,11 @@ def assert_no_pending_returns(consignor):
 # Ledger entry types, with the name shown on the portal ledger.
 ACTIVITY_LABELS = {
 	"Sale": "Sale",
+	"Sale Return": "Sale return",
 	"Payout": "Payout",
 	"Store Credit": "Payout as store credit",
-	"Drop-off": "Drop-off",
-	"Return": "Return to consignor",
+	"Drop-off": "Stock drop-off",
+	"Return": "Stock return",
 	"Adjustment": "Adjustment",
 	"Add": "Adjustment: added",
 	"Lost": "Adjustment: lost",
@@ -72,7 +73,7 @@ def change_account_balance(consignor, amount):
 	frappe.db.set_value("Store Consignor", consignor, "account_balance", flt(flt(balance) + flt(amount), 2))
 
 
-def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None, consignor_rate=None, outlet=None):
+def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None, consignor_rate=None, outlet=None, original_invoice=None):
 	if entry_type not in ACTIVITY_LABELS:
 		frappe.throw(f"Invalid ledger type: {entry_type}")
 	doc = frappe.get_doc(
@@ -86,6 +87,7 @@ def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctyp
 			"amount": flt(amount),
 			"consignor_rate": consignor_rate,
 			"outlet": outlet,
+			"original_invoice": original_invoice,
 			"reference_doctype": reference_doctype,
 			"reference_name": reference_name,
 			"remarks": remarks,
@@ -138,7 +140,7 @@ def apply_dropoff_stock(dropoff_doc):
 		amount=total_amount,
 		reference_doctype="Consignor Dropoff",
 		reference_name=dropoff_doc.name,
-		remarks="Dropoff approved",
+		remarks="Stock drop-off approved",
 		outlet=dropoff_doc.get("custom_target_warehouse"),
 		posting_date=(dropoff_doc.dropoff_date.date() if hasattr(dropoff_doc.dropoff_date, "date") else dropoff_doc.dropoff_date),
 	)
@@ -164,7 +166,7 @@ def apply_return_stock(return_doc):
 		amount=0,
 		reference_doctype="Consignor Return",
 		reference_name=return_doc.name,
-		remarks="Return approved",
+		remarks="Stock return approved",
 		posting_date=return_doc.return_date,
 	)
 

@@ -20,6 +20,7 @@
   "reference_doctype",
   "reference_name",
   "invoice_number",
+  "original_invoice",
   "remarks"
  ],
  "fields": [
@@ -53,7 +54,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Type",
-   "options": "Drop-off\nSale\nPayout\nStore Credit\nReturn\nAdjustment\nAdd\nLost\nDamage\nInventory Count\nTransfer",
+   "options": "Drop-off\nSale\nSale Return\nPayout\nStore Credit\nReturn\nAdjustment\nAdd\nLost\nDamage\nInventory Count\nTransfer",
    "reqd": 1
   },
   {
@@ -91,7 +92,7 @@
    "fieldtype": "Percent",
    "label": "Consignor Rate",
    "read_only": 1,
-   "depends_on": "eval:doc.entry_type == 'Sale'",
+   "depends_on": "eval:['Sale', 'Sale Return'].includes(doc.entry_type)",
    "description": "The rate used for this sale."
   },
   {
@@ -117,6 +118,14 @@
    "description": "Of a sale: the POS or Sales Invoice, or the receipt number of the old till.",
    "read_only": 1,
    "search_index": 1
+  },
+  {
+   "depends_on": "eval:doc.original_invoice",
+   "fieldname": "original_invoice",
+   "fieldtype": "Data",
+   "label": "Original Sale",
+   "description": "The invoice whose products the customer brought back.",
+   "read_only": 1
   },
   {
    "fieldname": "remarks",

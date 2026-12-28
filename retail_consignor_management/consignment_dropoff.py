@@ -740,7 +740,7 @@ def build_stock_entry(doc):
 	se.set_posting_time = 1
 	se.posting_date = frappe.utils.nowdate()
 	se.posting_time = nowtime()
-	se.remarks = _("Consignment drop-off {0} from {1}").format(doc.name, doc.consignor or "")
+	se.remarks = _("Stock drop-off {0} from {1}").format(doc.name, doc.consignor or "")
 
 	cost_center = frappe.db.get_value("Company", company, "cost_center")
 	for product_name, quantity in dropoff_lines(doc):
@@ -770,7 +770,7 @@ def build_stock_entry(doc):
 		)
 
 	if not se.items:
-		frappe.throw(_("Drop-off {0} has no line with a quantity above zero.").format(doc.name))
+		frappe.throw(_("Stock drop-off {0} has no line with a quantity above zero.").format(doc.name))
 	return se
 
 
@@ -826,7 +826,7 @@ def repost_dropoff_stock(dropoff):
 	frappe.only_for(["System Manager", "Consignor Manager", "Stock Manager"])
 	doc = frappe.get_doc("Consignor Dropoff", dropoff)
 	if doc.docstatus != 1:
-		frappe.throw(_("Drop-off {0} is not approved.").format(dropoff))
+		frappe.throw(_("Stock drop-off {0} is not approved.").format(dropoff))
 	return post_dropoff_stock(doc)
 
 
@@ -855,7 +855,7 @@ def build_return_stock_entry(doc):
 	se.set_posting_time = 1
 	se.posting_date = frappe.utils.nowdate()
 	se.posting_time = nowtime()
-	se.remarks = _("Consignor return {0} for {1}").format(doc.name, doc.consignor or "")
+	se.remarks = _("Stock return {0} for {1}").format(doc.name, doc.consignor or "")
 
 	cost_center = frappe.db.get_value("Company", company, "cost_center")
 	for row in doc.products:

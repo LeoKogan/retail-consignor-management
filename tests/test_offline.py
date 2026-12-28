@@ -773,6 +773,32 @@ class ActivityLedgerTests(OfflineTest):
 		self.assertEqual(consignor.account_balance, 0)
 		self.assertEqual(self.entries(), [("Sale", -2, 40), ("Sale", 2, -40)])
 
+	def test_sale_return_takes_back_what_the_sale_gave(self):
+		report = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
+		)
+		self.consignment(stock=5)
+		consignor = self.s.find("Store Consignor", "artist@example.com")[0]
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		product.consignor_rate = 60
+		self.pos.on_pos_invoice_submit(Doc(self.s, doctype="POS Invoice", name="POS-1", docstatus=1,
+			posting_date="2026-12-01", items=[D(item_code="SKU-1", qty=3, amount=120)]))
+		product.consignor_rate = 40
+		back = Doc(self.s, doctype="POS Invoice", name="POS-2", docstatus=1, posting_date="2026-12-02",
+			is_return=1, return_against="POS-1", items=[D(item_code="SKU-1", qty=-1, amount=-40, net_amount=-36)])
+		self.pos.on_pos_invoice_submit(back)
+		self.assertEqual(self.entries(), [("Sale", -3, 72), ("Sale Return", 1, -21.6)])
+		self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (50.4, 3))
+		entry = self.s.find("Consignor Ledger Entry")[1]
+		self.assertEqual((entry.original_invoice, entry.remarks), ("POS-1", "Sale return of SKU-1 x 1.0"))
+		row = D(invoice="POS-2", consignor="artist@example.com", item_code="SKU-1", quantity=-1.0, consignor_rate=40)
+		report.add_recorded_shares([row])
+		self.assertEqual((row.consignor_share, row.consignor_rate), (-21.6, 60))
+		back["docstatus"] = 2
+		self.pos.on_pos_invoice_cancel(back)
+		self.assertEqual(self.entries()[2], ("Sale Return", -1, 21.6))
+		self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (72, 2))
+
 	def test_inventory_count_sets_stock_and_is_always_recorded(self):
 		self.consignment(stock=5)
 		portal = importlib.import_module("retail_consignor_management.portal")

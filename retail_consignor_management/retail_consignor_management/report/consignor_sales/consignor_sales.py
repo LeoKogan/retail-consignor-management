@@ -8,6 +8,7 @@ from frappe import _
 from frappe.utils import add_days, flt, get_first_day, getdate, today
 
 from retail_consignor_management.consignment_dropoff import _normalise_rate
+from retail_consignor_management.pos_integration import get_sale_remark
 
 # Roles that may see every consignor. Anyone else is limited to their own Store Consignor.
 ALL_CONSIGNOR_ROLES = {"System Manager", "Consignor Manager", "Store Manager", "Sales Associate"}
@@ -166,7 +167,7 @@ def add_recorded_shares(rows):
 	for entry in frappe.get_all(
 		"Consignor Ledger Entry",
 		filters={
-			"entry_type": "Sale",
+			"entry_type": ["in", ["Sale", "Sale Return"]],
 			"reference_doctype": ["in", ["POS Invoice", "Sales Invoice"]],
 			"reference_name": ["in", invoices],
 		},
@@ -177,7 +178,7 @@ def add_recorded_shares(rows):
 		recorded.setdefault((entry.reference_name, entry.consignor, entry.remarks), []).append(entry)
 	for row in rows:
 		# The remark that pos_integration writes for each invoice line
-		entries = recorded.get((row.invoice, row.consignor, f"Sale of {row.item_code} x {flt(row.quantity)}"))
+		entries = recorded.get((row.invoice, row.consignor, get_sale_remark(row.item_code, flt(row.quantity))))
 		if entries:
 			entry = entries.pop(0)
 			row.consignor_share, row.consignor_rate = flt(entry.amount, 2), flt(entry.consignor_rate)

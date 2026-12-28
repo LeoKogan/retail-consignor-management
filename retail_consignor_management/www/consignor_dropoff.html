@@ -7,12 +7,12 @@
   {% if detail_mode %}
   <div class="cx-toolbar">
     <div>
-      <h2>Drop-off order</h2>
-      <p class="cx-muted">Viewing a single order. <a href="/consignor-dropoff">All drop-offs</a> · <a href="/consignor-ledger">Back to ledger</a></p>
+      <h2>Stock drop-off</h2>
+      <p class="cx-muted">Viewing a single order. <a href="/consignor-dropoff">All stock drop-offs</a> · <a href="/consignor-ledger">Back to ledger</a></p>
     </div>
   </div>
   {% if not dropoffs %}
-    <div class="cx-empty">Drop-off <strong>{{ focus_name }}</strong> was not found for this consignor.</div>
+    <div class="cx-empty">Stock drop-off <strong>{{ focus_name }}</strong> was not found for this consignor.</div>
   {% endif %}
   {% for d in dropoffs %}
   {% include "templates/includes/dropoff_order.html" %}
@@ -21,20 +21,20 @@
   {% else %}
   <div class="cx-toolbar">
     <div>
-      <h2>Drop-off orders</h2>
-      <p class="cx-muted">Tell us which products you are bringing in and how many. One order can hold several products.</p>
+      <h2>Stock drop-offs</h2>
+      <p class="cx-muted">Tell us which products you are bringing in and how many. One drop-off can hold several products.</p>
     </div>
     {% if consignor_name and not has_pending_returns %}<button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import from a file</button>{% endif %}
   </div>
   {% if has_pending_returns %}
     <div class="cx-alert">
-      <strong>There is a return in review</strong>
-      <p class="cx-muted">New drop-offs can be added once the return is settled.</p>
+      <strong>There is a stock return in review</strong>
+      <p class="cx-muted">New stock drop-offs can be added once the stock return is settled.</p>
     </div>
   {% endif %}
   {% if consignor_name and not has_pending_returns %}
   <details class="cx-order cx-order-new">
-  <summary><strong>+ New drop-off order</strong></summary>
+  <summary><strong>+ New stock drop-off</strong></summary>
   <form id="new-dropoff" class="cx-order-body">
     <p class="cx-muted">Add the products you are bringing in. Only approved products can be dropped off.</p>
     {% set outlet_label = "Which outlet are you bringing them to?" %}
@@ -49,8 +49,8 @@
       <button type="button" class="cx-btn cx-btn-secondary" id="add-dropoff-line">+ Add product</button>
     </p>
     <label>Order notes</label>
-    <textarea name="notes" rows="2" placeholder="Optional notes for this drop-off order"></textarea>
-    <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit drop-off order</button></p>
+    <textarea name="notes" rows="2" placeholder="Optional notes for this stock drop-off"></textarea>
+    <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit stock drop-off</button></p>
   </form>
   </details>
   <script type="application/json" id="approved-products-json">{{ approved_products_json }}</script>
@@ -141,7 +141,7 @@
           if(product) items.push({product:product, quantity:quantity});
         });
         if(!items.length){
-          frappe.msgprint("Add at least one product to the drop-off order.");
+          frappe.msgprint("Add at least one product to the stock drop-off.");
           return;
         }
         frappe.call({

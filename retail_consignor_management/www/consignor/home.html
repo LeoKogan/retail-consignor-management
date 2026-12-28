@@ -22,7 +22,7 @@
       {% elif consignor_name %}
         <p class="cx-sub">
           Welcome, <strong>{{ consignor_name | e }}</strong>
-          {% if has_pending_returns %}<span class="cx-badge cx-badge-pending">Return in review</span>{% endif %}
+          {% if has_pending_returns %}<span class="cx-badge cx-badge-pending">Stock return in review</span>{% endif %}
         </p>
       {% endif %}
     </div>
@@ -37,7 +37,7 @@
   <div class="cx-grid">
     <div class="cx-tile">
       <span class="cx-muted">Account balance</span>
-      <div class="cx-stat">${{ "{:,.2f}".format(account_balance) }}</div>
+      <div class="cx-stat">{{ "-" if (account_balance) < 0 else "" }}${{ "{:,.2f}".format((account_balance) | abs) }}</div>
       {% if not can_request_payout %}<span class="cx-muted">Min ${{ "{:,.0f}".format(minimum_payout) }} for payout</span>{% endif %}
     </div>
     <div class="cx-tile">
@@ -103,8 +103,8 @@
     {% if can_create_product %}
     <a class="cx-tile" href="/consignor-products-create"><strong>New product</strong><span class="cx-muted">Add something new to sell</span></a>
     {% endif %}
-    <a class="cx-tile" href="/consignor-dropoff"><strong>Drop-offs</strong><span class="cx-muted">{{ dropoff_count }} orders</span></a>
-    <a class="cx-tile" href="/consignor-return"><strong>Returns</strong><span class="cx-muted">{{ return_count }} orders</span></a>
+    <a class="cx-tile" href="/consignor-dropoff"><strong>Stock drop-offs</strong><span class="cx-muted">{{ dropoff_count }} orders</span></a>
+    <a class="cx-tile" href="/consignor-return"><strong>Stock returns</strong><span class="cx-muted">{{ return_count }} orders</span></a>
     {% if can_adjust %}
     <a class="cx-tile" href="/consignor-adjustments"><strong>Adjustments</strong><span class="cx-muted">Changes and counts</span></a>
     {% endif %}

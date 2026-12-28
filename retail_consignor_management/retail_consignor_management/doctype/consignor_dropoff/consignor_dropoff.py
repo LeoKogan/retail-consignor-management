@@ -102,7 +102,7 @@ class ConsignorDropoff(Document):
 	def _validate_products(self):
 		for row in self.items_section or []:
 			if cint(row.quantity) < 0:
-				frappe.throw(_("Drop-off quantity cannot be negative."))
+				frappe.throw(_("Stock drop-off quantity cannot be negative."))
 			if not row.product:
 				continue
 			prod = frappe.db.get_value(

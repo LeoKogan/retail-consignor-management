@@ -15,7 +15,7 @@ class ConsignorAdjustment(Document):
 	def validate(self):
 		for row in self.products or []:
 			if cint(row.quantity) <= 0:
-				frappe.throw(_("Return quantity must be greater than zero."))
+				frappe.throw(_("Stock return quantity must be greater than zero."))
 			owner = frappe.db.get_value("Consignor Product", row.product_name, "email_id")
 			if owner != self.consignor:
 				frappe.throw(
@@ -43,7 +43,7 @@ class ConsignorAdjustment(Document):
 			amount=0,
 			reference_doctype=self.doctype,
 			reference_name=self.name,
-			remarks="Return to consignor approved",
+			remarks="Stock return approved",
 			posting_date=self.date,
 			outlet=self.get("custom_source_warehouse"),
 		)

@@ -15,3 +15,4 @@ retail_consignor_management.patches.return_workflow_initial_state
 retail_consignor_management.patches.product_variants
 retail_consignor_management.patches.ledger_outlets
 retail_consignor_management.patches.ledger_invoice_numbers
+retail_consignor_management.patches.ledger_sale_returns

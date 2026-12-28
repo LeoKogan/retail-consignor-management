@@ -66,7 +66,7 @@ def get_context(context):
         "Consignor Ledger Entry",
         filters={
             "consignor": consignor,
-            "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+            "entry_type": ["in", ["Sale", "Sale Return", "POS Sale", "Sales Invoice"]],
             "posting_date": ["between", [this_month_start, this_month_end]],
         },
         fields=["amount"],
@@ -80,7 +80,7 @@ def get_context(context):
         "Consignor Ledger Entry",
         filters={
             "consignor": consignor,
-            "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+            "entry_type": ["in", ["Sale", "Sale Return", "POS Sale", "Sales Invoice"]],
             "posting_date": ["between", [last_month_start, last_month_end]],
         },
         fields=["amount"],
@@ -99,7 +99,7 @@ def get_context(context):
         "Consignor Ledger Entry",
         filters={
             "consignor": consignor,
-            "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+            "entry_type": ["in", ["Sale", "Sale Return", "POS Sale", "Sales Invoice"]],
         },
         fields=["posting_date", "remarks", "amount"],
         order_by="posting_date desc, creation desc",
@@ -132,7 +132,7 @@ def get_sales_trend(consignor, months):
             "Consignor Ledger Entry",
             filters={
                 "consignor": consignor,
-                "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+                "entry_type": ["in", ["Sale", "Sale Return", "POS Sale", "Sales Invoice"]],
                 "posting_date": ["between", [month_start, month_end]],
             },
             fields=["amount"],

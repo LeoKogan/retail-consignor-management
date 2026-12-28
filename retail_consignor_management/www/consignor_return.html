@@ -7,12 +7,12 @@
   {% if detail_mode %}
   <div class="cx-toolbar">
     <div>
-      <h2>Return order</h2>
-      <p class="cx-muted">Viewing a single order. <a href="/consignor-return">All returns</a> · <a href="/consignor-ledger">Back to ledger</a></p>
+      <h2>Stock return</h2>
+      <p class="cx-muted">Viewing a single order. <a href="/consignor-return">All stock returns</a> · <a href="/consignor-ledger">Back to ledger</a></p>
     </div>
   </div>
   {% if not returns %}
-    <div class="cx-empty">Return <strong>{{ focus_name | e }}</strong> was not found for this consignor.</div>
+    <div class="cx-empty">Stock return <strong>{{ focus_name | e }}</strong> was not found for this consignor.</div>
   {% endif %}
   {% for r in returns %}
   {% include "templates/includes/return_order.html" %}
@@ -21,14 +21,14 @@
   {% else %}
   <div class="cx-toolbar">
     <div>
-      <h2>Return orders</h2>
-      <p class="cx-muted">One order can hold several products. Only consignor managers create and approve returns. Stock goes down when the return is approved.</p>
+      <h2>Stock returns</h2>
+      <p class="cx-muted">Products that go back to the consignor. One return can hold several products. Only consignor managers create and approve stock returns. Stock goes down when the return is approved.</p>
     </div>
     {% if can_create_return and consignor_name %}<button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import from a file</button>{% endif %}
   </div>
   {% if can_create_return and consignor_name %}
   <details class="cx-order cx-order-new">
-  <summary><strong>+ New return order</strong></summary>
+  <summary><strong>+ New stock return</strong></summary>
   <form id="new-return" class="cx-order-body">
     <p class="cx-muted">Add one or more products, then submit the order for approval.</p>
     {% set outlet_label = "Outlet the products leave" %}
@@ -43,8 +43,8 @@
       <button type="button" class="cx-btn cx-btn-secondary" id="add-return-line">+ Add product</button>
     </p>
     <label>Order remarks</label>
-    <textarea name="remarks" rows="2" placeholder="Optional remarks for this return order"></textarea>
-    <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit return order for approval</button></p>
+    <textarea name="remarks" rows="2" placeholder="Optional remarks for this stock return"></textarea>
+    <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit stock return for approval</button></p>
   </form>
   </details>
   <script type="application/json" id="return-products-json">{{ products_json }}</script>

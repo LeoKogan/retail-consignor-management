@@ -16,9 +16,9 @@ class ConsignorReturn(Document):
 		prev = self.get_doc_before_save()
 		if prev and prev.status in ("Approved", "Rejected", "Cancelled"):
 			if self.status != prev.status or self.get("consignor_adjustment") != prev.get("consignor_adjustment"):
-				frappe.throw(_("This return is already {0}.").format(_(prev.status)))
+				frappe.throw(_("This stock return is already {0}.").format(_(prev.status)))
 		if self.is_new() and not is_staff() and self.status not in ("Draft", "Pending Approval"):
-			frappe.throw(_("A new return must be pending approval."))
+			frappe.throw(_("A new stock return must be pending approval."))
 
 	def before_insert(self):
 		if is_staff() and self.status == "Draft":
@@ -65,7 +65,7 @@ class ConsignorReturn(Document):
 			if not row.product:
 				continue
 			if cint(row.qty) <= 0:
-				frappe.throw(_("Return quantity must be greater than zero."))
+				frappe.throw(_("Stock return quantity must be greater than zero."))
 			prod = frappe.db.get_value(
 				"Consignor Product",
 				row.product,
