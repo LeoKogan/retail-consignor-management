@@ -8,6 +8,10 @@ document.addEventListener("DOMContentLoaded", function () {
       a.setAttribute("aria-current", "page");
     }
   });
+  // Frappe's account page offers Desk to website logins too, which can't open it.
+  if (path === "/me" && /(?:^|;\s*)system_user=no(?:;|$)/.test(document.cookie)) {
+    document.querySelectorAll('a[href="/desk"]').forEach(function (a) { a.remove(); });
+  }
 });
 
 // Consignor website portals should never show Label Creator site brand

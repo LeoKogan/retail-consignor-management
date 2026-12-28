@@ -107,7 +107,7 @@ frappe.ready(function(){
   form.addEventListener("submit", function(e){
     e.preventDefault();
     var button=form.querySelector("button"), file=document.getElementById("contract-file").files[0];
-    function fail(){ button.disabled=false; status.textContent="The contract was not uploaded. Please try again."; }
+    function fail(){ button.disabled=false; status.textContent="The contract was not uploaded. Check that the file opens on your computer, then try again."; }
     button.disabled=true;
     status.textContent="Uploading…";
     var data=new FormData();
