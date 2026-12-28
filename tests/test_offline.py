@@ -980,13 +980,15 @@ class OutletTests(OfflineTest):
 			move("1")
 
 	def test_a_warehouse_group_decides_the_outlets(self):
-		for name, bounds in (("Outlets - TST", (1, 6)), (self.wh, (2, 3)), ("South - TST", (4, 5)), ("Back - TST", (7, 8))):
+		for name, bounds in (("Retail - TST", (1, 6)), (self.wh, (2, 3)), ("South - TST", (4, 5)), ("Back - TST", (7, 8))):
 			if not self.s.find("Warehouse", name):
-				self.s.add("Warehouse", name=name, company="Test Company", is_group=int(name == "Outlets - TST"), disabled=0)
+				self.s.add("Warehouse", name=name, company="Test Company", is_group=int(name == "Retail - TST"), disabled=0)
 			self.s.find("Warehouse", name)[0].update(lft=bounds[0], rgt=bounds[1])
 		names = lambda: [o.name for o in self.outlets.get_outlets()]
 		self.assertIn("Back - TST", names())
-		self.s.singles[("Consignor Settings", "outlet_warehouse_group")] = "Outlets - TST"
+		self.s.find("Warehouse", "Retail - TST")[0].warehouse_name = "Retail"
+		self.assertEqual(names(), [self.wh, "South - TST"])
+		self.s.singles[("Consignor Settings", "outlet_warehouse_group")] = "Retail - TST"
 		self.assertEqual(names(), [self.wh, "South - TST"])
 		self.s.find("Warehouse", "South - TST")[0].disabled = 1
 		self.assertEqual(names(), [self.wh])

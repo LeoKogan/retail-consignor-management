@@ -45,7 +45,7 @@
    "label": "Outlets",
    "fieldtype": "Table",
    "options": "Consignor Settings Warehouse",
-   "description": "Used when there is no Outlet Warehouse Group. The stores that hold consignment products. If both are empty, every enabled warehouse of the company is an outlet.",
+   "description": "Used when there is no Outlet Warehouse Group. The stores that hold consignment products. If both are empty, the warehouses under a group named Retail are the outlets, or every enabled warehouse of the company when there is no such group.",
    "depends_on": "eval:!doc.outlet_warehouse_group"
   },
   {

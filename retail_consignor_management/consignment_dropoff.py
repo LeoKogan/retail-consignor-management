@@ -26,6 +26,7 @@ DRAFT_EDITOR_ROLES = (STORE_STAFF_ROLE, "Consignor Manager", STORE_MANAGER_ROLE)
 APPROVER_ROLES = ("Consignor Manager", STORE_MANAGER_ROLE, STORE_STAFF_ROLE, "System Manager")
 LEGACY_SCRIPTS = ("Quantity Increase", "Quantity Decrease")
 FLAG = "dropoff_posts_stock"
+OUTLET_GROUP = "Retail"  # the group warehouse that holds the stores, also in the Retail app
 
 
 def _setting(fieldname):
@@ -60,7 +61,8 @@ def get_company_abbr(company=None):
 
 
 def get_allowed_warehouses(company=None):
-	"""Enabled, non-group warehouses of the company: those of the outlet group, or listed in Consignor Settings, or all."""
+	"""Enabled, non-group warehouses of the company: those of the outlet group in Consignor
+	Settings, or listed there, or under a group named Retail, or all."""
 	company = company or get_company(required=False)
 	if not company:
 		return []
@@ -83,7 +85,13 @@ def get_allowed_warehouses(company=None):
 		)
 	if restricted:
 		return [r.name for r in rows if r.name in restricted]
-	return [r.name for r in rows if (r.warehouse_type or "") != "Transit"]
+	retail = frappe.db.get_value(
+		"Warehouse", {"warehouse_name": OUTLET_GROUP, "company": company, "is_group": 1, "disabled": 0}, "name"
+	)
+	inside = get_group_warehouses(retail) if retail else []
+	return [r.name for r in rows if r.name in inside] or [
+		r.name for r in rows if (r.warehouse_type or "") != "Transit"
+	]
 
 
 def get_group_warehouses(group):
