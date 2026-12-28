@@ -68,6 +68,8 @@ def get_context(context):
                     "qty_on_hand",
                     "quantity_in_stock",
                     "approval_status",
+                    "can_be_sold_online",
+                    "online_url",
                     "product_image",
                     "modified",
                 ],

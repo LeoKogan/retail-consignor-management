@@ -6,7 +6,7 @@ from frappe import _
 
 from retail_consignor_management.order_import import _text
 from retail_consignor_management.sku import with_consignor_code
-from retail_consignor_management.variants import get_options, match_options
+from retail_consignor_management.variants import get_options, get_variants, match_options
 
 MAX_PRODUCTS = 300
 COLUMNS = {
@@ -17,6 +17,7 @@ COLUMNS = {
 	"barcode": ("barcode",),
 	"variant_of": ("variant of",),
 	"options": ("options",),
+	"sell_online": ("sell online",),
 }
 REQUIRED = {"name": "Name", "sku": "SKU", "price": "Price", "description": "Description"}
 
@@ -110,6 +111,7 @@ def match_products(rows, consignor):
 		products[sku.lower()] = {
 			"name": line["name"][:140], "sku": sku, "price": price, "description": line["description"],
 			"barcode": barcode, "options": [], "variants": [], "existing": False,
+			"sell_online": int(line["sell_online"].lower() in ("yes", "y", "true", "1", "x")),
 		}
 
 	for fail, main, options, variant in variants:
@@ -148,4 +150,5 @@ def _get_existing(sku, consignor):
 	return {
 		"name": doc.product_name, "sku": doc.name, "price": None, "description": None, "barcode": None,
 		"options": list(get_options(doc)), "variants": [], "existing": True,
+		"used": [[v.lower() for v in get_options(variant).values()] for variant in get_variants(doc.name)],
 	}

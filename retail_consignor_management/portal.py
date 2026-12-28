@@ -150,7 +150,7 @@ def create_portal_user(store_consignor, email=None, send_welcome=1):
 @frappe.whitelist()
 def create_product(
 	product_name, product_sku=None, sale_price=None, retail_price=None, description=None,
-	barcode=None, options=None, variants=None,
+	barcode=None, options=None, variants=None, sell_online=0,
 ):
 	"""Create a product, with its variants if it has options. Everything waits for approval."""
 	consignor = require_consignor_user()
@@ -200,6 +200,7 @@ def create_product(
 		"approval_status": "Pending Manager Approval",
 		"status": "Pending Manager Approval",
 		"active": 0,
+		"can_be_sold_online": cint(sell_online),
 		"product_barcode": (barcode or "").strip() or None if not options else None,
 		"has_variants": 1 if options else 0,
 		"variant_options": [{"option_name": name} for name in options],
@@ -267,6 +268,32 @@ def attach_product_photo(product, file_url, caption=None, as_main=0):
 	doc.append("photos", {"image": file_url, "caption": caption})
 	doc.save()
 	return {"name": doc.name, "photos": len(doc.photos)}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_sell_online(product, sell_online):
+	"""The consignor chooses whether a product is also sold on the store's website. It needs no new review."""
+	doc = _get_product(product)
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only consignors and managers can change this."), frappe.PermissionError)
+	if doc.variant_of:
+		frappe.throw(_("Choose this on the main product."))
+	doc.can_be_sold_online = cint(sell_online)
+	doc.save(ignore_permissions=True)
+	return {"name": doc.name, "sell_online": doc.can_be_sold_online}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_online_url(product, url=None):
+	"""Staff: save the page of a product on the website, or clear it once it is offline."""
+	if not is_manager():
+		frappe.throw(_("Only store managers can change the website address."), frappe.PermissionError)
+	doc = _get_product(product)
+	if url and (doc.variant_of or doc.approval_status != "Approved" or not doc.can_be_sold_online):
+		frappe.throw(_("Only an approved product that is chosen for the website can have a website address."))
+	doc.online_url = url
+	doc.save(ignore_permissions=True)
+	return {"name": doc.name, "url": doc.online_url}
 
 
 @frappe.whitelist()
@@ -686,7 +713,7 @@ def update_website_context(context):
 
 
 @frappe.whitelist(methods=["POST"])
-def import_products(create=0, only=None):
+def import_products(create=0, only=None, sell_online=0):
 	"""Check an uploaded product file, or create its products.
 
 	In our own template one bad row stops the whole file. A Shopify export is taken as it is: products that
@@ -710,7 +737,7 @@ def import_products(create=0, only=None):
 		if cint(create):
 			wanted = set(frappe.parse_json(only) or [])
 			products = [p for p in products if p["sku"] in wanted]
-			_create_products(products)
+			_create_products([{**p, "sell_online": cint(sell_online)} for p in products])
 		return {"shopify": 1, "products": products, "skipped": skipped, "errors": [], "created": cint(create)}
 	products, errors = ([], [error]) if error else match_products(rows, consignor)
 	if errors:
@@ -730,6 +757,7 @@ def _create_products(products):
 			create_product(
 				product["name"], product["sku"], retail_price=product["price"], description=product["description"],
 				barcode=product["barcode"], options=product["options"], variants=product["variants"],
+				sell_online=product.get("sell_online"),
 			)
 
 

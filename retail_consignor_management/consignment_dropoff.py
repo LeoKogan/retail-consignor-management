@@ -308,6 +308,7 @@ def ensure_dropoff_permissions():
 		("Consignor Product", (STORE_STAFF_ROLE, STORE_MANAGER_ROLE)),
 		# Approving a variant creates its Item, and ERPNext then checks that the approver can read the template.
 		("Item", (STORE_MANAGER_ROLE, "Consignor Manager")),
+		("Brand", (STORE_MANAGER_ROLE, "Consignor Manager")),
 	):
 		for role in roles:
 			if not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": role, "permlevel": 0}):

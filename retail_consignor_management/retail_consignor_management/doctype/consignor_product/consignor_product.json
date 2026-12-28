@@ -36,6 +36,7 @@
   "can_be_shipped",
   "vend_product_id",
   "can_be_sold_online",
+  "online_url",
   "status",
   "approval_status",
   "images",
@@ -260,7 +261,16 @@
    "default": "0",
    "fieldname": "can_be_sold_online",
    "fieldtype": "Check",
-   "label": "Publish Online"
+   "label": "Sell on Website",
+   "in_standard_filter": 1,
+   "description": "The consignor wants this product on the store's website too."
+  },
+  {
+   "fieldname": "online_url",
+   "fieldtype": "Data",
+   "options": "URL",
+   "label": "Website Address",
+   "description": "The product's page on the website, once it is online. The consignor sees this link."
   },
   {
    "fieldname": "status",
@@ -546,7 +556,7 @@
  "image_field": "product_image",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 22:00:00.000000",
+ "modified": "2026-12-28 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Product",

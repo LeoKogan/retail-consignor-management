@@ -11,7 +11,7 @@
 <div class="cx-toolbar">
     <div>
       <h2>Create product</h2>
-      <p class="cx-muted">{% if is_staff %}New products are in review until a manager approves them.{% else %}Create your products and our staff will review and approve them. Approved products sell in our stores and online.{% endif %}</p>
+      <p class="cx-muted">{% if is_staff %}New products are in review until a manager approves them.{% else %}Create your products and our staff will review and approve them. Approved products sell in our stores, and on our website if you choose.{% endif %}</p>
     </div>
   </div>
 
@@ -34,6 +34,7 @@
       <p id="variant-note" class="cx-muted" aria-live="polite"></p>
     </div>
     <label>Description</label><textarea name="description" rows="4" required></textarea>
+    <label class="cx-check"><input type="checkbox" name="sell_online"> Sell this product on our website too</label>
     <label>Pictures</label>
     <input id="product-photos" name="photos" type="file" accept="image/*" multiple>
     <p class="cx-muted">You can add several pictures. The first becomes the main picture.</p>
@@ -256,6 +257,7 @@
           sale_price:form.retail_price.value,
           description:form.description.value,
           barcode:form.barcode.value,
+          sell_online:form.sell_online.checked ? 1 : 0,
           options:JSON.stringify(options),
           variants:JSON.stringify(variants)
         },

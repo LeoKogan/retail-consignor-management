@@ -1,6 +1,8 @@
 # Copyright (c) 2025, Nardo and contributors
 # For license information, please see license.txt
 
+import re
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -28,6 +30,7 @@ MANAGER_FIELDS = (
 	"manual_discount_percent",
 	"manual_discount_expiry",
 	"consignor_rate",
+	"online_url",
 )
 PRICE_FIELDS = ("sale_price", "product_sell_price", "original_price")
 
@@ -46,6 +49,9 @@ class ConsignorProduct(Document):
 		check_rate_change(self)
 		check_manager_changes(self)
 		validate_variants(self)
+		self.online_url = (self.online_url or "").strip() or None
+		if self.online_url and not re.match(r"https?://[^\s<>\"']+$", self.online_url):
+			frappe.throw(_("The website address must start with http:// or https://."))
 		if not self.is_new() and self.email_id and self.product_sku and self.has_value_changed("product_sku"):
 			self.product_sku = with_consignor_code(self.product_sku, self.email_id)
 		if not 0 <= flt(self.discount_request) < 100:
@@ -229,7 +235,7 @@ def check_manager_changes(doc):
 		doc.approval_status = doc.status = PENDING
 		for fieldname in MANAGER_FIELDS:
 			if fieldname != "email_id":  # has_permission limits new products to the user's own
-				doc.set(fieldname, None if fieldname == "manual_discount_expiry" else 0)
+				doc.set(fieldname, None if fieldname in ("manual_discount_expiry", "online_url") else 0)
 		return
 	if doc.has_value_changed("approval_status") and doc.approval_status != PENDING:
 		frappe.throw(_("Only managers can approve products."), frappe.PermissionError)

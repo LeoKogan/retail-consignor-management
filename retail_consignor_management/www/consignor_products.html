@@ -45,6 +45,7 @@
       <div>{{ view.description or view.product_description or "" }}</div>
     </div>
     {% if view.has_variants %}{% include "templates/includes/product_variants.html" %}{% endif %}
+    {% include "templates/includes/product_online.html" %}
     {% include "templates/includes/product_pricing.html" %}
     <div class="cx-actions">
       {% if can_create_product %}<a href="/consignor-products-edit?name={{ view.name | urlencode }}" class="cx-btn cx-btn-secondary">Edit product</a>{% endif %}
@@ -65,7 +66,7 @@
     <div class="cx-toolbar">
       <div>
         <h2>Products</h2>
-        {% if can_create_product and consignor_name and not is_staff %}<p class="cx-muted">Create your products and our staff will review and approve them. Approved products sell in our stores and online.</p>{% endif %}
+        {% if can_create_product and consignor_name and not is_staff %}<p class="cx-muted">Create your products and our staff will review and approve them. Approved products sell in our stores, and on our website if you choose.</p>{% endif %}
       </div>
       {% if can_create_product and consignor_name %}
       <div class="cx-actions">
@@ -95,7 +96,7 @@
           <td class="cx-num">{% if p.has_variants %}{% if p.variant_count %}${{ "%.2f"|format(p.lowest) }}{% if p.highest != p.lowest %} – ${{ "%.2f"|format(p.highest) }}{% endif %}{% else %}—{% endif %}{% else %}{% if p.discount_percent and p.original_price %}<s class="cx-muted">${{ "%.2f"|format(p.original_price) }}</s> {% endif %}${{ "%.2f"|format(retail or 0) }}{% endif %}</td>
           <td class="cx-num">{% if p.variant_count and p.lowest_rate != p.highest_rate %}{{ "%g" | format(p.lowest_rate) }}–{{ "%g" | format(p.highest_rate) }}%{% elif p.variant_count %}{{ "%g" | format(p.lowest_rate) }}%{% else %}{{ "%g" | format(p.rate) }}%{% endif %}</td>
           <td class="cx-num">{{ (p.qty_on_hand or 0) | int }}{% for line in p.outlet_lines or [] %}<br><span class="cx-muted cx-nowrap">{{ line.label | e }}: {{ line.qty }}</span>{% endfor %}</td>
-          <td>{{ badge(st) }}{% if p.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(p.discount_request) }}% discount requested</span>{% endif %}{% if p.variants_waiting and st == "Approved" %} <span class="cx-badge cx-badge-pending">{{ p.variants_waiting }} variant{% if p.variants_waiting != 1 %}s{% endif %} in review</span>{% endif %}</td>
+          <td>{{ badge(st) }}{% if p.online_url and p.can_be_sold_online %} <span class="cx-badge cx-badge-approved">Online</span>{% elif p.online_url %} <span class="cx-badge cx-badge-pending">To take offline</span>{% elif p.can_be_sold_online and st == "Approved" %} <span class="cx-badge cx-badge-other">To put online</span>{% endif %}{% if p.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(p.discount_request) }}% discount requested</span>{% endif %}{% if p.variants_waiting and st == "Approved" %} <span class="cx-badge cx-badge-pending">{{ p.variants_waiting }} variant{% if p.variants_waiting != 1 %}s{% endif %} in review</span>{% endif %}</td>
         </tr>
       {% else %}
         <tr><td colspan="7" class="cx-muted">No products yet. Create your first one, or import them from a file.</td></tr>

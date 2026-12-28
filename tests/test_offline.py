@@ -1371,6 +1371,10 @@ class ProductImportTests(OfflineTest):
 		self.assertEqual((ring["options"], [v["values"] for v in ring["variants"]]), (["Color", "Size"], [["Gold", "S"], ["Gold", "M"]]))
 		self.assertEqual((hat["existing"], hat["variants"][0]["sku"]), (True, "FS-HAT-S"))
 
+	def test_a_variant_that_is_already_here_is_reported(self):
+		self.s.add("Consignor Product", name="FS-HAT-OLD", variant_of="FS-HAT", variant_options=[{"option_name": "Size", "option_value": "S"}])
+		self.assertIn("already has the variant S", self.match(["", "HAT-S", 26, "", "", "HAT", "Size: s"])[1][0])
+
 	def test_each_bad_row_is_reported(self):
 		_products, errors = self.match(
 			["A", "", 1, "x"], ["A", "MUG", 1, "x"], ["A", "B1", "free", "x"], ["A", "B2", 0, "x"], ["", "B3", 1, "x"],
@@ -1442,6 +1446,29 @@ class ShopifyImportTests(OfflineTest):
 			with mock.patch.dict(sys.modules, {"requests": mock.Mock(), "PIL": mock.Mock()}):
 				with self.assertRaisesRegex(ValidationError, "stored by Shopify"):
 					self.shopify.download_picture(url)
+
+
+class SellOnlineTests(OfflineTest):
+	def test_consignor_chooses_and_staff_save_the_address(self):
+		self.consignment()
+		portal = importlib.import_module("retail_consignor_management.portal")
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		product.save = lambda ignore_permissions=False: None
+		with mock.patch.object(portal, "require_consignor_user", lambda: "artist@example.com"):
+			with self.assertRaisesRegex(ValidationError, "chosen for the website"):
+				portal.set_online_url("SKU-1", "https://shop.test/mug")
+			self.f.user_roles = ["Consignor"]
+			portal.set_sell_online("SKU-1", "1")
+			self.assertEqual(product.can_be_sold_online, 1)
+			with self.assertRaises(PermissionError_):
+				portal.set_online_url("SKU-1", "https://shop.test/mug")
+			self.f.user_roles = ["Consignor Manager"]
+			portal.set_online_url("SKU-1", "https://shop.test/mug")
+			self.assertEqual(product.online_url, "https://shop.test/mug")
+		with mock.patch.object(portal, "require_consignor_user", lambda: "other@example.com"):
+			self.f.user_roles = ["Consignor"]
+			with self.assertRaises(PermissionError_):
+				portal.set_sell_online("SKU-1", 0)
 
 
 class ContractTests(OfflineTest):

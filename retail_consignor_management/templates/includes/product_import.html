@@ -3,14 +3,14 @@
   <summary><strong>Import products from a file</strong></summary>
   <div class="cx-order-body">
     <p class="cx-muted"><strong>Already selling on Shopify?</strong> In Shopify, open Products, choose Export, and upload that CSV file here as it is. It is copied once and your Shopify store is not connected. You choose which products to bring in. Stock is not copied, because it comes from your drop-offs.</p>
-    <p class="cx-muted"><strong>No Shopify?</strong> Use a CSV or Excel file with the columns Name, SKU, Price and Description. Barcode is optional.{% if sku_code %} Every SKU starts with {{ sku_code | e }}-, which is added if you leave it out.{% endif %} Our staff will review and approve new products before they go on sale.</p>
+    <p class="cx-muted"><strong>No Shopify?</strong> Use a CSV or Excel file with the columns Name, SKU, Price and Description. Barcode is optional. Write Yes under Sell Online for products that should be on our website too.{% if sku_code %} Every SKU starts with {{ sku_code | e }}-, which is added if you leave it out.{% endif %} Our staff will review and approve new products before they go on sale.</p>
     <p class="cx-muted">For a product with variants, add one row for the product and one for each variant. On the variant rows, put the product's SKU under Variant Of, and write the Options as Size: S; Color: Red. The options are {% for o in option_list %}{{ o.name | e }}{% if o["values"] %} ({{ o["values"] | join(", ") | e }}){% else %} (any value){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
     <div class="cx-import">
       <label for="product-file">File</label>
       <div class="cx-actions">
         <input id="product-file" type="file" accept=".csv,.xlsx">
-        <a class="cx-btn cx-btn-secondary" download="products-template.csv" href="data:text/csv;charset=utf-8,Name%2CSKU%2CPrice%2CDescription%2CBarcode%2CVariant%20Of%2COptions%0D%0A">Download template</a>
-        <a class="cx-btn cx-btn-secondary" download="products-example.csv" href="data:text/csv;charset=utf-8,Name%2CSKU%2CPrice%2CDescription%2CBarcode%2CVariant%20Of%2COptions%0D%0ALavender%20candle%2CCANDLE01%2C32.00%2CSoy%20candle%20250%20g%2C%2C%2C%0D%0AStamped%20ring%2CRING%2C24.00%2CHand-stamped%20ring%2C%2C%2C%0D%0A%2CRING-S%2C24.00%2C%2C%2CRING%2CSize%3A%20S%3B%20Color%3A%20Silver%0D%0A%2CRING-M%2C26.00%2C%2C%2CRING%2CSize%3A%20M%3B%20Color%3A%20Silver%0D%0A">Download example</a>
+        <a class="cx-btn cx-btn-secondary" download="products-template.csv" href="data:text/csv;charset=utf-8,Name%2CSKU%2CPrice%2CDescription%2CBarcode%2CVariant%20Of%2COptions%2CSell%20Online%0D%0A">Download template</a>
+        <a class="cx-btn cx-btn-secondary" download="products-example.csv" href="data:text/csv;charset=utf-8,Name%2CSKU%2CPrice%2CDescription%2CBarcode%2CVariant%20Of%2COptions%2CSell%20Online%0D%0ALavender%20candle%2CCANDLE01%2C32.00%2CSoy%20candle%20250%20g%2C%2C%2C%2CYes%0D%0AStamped%20ring%2CRING%2C24.00%2CHand-stamped%20ring%2C%2C%2C%0D%0A%2CRING-S%2C24.00%2C%2C%2CRING%2CSize%3A%20S%3B%20Color%3A%20Silver%0D%0A%2CRING-M%2C26.00%2C%2C%2CRING%2CSize%3A%20M%3B%20Color%3A%20Silver%0D%0A">Download example</a>
       </div>
       <div id="product-import-result" role="status" class="cx-import-result cx-muted"></div>
     </div>
@@ -19,6 +19,7 @@
         <thead><tr><th style="width:32px"><input type="checkbox" id="product-import-all" aria-label="Choose all" checked></th><th>SKU</th><th>Name</th><th class="cx-num">Price</th><th>Barcode</th></tr></thead>
         <tbody></tbody>
       </table></div>
+      <label class="cx-check" id="product-import-online" hidden><input type="checkbox"> Sell these products on our website too</label>
       <p class="cx-form-actions"><button class="cx-btn" type="button" id="product-import-create"></button></p>
     </div>
     <div id="product-import-skipped" class="cx-alert" hidden></div>
@@ -84,7 +85,7 @@ frappe.ready(function(){
         box.setAttribute("aria-label", "Import "+p.name);
         box.addEventListener("change", update);
       }
-      var tr=addRow(tbody, [p.sku, p.name+(p.existing ? " (already here)" : ""), p.variants.length ? "" : "$"+p.price.toFixed(2), p.barcode||""], box);
+      var tr=addRow(tbody, [p.sku, p.name+(p.existing ? " (already here)" : "")+(p.sell_online ? " (also online)" : ""), p.variants.length ? "" : "$"+p.price.toFixed(2), p.barcode||""], box);
       if(p.notes && p.notes.length){
         var note=document.createElement("div");
         note.className="cx-muted";
@@ -95,6 +96,7 @@ frappe.ready(function(){
       return {product:p, box:box};
     });
     all.hidden=!shopify;
+    byId("product-import-online").hidden=!shopify;
     preview.hidden=!rows.length;
     var skipped=r.skipped||[];
     skippedBox.hidden=!skipped.length;
@@ -140,7 +142,7 @@ frappe.ready(function(){
     var chain=groups(list).reduce(function(chain, group){
       return chain.then(function(){
         result.textContent="Creating products… "+made.length+" of "+list.length+". Keep this page open.";
-        return post("import_products", {file:file, create:"1", only:JSON.stringify(group.map(function(p){ return p.sku; }))})
+        return post("import_products", {file:file, create:"1", sell_online:byId("product-import-online").querySelector("input").checked ? "1" : "0", only:JSON.stringify(group.map(function(p){ return p.sku; }))})
           .then(function(r){ made=made.concat(r.products); });
       });
     }, Promise.resolve());
