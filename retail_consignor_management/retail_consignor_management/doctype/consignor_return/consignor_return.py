@@ -1,0 +1,77 @@
+# koganyyc01 / 2026-09-05 — portal experience v1
+# Copyright (c) 2026, Nardo and contributors
+
+import frappe
+from frappe import _
+from frappe import _
+from frappe.model.document import Document
+
+from retail_consignor_management.stock import apply_return_stock
+from retail_consignor_management.permissions import is_staff
+
+
+class ConsignorReturn(Document):
+	def validate(self):
+		self._validate_items()
+		prev = self.get_doc_before_save()
+		if prev and prev.status in ("Approved", "Rejected", "Cancelled"):
+			if self.status != prev.status or self.get("consignor_adjustment") != prev.get("consignor_adjustment"):
+				frappe.throw(_("This return is already {0}.").format(_(prev.status)))
+		if self.is_new() and not is_staff() and self.status not in ("Draft", "Pending Consignor Approval"):
+			frappe.throw(_("A new return must be pending approval."))
+
+	def before_insert(self):
+		if is_staff() and self.status == "Draft":
+			self.status = "Pending Consignor Approval"
+
+	def on_update(self):
+		prev = self.get_doc_before_save()
+		prev_status = prev.status if prev else None
+		if self.status == "Approved" and prev_status != "Approved":
+			if not self.flags.get("stock_applied"):
+				self.flags.stock_applied = True
+				self._create_adjustment()
+
+	def _create_adjustment(self):
+		# Create and approve the Consignor Adjustment that returns the stock.
+		existing = frappe.db.get_value(
+			"Consignor Adjustment", {"consignor_return": self.name, "docstatus": ["<", 2]}, "name"
+		)
+		if existing:
+			self.db_set("consignor_adjustment", existing, update_modified=False)
+			return
+		adj = frappe.get_doc(
+			{
+				"doctype": "Consignor Adjustment",
+				"date": self.return_date,
+				"consignor": self.consignor,
+				"consignor_return": self.name,
+				"comments": self.remarks,
+				"custom_source_warehouse": self.get("return_warehouse"),
+				"products": [
+					{"product_name": row.product, "quantity": row.qty, "notes": row.reason}
+					for row in (self.items or [])
+				],
+			}
+		)
+		adj.flags.ignore_permissions = True
+		adj.insert(ignore_permissions=True)
+		adj.workflow_state = "Approved"
+		adj.submit()
+		self.db_set("consignor_adjustment", adj.name, update_modified=False)
+
+	def _validate_items(self):
+		for row in self.items or []:
+			if not row.product:
+				continue
+			prod = frappe.db.get_value(
+				"Consignor Product",
+				row.product,
+				["email_id", "product_name"],
+				as_dict=True,
+			)
+			if not prod:
+				frappe.throw(_("Product {0} not found").format(row.product))
+			if prod.email_id != self.consignor:
+				frappe.throw(_("Product {0} does not belong to this consignor").format(row.product))
+			row.product_name = prod.product_name or row.product_name

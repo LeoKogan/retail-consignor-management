@@ -122,7 +122,7 @@ class Doc(D):
 				self.name = f"{self.doctype}-{s.counter}"
 		s.rows.setdefault(self.doctype, []).append(self)
 		if self.doctype == "Consignor Adjustment":
-			from consignor.consignment_dropoff import set_default_adjustment_warehouse
+			from retail_consignor_management.consignment_dropoff import set_default_adjustment_warehouse
 
 			set_default_adjustment_warehouse(self)
 		return self
@@ -130,8 +130,8 @@ class Doc(D):
 	def submit(self):
 		self.docstatus = 1
 		if self.doctype == "Consignor Adjustment":
-			from consignor.consignor.doctype.consignor_adjustment.consignor_adjustment import ConsignorAdjustment
-			from consignor.consignment_dropoff import post_adjustment_stock
+			from retail_consignor_management.retail_consignor_management.doctype.consignor_adjustment.consignor_adjustment import ConsignorAdjustment
+			from retail_consignor_management.consignment_dropoff import post_adjustment_stock
 
 			ConsignorAdjustment.before_submit(self)
 			ConsignorAdjustment.on_submit(self)
@@ -289,24 +289,24 @@ class OfflineTest(unittest.TestCase):
 		cls.saved = {name: sys.modules.get(name) for name in modules}
 		sys.modules.update(modules)
 		cls._clear_app()
-		cls.drop = importlib.import_module("consignor.consignment_dropoff")
-		cls.install = importlib.import_module("consignor.install")
-		cls.validation = importlib.import_module("consignor.validation")
+		cls.drop = importlib.import_module("retail_consignor_management.consignment_dropoff")
+		cls.install = importlib.import_module("retail_consignor_management.install")
+		cls.validation = importlib.import_module("retail_consignor_management.validation")
 		cls.applicant = importlib.import_module(
-			"consignor.consignor.doctype.consignor_applicant.consignor_applicant"
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_applicant.consignor_applicant"
 		)
 		cls.returns = importlib.import_module(
-			"consignor.consignor.doctype.consignor_return.consignor_return"
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_return.consignor_return"
 		)
 		cls.dropoffs = importlib.import_module(
-			"consignor.consignor.doctype.consignor_dropoff.consignor_dropoff"
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_dropoff.consignor_dropoff"
 		)
-		cls.stock = importlib.import_module("consignor.stock")
+		cls.stock = importlib.import_module("retail_consignor_management.stock")
 
 	@staticmethod
 	def _clear_app():
 		for name in list(sys.modules):
-			if name.startswith("consignor."):
+			if name.startswith("retail_consignor_management."):
 				del sys.modules[name]
 
 	@classmethod
@@ -680,7 +680,7 @@ class ValidationTests(OfflineTest):
 
 	def test_schema_matches_validation(self):
 		for folder in ("store_consignor", "consignor_applicant"):
-			path = ROOT / "consignor/consignor/doctype" / folder / f"{folder}.json"
+			path = ROOT / "retail_consignor_management/retail_consignor_management/doctype" / folder / f"{folder}.json"
 			fields = {f["fieldname"]: f for f in json.loads(path.read_text())["fields"]}
 			self.assertNotIn("organization_terms", fields)
 			self.assertEqual(fields["province"]["fieldtype"], "Select")
@@ -711,7 +711,7 @@ class ApplicantTests(OfflineTest):
 		cls = self.applicant.ConsignorApplicant
 		cls.validate(doc)
 		self.assertEqual(doc.notification_email_available, 0)
-		notifications = json.loads((ROOT / "consignor/fixtures/notification.json").read_text())
+		notifications = json.loads((ROOT / "retail_consignor_management/fixtures/notification.json").read_text())
 		for n in notifications:
 			self.assertFalse(eval(n["condition"], {"__builtins__": {}}, {"doc": doc}))
 		self.s.add("Email Account", name="Outgoing", enable_outgoing=1)

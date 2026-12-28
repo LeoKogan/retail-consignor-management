@@ -1,0 +1,16 @@
+{
+ "doctype": "Dashboard Chart",
+ "name": "Consignors by Status",
+ "chart_name": "Consignors by Status",
+ "chart_type": "Group By",
+ "document_type": "Store Consignor",
+ "group_by_type": "Count",
+ "group_by_based_on": "enabled",
+ "is_public": 1,
+ "module": "Retail Consignor Management",
+ "type": "Donut",
+ "color": "#29CD42",
+ "filters_json": "[]",
+ "timeseries": 0,
+ "time_interval": "Monthly"
+}

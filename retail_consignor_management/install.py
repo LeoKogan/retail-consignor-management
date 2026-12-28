@@ -1,0 +1,67 @@
+# Copyright (c) 2026, Nardo and contributors
+# For license information, please see license.txt
+
+import frappe
+
+# role -> desk access
+ROLES = {
+	"Consignor": 0,
+	"Consignor User": 0,
+	"Consignor Manager": 1,
+	"Store Associate": 1,
+	"Store Manager": 1,
+	"Sales Associate": 1,
+}
+
+
+def ensure_roles():
+	"""Create missing roles before DocTypes are synced. Preserve existing roles."""
+	for role, desk_access in ROLES.items():
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc(
+				{"doctype": "Role", "role_name": role, "desk_access": desk_access}
+			).insert(ignore_permissions=True)
+
+
+def ensure_consignor_role():
+	ensure_roles()
+
+
+def before_install():
+	ensure_roles()
+
+
+def before_migrate():
+	ensure_roles()
+
+
+def after_install():
+	ensure_roles()
+
+
+def after_sync():
+	"""Runs after fixtures are imported on a fresh install."""
+	ensure_roles()
+	from retail_consignor_management.consignment_dropoff import install_consignment_setup
+
+	install_consignment_setup()
+	sync_sidebar()
+
+
+def after_migrate():
+	after_sync()
+
+
+def sync_sidebar():
+	from retail_consignor_management.sidebar import sync_consignor_sidebar_sections
+
+	sync_consignor_sidebar_sections()
+
+
+def on_company_created(doc, method=None):
+	"""Create the clearing account when the company is created after app installation."""
+	from retail_consignor_management.consignment_dropoff import ensure_clearing_account, get_company
+
+	company = get_company(required=False)
+	if company and company == doc.name:
+		ensure_clearing_account(company, required=False)

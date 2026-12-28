@@ -1,0 +1,422 @@
+# koganyyc01 / 2026-09-05 — consignor portal experience v1
+# Copyright (c) 2026, Nardo and contributors
+# For license information, please see license.txt
+
+import frappe
+from frappe import _
+from frappe.utils import nowdate, flt, cint
+
+from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_associate
+from retail_consignor_management.stock import assert_no_pending_returns, has_pending_returns, adjust_product_stock, create_ledger_entry
+
+
+def _cache_key():
+	return "consignor_portal_pick:" + (frappe.session.user or "")
+
+
+def list_store_consignors():
+	if not is_staff():
+		return []
+	rows = frappe.get_all(
+		"Store Consignor",
+		fields=["name", "brand_name", "prefix", "email_id"],
+		order_by="name asc",
+		limit_page_length=500,
+	)
+	for row in rows:
+		row["consignor_name"] = row.get("brand_name") or row.name
+		row["consignor_code"] = row.get("prefix")
+		row["email"] = row.get("email_id")
+	return rows
+
+
+def _set_staff_consignor(name):
+	if name and frappe.db.exists("Store Consignor", name):
+		frappe.cache().set_value(_cache_key(), name, expires_in_sec=60 * 60 * 24 * 30)
+		return name
+	return None
+
+
+def resolve_staff_consignor():
+	"""Staff can impersonate a Store Consignor on the website (not Desk)."""
+	if not is_staff():
+		return get_store_consignor_for_user()
+	picked = (frappe.form_dict.get("consignor") or "").strip()
+	if picked:
+		return _set_staff_consignor(picked)
+	cached = frappe.cache().get_value(_cache_key())
+	if cached and frappe.db.exists("Store Consignor", cached):
+		return cached
+	linked = get_store_consignor_for_user()
+	if linked:
+		return _set_staff_consignor(linked)
+	return None
+
+
+def apply_portal_context(context, consignor):
+	context.no_cache = 1
+	context.show_sidebar = False
+	context.consignor_name = consignor
+	context.is_staff = is_staff()
+	context.is_manager = is_manager()
+	context.is_associate = is_associate()
+	context.portal_role = (
+		"manager" if is_manager() else ("associate" if is_associate() else "consignor")
+	)
+	context.consignor_list = list_store_consignors() if is_staff() else []
+	context.has_pending_returns = has_pending_returns(consignor) if consignor else False
+	# nav flags
+	context.can_approve = is_manager()
+	context.can_adjust = is_manager()
+	context.can_create_return = is_manager()
+	context.can_see_ledger = is_manager() or (not is_staff())
+	context.can_create_product = is_manager() or (not is_staff())
+
+
+def require_consignor_user():
+	if frappe.session.user == "Guest":
+		frappe.local.flags.redirect_location = "/login?redirect-to=/consignor/home"
+		raise frappe.Redirect
+	if is_staff():
+		return resolve_staff_consignor()
+	if "Consignor" not in frappe.get_roles():
+		frappe.throw(_("You need the Consignor role to use this portal."), frappe.PermissionError)
+	consignor = get_store_consignor_for_user()
+	if not consignor:
+		frappe.throw(_("No Store Consignor is linked to your login. Ask staff to set portal_user."), frappe.PermissionError)
+	return consignor
+
+
+def _default_brand_for_consignor(consignor):
+	brand_name = frappe.db.get_value("Store Consignor", consignor, "brand_name")
+	if brand_name and frappe.db.exists("Brand", brand_name):
+		return brand_name
+	# fallback: any brand already used by this consignor, else create from brand_name
+	existing = frappe.db.get_value("Consignor Product", {"email_id": consignor}, "brand")
+	if existing:
+		return existing
+	name = brand_name or consignor
+	if not frappe.db.exists("Brand", name):
+		frappe.get_doc({"doctype": "Brand", "brand": name}).insert(ignore_permissions=True)
+	return name
+
+
+@frappe.whitelist()
+def create_portal_user(store_consignor, email=None, send_welcome=1):
+	"""Staff helper: create a Website User with role Consignor and link portal_user."""
+	if not is_staff():
+		frappe.throw(_("Only staff can create a portal user."), frappe.PermissionError)
+
+	doc = frappe.get_doc("Store Consignor", store_consignor)
+	email = (email or doc.email_id or "").strip()
+	if not email:
+		frappe.throw(_("Set an email on Store Consignor or pass email."))
+
+	if doc.portal_user:
+		frappe.throw(_("This consignor already has portal user {0}.").format(doc.portal_user))
+
+	if frappe.db.exists("User", email):
+		user = frappe.get_doc("User", email)
+		if user.user_type != "Website User":
+			frappe.throw(_("User {0} already exists and is not a Website User.").format(email))
+	else:
+		first = (doc.first_name or doc.brand_name or email.split("@")[0])[:140]
+		user = frappe.get_doc({
+			"doctype": "User",
+			"email": email,
+			"first_name": first,
+			"send_welcome_email": 1 if frappe.utils.cint(send_welcome) else 0,
+			"user_type": "Website User",
+		})
+		user.append("roles", {"role": "Consignor"})
+		user.insert(ignore_permissions=True)
+
+	if "Consignor" not in [r.role for r in user.roles]:
+		user.append("roles", {"role": "Consignor"})
+		user.save(ignore_permissions=True)
+
+	if not frappe.utils.cint(send_welcome) and frappe.db.exists("User", email):
+		try:
+			user.reset_password(send_email=True)
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), "create_portal_user reset_password")
+
+	doc.db_set("portal_user", user.name)
+	return {"user": user.name, "store_consignor": doc.name}
+
+
+@frappe.whitelist()
+def create_product(product_name, product_sku=None, sale_price=None, retail_price=None, description=None):
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	if not (product_name or "").strip():
+		frappe.throw(_("Product name is required."))
+	sku = (product_sku or "").strip()
+	if not sku:
+		frappe.throw(_("SKU is required."))
+	desc = (description or "").strip()
+	if not desc:
+		frappe.throw(_("Description is required."))
+	if sale_price in (None, "") and retail_price in (None, ""):
+		frappe.throw(_("Retail price is required."))
+	price = flt(sale_price if sale_price not in (None, "") else retail_price)
+	sc = frappe.db.get_value(
+		"Store Consignor",
+		consignor,
+		["consignor_rate", "prefix"],
+		as_dict=True,
+	)
+	brand = _default_brand_for_consignor(consignor)
+	# desc validated above
+	doc = frappe.get_doc({
+		"doctype": "Consignor Product",
+		"email_id": consignor,
+		"product_name": product_name,
+		"product_sku": sku,
+		"consignor_code": (sc.prefix if sc else None) or consignor,
+		"consignor_prefix": (sc.prefix if sc else None),
+		"brand": brand,
+		"product_sell_price": price or 0,
+		"sale_price": price or 0,
+		"consignor_rate": (sc.consignor_rate if sc and sc.consignor_rate is not None else 50),
+		"description": desc,
+		"product_description": desc,
+		"qty_on_hand": 0,
+		"quantity_in_stock": 0,
+		"approval_status": "Pending Manager Approval",
+		"status": "Pending Manager Approval",
+		"active": 0,
+	})
+	doc.insert()
+	return {"name": doc.name, "approval_status": doc.approval_status}
+
+
+@frappe.whitelist()
+def approve_product(product, approval_status="Approved"):
+	"""Staff: set product approval_status to Approved or Rejected."""
+	if not is_manager():
+		frappe.throw(_("Only store managers can approve products."), frappe.PermissionError)
+	if approval_status not in ("Approved", "Rejected", "Pending Manager Approval"):
+		frappe.throw(_("Invalid approval status"))
+	doc = frappe.get_doc("Consignor Product", product)
+	doc.approval_status = approval_status
+	doc.save(ignore_permissions=True)
+	return {"name": doc.name, "approval_status": doc.approval_status}
+
+
+@frappe.whitelist()
+def attach_product_photo(product, file_url, caption=None, as_main=0):
+	consignor = require_consignor_user()
+	doc = frappe.get_doc("Consignor Product", product)
+	if not is_staff() and doc.email_id != consignor:
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	if frappe.utils.cint(as_main) or not doc.product_image:
+		doc.product_image = file_url
+	doc.append("photos", {"image": file_url, "caption": caption})
+	doc.save()
+	return {"name": doc.name, "photos": len(doc.photos)}
+
+
+@frappe.whitelist()
+def create_dropoff(items, dropoff_date=None, notes=None, location_name=None):
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	assert_no_pending_returns(consignor)
+	if isinstance(items, str):
+		items = frappe.parse_json(items)
+	if not items:
+		frappe.throw(_("Add at least one item."))
+	rows = []
+	for row in items:
+		product = row.get("product")
+		if not product:
+			frappe.throw(_("Each dropoff item needs a product."))
+		prod = frappe.get_doc("Consignor Product", product)
+		if not is_staff() and prod.email_id != consignor:
+			frappe.throw(_("Product is not yours."), frappe.PermissionError)
+		if (prod.approval_status or "") != "Approved":
+			frappe.throw(_("Only Approved products can be dropped off."))
+		rows.append({
+			"product": product,
+			"item_description": row.get("item_description") or prod.product_name or product,
+			"quantity": row.get("quantity") or 1,
+			"estimated_value": row.get("estimated_value") or flt(prod.sale_price or prod.product_sell_price) * cint(row.get("quantity") or 1),
+			"condition": row.get("condition") or "Good",
+		})
+	doc = frappe.get_doc({
+		"doctype": "Consignor Dropoff",
+		"naming_series": "DROP-.YYYY.-",
+		"consignor": consignor,
+		"dropoff_date": dropoff_date or nowdate(),
+		"status": "Pending",
+		"notes": notes,
+		"location_name": location_name,
+		"items_section": rows,
+	})
+	doc.insert()
+	return {"name": doc.name}
+
+
+@frappe.whitelist()
+def approve_dropoff(dropoff, status="Accepted"):
+	"""Staff approve a pending dropoff; stock increases via controller."""
+	if not is_manager():
+		frappe.throw(_("Only store managers can approve dropoffs."), frappe.PermissionError)
+	if status not in ("Accepted", "Completed", "Received", "Cancelled"):
+		frappe.throw(_("Invalid dropoff status"))
+	doc = frappe.get_doc("Consignor Dropoff", dropoff)
+	doc.flags.ignore_permissions = True
+	if status == "Cancelled":
+		if doc.docstatus == 1:
+			doc.workflow_state = "Cancelled"
+			doc.cancel()
+		elif doc.docstatus == 0:
+			doc.workflow_state = "Rejected"
+			doc.submit()
+		return {"name": doc.name, "status": doc.status}
+	if doc.docstatus == 1:
+		return {"name": doc.name, "status": doc.status}
+	if doc.docstatus == 2:
+		frappe.throw(_("This drop-off is cancelled."))
+	doc.received_by = frappe.session.user
+	doc.workflow_state = "Approved"
+	doc.submit()
+	return {"name": doc.name, "status": doc.status}
+
+
+@frappe.whitelist()
+def create_return(items, return_date=None, remarks=None):
+	"""Staff initiates a return; status becomes Pending Consignor Approval."""
+	if not is_manager():
+		frappe.throw(_("Only store managers can initiate returns."), frappe.PermissionError)
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	if isinstance(items, str):
+		items = frappe.parse_json(items)
+	if not items:
+		frappe.throw(_("Add at least one item."))
+	rows = []
+	for row in items:
+		product = row.get("product")
+		product_name = None
+		if product and frappe.db.exists("Consignor Product", product):
+			prod = frappe.get_doc("Consignor Product", product)
+			if prod.email_id != consignor:
+				frappe.throw(_("Product is not yours."), frappe.PermissionError)
+			product_name = prod.product_name
+		rows.append({
+			"product": product,
+			"product_name": product_name,
+			"qty": row.get("qty") or 1,
+			"reason": row.get("reason"),
+		})
+	from retail_consignor_management.consignment_dropoff import get_default_store_warehouse
+
+	doc = frappe.get_doc({
+		"doctype": "Consignor Return",
+		"naming_series": "RET-.YYYY.-",
+		"consignor": consignor,
+		"return_date": return_date or nowdate(),
+		"return_warehouse": get_default_store_warehouse(),
+		"status": "Pending Consignor Approval",
+		"remarks": remarks,
+		"items": rows,
+	})
+	doc.insert(ignore_permissions=True)
+	return {"name": doc.name, "status": doc.status}
+
+
+@frappe.whitelist()
+def respond_to_return(return_name, action):
+	"""Consignor approves or rejects a pending return."""
+	consignor = require_consignor_user()
+	doc = frappe.get_doc("Consignor Return", return_name)
+	if not is_staff() and doc.consignor != consignor:
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	if doc.status not in ("Draft", "Pending Consignor Approval"):
+		frappe.throw(_("This return is already {0}.").format(_(doc.status)))
+	action = (action or "").lower()
+	if action == "approve":
+		doc.status = "Approved"
+	elif action == "reject":
+		doc.status = "Rejected"
+	else:
+		frappe.throw(_("Action must be approve or reject"))
+	doc.save(ignore_permissions=True)
+	return {"name": doc.name, "status": doc.status}
+
+
+
+@frappe.whitelist()
+def create_inventory_adjustment(items, notes=None, posting_date=None):
+	"""Staff: adjust qty for one or more products; each line posts a ledger Adjustment."""
+	if not is_manager():
+		frappe.throw(_("Only store managers can post inventory adjustments."), frappe.PermissionError)
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	notes = (notes or "").strip()
+	if not notes:
+		frappe.throw(_("A note is required for adjustments."))
+	if isinstance(items, str):
+		items = frappe.parse_json(items)
+	if not items:
+		frappe.throw(_("Add at least one product line."))
+
+	posted = []
+	for row in items:
+		product = row.get("product")
+		qty_delta = cint(row.get("qty_delta") or 0)
+		if not product:
+			frappe.throw(_("Each adjustment line needs a product."))
+		if qty_delta == 0:
+			continue
+		prod = frappe.get_doc("Consignor Product", product)
+		if prod.email_id != consignor:
+			frappe.throw(_("Product {0} does not belong to this consignor.").format(product), frappe.PermissionError)
+		adjust_product_stock(product, qty_delta)
+		label = prod.product_name or product
+		adj_type = (row.get("entry_type") or row.get("type") or "").strip()
+		if adj_type not in ("Add", "Lost", "Damage", "Sale", "Return"):
+			# positive delta = add stock; negative = lost unless notes say damage
+			if qty_delta > 0:
+				adj_type = "Add"
+			elif "damage" in notes.lower():
+				adj_type = "Damage"
+			else:
+				adj_type = "Lost"
+		entry = create_ledger_entry(
+			consignor=consignor,
+			entry_type=adj_type,
+			qty=qty_delta,
+			amount=0,
+			reference_doctype="Consignor Product",
+			reference_name=product,
+			remarks=notes + " · " + label,
+			posting_date=posting_date or nowdate(),
+		)
+		posted.append({"product": product, "qty_delta": qty_delta, "ledger": entry})
+
+	if not posted:
+		frappe.throw(_("Add at least one product with a non-zero qty change."))
+	return {"count": len(posted), "entries": posted}
+
+
+def update_website_context(context):
+	"""Website portals (employees + consignors): Crafted brand, not Label Creator."""
+	path = ""
+	try:
+		path = frappe.request.path or ""
+	except Exception:
+		path = ""
+	if not (path == "/consignor" or path.startswith("/consignor/") or path.startswith("/consignor-")):
+		return
+	context["brand_html"] = "Crafted"
+	# Top-bar "Products" from Website Settings is shop chrome — hide on portals
+	context["top_bar_items"] = [
+		i for i in (context.get("top_bar_items") or [])
+		if (getattr(i, "label", None) or (i.get("label") if isinstance(i, dict) else None)) != "Products"
+	]
