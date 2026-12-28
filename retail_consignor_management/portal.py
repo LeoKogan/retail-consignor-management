@@ -230,6 +230,10 @@ def update_product(product, product_name=None, retail_price=None, description=No
 		if price != flt(doc.sale_price):
 			doc.sale_price = price
 			doc.product_sell_price = price
+			doc.original_price = price
+			# The daily job works out any age discount again from the new price.
+			doc.discount_percent = 0
+			doc.discount_tier_applied = None
 			changed = True
 	if description and description != doc.description:
 		doc.description = description

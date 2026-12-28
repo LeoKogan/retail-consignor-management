@@ -779,6 +779,52 @@ class ProductApprovalTests(OfflineTest):
 		check(self.product_with(["approval_status", "qty_on_hand"]))
 
 
+class PricingTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.pricing = importlib.import_module("retail_consignor_management.pricing")
+		self.f.utils.today = lambda: "2026-12-28"
+		self.pricing.today = self.f.utils.today
+
+	def price(self, **values):
+		product = D(**{"original_price": 40, "product_sell_price": 40, "use_manual_pricing": 1, **values})
+		self.pricing.apply_manual_price(product)
+		return product.product_sell_price, product.discount_percent
+
+	def test_manual_price(self):
+		self.assertEqual(self.price(manual_price_override=30), (30, 25))
+		self.assertEqual(self.price(manual_discount_percent=10), (36, 10))
+		self.assertEqual(self.price(manual_discount_percent=10, manual_discount_expiry="2026-12-28"), (36, 10))
+		self.assertEqual(self.price(manual_price_override=30, use_manual_pricing=0), (40, None))
+		ended = {"manual_price_override": 30, "manual_discount_expiry": "2026-12-27", "product_sell_price": 30}
+		self.assertEqual(self.price(**ended, discount_tier_applied="Manual"), (40, 0))
+		with self.assertRaises(ValidationError):
+			self.price(manual_discount_percent=120)
+
+	def test_age_discount_leaves_a_manual_price_alone(self):
+		self.consignment()
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		product.update(dropoff_date="2026-10-01", original_price=40, product_sell_price=30,
+		               discount_tier_applied="Manual", days_on_floor=0)
+		with mock.patch.object(self.f.db, "set_value", lambda dt, name, values: product.update(values)):
+			self.tasks.update_product_pricing_and_expiry(
+				product, D(discount_notification=0), [D(days_on_floor=30, discount_percent=50)], datetime.date(2026, 12, 28)
+			)
+		self.assertEqual(product.product_sell_price, 30)
+
+	def test_item_price_is_updated_or_created(self):
+		self.s.singles[("Selling Settings", "selling_price_list")] = "Standard Selling"
+		existing = D(name="IP-1", price_list_rate=40, save=lambda **kwargs: None)
+		with mock.patch.object(self.f, "get_all", lambda *args, **kwargs: ["IP-1"]), \
+			mock.patch.object(self.f, "get_doc", lambda *args: existing):
+			self.pricing.sync_item_price("SKU-1", 35)
+		self.assertEqual(existing.price_list_rate, 35)
+		with mock.patch.object(self.f, "get_all", lambda *args, **kwargs: []):
+			self.pricing.sync_item_price("SKU-1", 35)
+			self.pricing.sync_item_price("SKU-1", 0)
+		self.assertEqual([p.price_list_rate for p in self.s.find("Item Price")], [35])
+
+
 class SalesChartTests(OfflineTest):
 	def test_every_period_is_on_the_line(self):
 		report = importlib.import_module(

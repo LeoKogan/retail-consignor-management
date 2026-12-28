@@ -7,10 +7,19 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from retail_consignor_management.permissions import is_manager
+from retail_consignor_management.pricing import apply_manual_price, sync_item_price
 
 PENDING = "Pending Manager Approval"
 # Consignors can edit their own products, but not these fields.
-MANAGER_FIELDS = ("email_id", "qty_on_hand", "quantity_in_stock")
+MANAGER_FIELDS = (
+	"email_id",
+	"qty_on_hand",
+	"quantity_in_stock",
+	"use_manual_pricing",
+	"manual_price_override",
+	"manual_discount_percent",
+	"manual_discount_expiry",
+)
 PRICE_FIELDS = ("sale_price", "product_sell_price", "original_price")
 
 
@@ -37,6 +46,7 @@ class ConsignorProduct(Document):
 			self.sale_price = self.product_sell_price
 		if not self.original_price:
 			self.original_price = self.product_sell_price
+		apply_manual_price(self)
 		if not self.product_description and self.description:
 			self.product_description = self.description
 		elif not self.description and self.product_description:
@@ -46,6 +56,11 @@ class ConsignorProduct(Document):
 		"""Auto-create Item when product is approved."""
 		if self.has_value_changed("approval_status") and self.approval_status == "Approved":
 			self.create_item()
+		# A product being linked to an existing Item for the first time keeps that Item's price.
+		before = self.get_doc_before_save()
+		if self.approval_status == "Approved" and before and before.get("item"):
+			if self.has_value_changed("approval_status") or self.has_value_changed("product_sell_price"):
+				sync_item_price(self.item, self.product_sell_price)
 
 	def create_item(self):
 		"""Create an ERPNext Item from this Consignor Product."""

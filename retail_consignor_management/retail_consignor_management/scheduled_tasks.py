@@ -3,6 +3,8 @@
 import frappe
 from frappe.utils import cint, getdate, date_diff, today
 
+from retail_consignor_management.pricing import MANUAL, end_expired_manual_prices, sync_item_price
+
 
 def process_consignment_pricing():
 	"""
@@ -13,6 +15,7 @@ def process_consignment_pricing():
 	- Updates expiry status and sends notifications
 	"""
 	settings = frappe.get_single("Consignor Settings")
+	end_expired_manual_prices()
 
 	products = frappe.get_all(
 		"Consignor Product",
@@ -23,7 +26,7 @@ def process_consignment_pricing():
 		},
 		fields=["name", "email_id", "product_name", "original_price", "product_sell_price",
 				"dropoff_date", "expiry_date", "days_on_floor", "discount_percent",
-				"expiry_status", "expiry_notified", "discount_tier_applied", "qty_on_hand"],
+				"expiry_status", "expiry_notified", "discount_tier_applied", "qty_on_hand", "item"],
 	)
 
 	discount_tiers = []
@@ -81,8 +84,9 @@ def update_product_pricing_and_expiry(product, settings, discount_tiers, today_d
 			if product.expiry_status != "Active":
 				updates["expiry_status"] = "Active"
 
-	# Apply tiered discount
-	if not expired and discount_tiers and product.original_price:
+	# Apply tiered discount, unless a manager set the price
+	is_manual = product.get("discount_tier_applied") == MANUAL
+	if not expired and not is_manual and discount_tiers and product.original_price:
 		applicable_tier = None
 		for tier in discount_tiers:
 			if days >= tier.days_on_floor:
@@ -104,6 +108,8 @@ def update_product_pricing_and_expiry(product, settings, discount_tiers, today_d
 
 	if updates:
 		frappe.db.set_value("Consignor Product", product.name, updates)
+		if "product_sell_price" in updates:
+			sync_item_price(product.get("item"), updates["product_sell_price"])
 
 
 def handle_expiry_action(product, settings):
@@ -226,3 +232,4 @@ def apply_final_discount(product, final_discount_percent):
 			"discount_percent": final_discount_percent,
 			"discount_tier_applied": f"Final - {int(final_discount_percent)}%",
 		})
+		sync_item_price(product.get("item"), new_price)
