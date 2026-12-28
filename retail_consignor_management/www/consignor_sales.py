@@ -10,6 +10,8 @@ from retail_consignor_management.portal import apply_portal_context, require_con
 from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import execute, get_allowed_consignor, get_totals
 
 no_cache = 1
+MAX_ROWS = 500  # lines in the table; the totals and the graph use every sale
+MAX_PRODUCTS = 2000  # a longer list makes the page heavy
 
 
 def get_context(context):
@@ -33,9 +35,11 @@ def get_context(context):
 		"product": fd.get("product"),
 		"invoice": (fd.get("invoice") or "").strip(),
 	}
-	context.products = frappe.get_all(
+	owner = {"email_id": consignor} if consignor else {}
+	context.choose_consignor_first = not consignor and frappe.db.count("Consignor Product") > MAX_PRODUCTS
+	context.products = [] if context.choose_consignor_first else frappe.get_all(
 		"Consignor Product",
-		filters={"email_id": consignor} if consignor else {},
+		filters=owner,
 		fields=["name", "product_sku", "product_name"],
 		order_by="product_name asc",
 		limit_page_length=0,
@@ -46,7 +50,9 @@ def get_context(context):
 
 	_columns, data, _msg, chart, _summary = execute(filters)
 	context.filters = frappe._dict(filters)
-	context.rows = data
+	context.rows = data[::-1][:MAX_ROWS]  # newest first
+	context.is_truncated = len(data) > MAX_ROWS
+	context.sale_count = len(data)
 	context.is_cancelled = bool(filters["invoice"] and data and data[0].docstatus == 2)
 	context.totals = get_totals(data)
 	context.is_staff_view = allowed is None

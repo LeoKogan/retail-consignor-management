@@ -28,7 +28,7 @@
     </label>
     <label>Product
       <select name="product">
-        <option value="">All products</option>
+        <option value="">{% if choose_consignor_first %}Choose a consignor first{% else %}All products{% endif %}</option>
         {% for p in products %}<option value="{{ p.name | e }}"{% if filters.product == p.name %} selected{% endif %}>{{ (p.product_name or p.name) | e }}{% if p.product_sku %} ({{ p.product_sku | e }}){% endif %}</option>{% endfor %}
       </select>
     </label>
@@ -53,5 +53,6 @@
     </tbody>
     <tfoot><tr><td>Total</td>{% if is_staff_view %}<td></td>{% endif %}<td></td><td></td><td class="cx-num">{{ totals.quantity }}</td><td class="cx-num">{{ frappe.format(totals.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="cx-num">{{ frappe.format(totals.consignor_share, {"fieldtype":"Currency"}) }}</td><td></td></tr></tfoot>
   </table></div>
+  {% if is_truncated %}<p class="cx-muted">The table shows the newest {{ rows | length }} of {{ sale_count }} sales. The graph and the totals include all of them.</p>{% endif %}
 </div>
 {% endblock %}

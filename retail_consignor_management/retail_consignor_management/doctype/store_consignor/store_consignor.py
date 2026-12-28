@@ -20,6 +20,8 @@ CONSIGNOR_FIELDS = {
 
 class StoreConsignor(Document):
 	def validate(self):
+		if self.payment_method == "CASH":  # as the old system wrote it
+			self.payment_method = "Cash"
 		check_manager_fields(self)
 		validate_document(self)
 		self.contract = make_private(self.name, self.contract)

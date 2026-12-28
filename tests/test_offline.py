@@ -928,17 +928,50 @@ class WarehouseStockTests(OfflineTest):
 
 	def test_opening_stock_posts_only_what_is_missing(self):
 		self.s.singles[("Consignor Settings", "company")] = "Test Company"
+		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0)
+		item = self.s.find("Item", "SKU-1")[0]
+		item.update(is_stock_item=1, disabled=0)
+		product = self.product
+		self.s.rows["Bin"] = []
+		self.s.move_stock("SKU-1", self.wh, 2)
+		product.qty_on_hand = 5
+		split = lambda *rows: product.update(quantity_per_outlet=[D(outlet_id=o, quantity_in_stock=q) for o, q in rows])
+		with mock.patch.object(self.f, "only_for", lambda roles: None, create=True):
+			post = self.drop.post_opening_stock
+			for rows, reason in (
+				([("South", 4), ("Stores", -1)], "negative"),
+				([("Wharehouse", 3)], "not one of the outlets"),
+				([("South", 2)], "add up"),
+			):
+				split(*rows)
+				result = post()
+				self.assertIn(reason, result["check"][0]["reason"])
+				self.assertEqual((result["received"], self.entries()), (0, []))
+			split(("South", 2), ("Stores", 1))
+			self.assertEqual(post(preview=1)["per_store"], {"South - TST": 2, self.wh: 1})
+			self.assertEqual(self.entries(), [])
+			self.assertEqual(post()["received"], 1)
+			self.assertEqual(sorted(e[1:3] for e in self.entries()), [(1, self.wh), (2, "South - TST")])
+			self.assertEqual(post()["received"], 0)
+			split()
+			product.qty_on_hand = 8
+			self.assertEqual(post(self.wh)["per_store"], {self.wh: 3})
+			product.qty_on_hand = 7
+			self.assertEqual(post()["higher_in_warehouses"], [{"product": "SKU-1", "difference": -1}])
+			product.qty_on_hand, item.disabled = 9, 1
+			self.assertIn("disabled", post()["check"][0]["reason"])
 
-		def rows(doctype, **kwargs):
-			return {"Consignor Product": ["SKU-1"], "Bin": [self.in_bin]}.get(doctype, [])
-
-		with mock.patch.object(self.f, "get_all", rows), mock.patch.object(self.f, "only_for", lambda roles: None, create=True), \
-			mock.patch.object(self.drop, "get_allowed_warehouses", lambda company=None: [self.wh]):
-			for self.in_bin, received in ((2, 1), (5, 0), (6, 0)):
-				result = self.drop.post_opening_stock(self.wh)
-				self.assertEqual(result["received"], received)
-		self.assertEqual(result["higher_in_warehouses"], [{"product": "SKU-1", "difference": -1}])
-		self.assertEqual(self.entries(), [("Material Receipt", 3, self.wh, 1)])
+	def test_missing_item_prices_are_added_once(self):
+		self.product.update(has_variants=0, approval_status="Approved")
+		pricing = importlib.import_module("retail_consignor_management.pricing")
+		self.s.rows["Item Price"] = []
+		self.s.singles[("Selling Settings", "selling_price_list")] = "Standard Selling"
+		with mock.patch.object(self.f, "only_for", lambda roles: None, create=True):
+			self.assertEqual(pricing.add_missing_item_prices(preview=1)["added"], 1)
+			self.assertEqual(self.s.find("Item Price"), [])
+			self.assertEqual(pricing.add_missing_item_prices()["added"], 1)
+			self.assertEqual(pricing.add_missing_item_prices()["added"], 0)
+		self.assertEqual([p.price_list_rate for p in self.s.find("Item Price")], [40])
 
 
 class OutletTests(OfflineTest):

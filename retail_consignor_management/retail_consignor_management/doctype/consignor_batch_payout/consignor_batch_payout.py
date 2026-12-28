@@ -5,7 +5,7 @@ from frappe.utils import flt, today
 
 
 # Payment methods of a consignor -> the ones payouts and the bank files use.
-PAYOUT_METHODS = {"e-transfer": "e-Transfer", "EFT": "Direct Deposit"}
+PAYOUT_METHODS = {"e-transfer": "e-Transfer", "EFT": "Direct Deposit", "CASH": "Cash"}
 
 
 def get_payout_method(method):

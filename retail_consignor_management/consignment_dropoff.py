@@ -1003,33 +1003,96 @@ def post_quantity_changes(changes, warehouse=None, remarks=None):
 	return entries
 
 
+OPENING_BATCH = 200  # lines in one Stock Entry
+
+
 @frappe.whitelist(methods=["POST"])
-def post_opening_stock(warehouse=None):
+def post_opening_stock(warehouse=None, preview=0):
 	"""Receive stock that consignors already hold here but that no warehouse has yet.
 
 	Run once after turning on stock posting. Running it again posts only what is
-	still missing. Products with more in the warehouses than on the consignor's
-	record are returned, not changed: sales at a till that is still open look like that.
+	still missing. Quantity Per Outlet on the product says which store holds what;
+	products without it go to the given warehouse or the default outlet. Nothing is
+	posted for products under "check", where the quantities or the Item don't fit.
+	Products with more in the warehouses than on the consignor's record are returned,
+	not changed: sales at a till that is still open look like that.
 	"""
 	frappe.only_for(["System Manager", "Consignor Manager"])
 	if not posting_enabled():
 		frappe.throw(_("Turn on stock posting in Consignor Settings first."))
 	warehouses = get_allowed_warehouses(get_company())
-	missing, higher = [], []
-	for name in frappe.get_all("Consignor Product", filters={"item": ["is", "set"]}, pluck="name"):
-		product = frappe.get_doc("Consignor Product", name)
-		in_warehouses = sum(
-			flt(qty)
-			for qty in frappe.get_all(
-				"Bin",
-				filters={"item_code": product.item, "warehouse": ["in", warehouses]},
-				pluck="actual_qty",
-			)
-		)
-		difference = flt(product.qty_on_hand) - in_warehouses
-		if difference > 0:
-			missing.append((product, difference))
-		elif difference < 0:
-			higher.append({"product": name, "difference": difference})
-	entries = post_quantity_changes(missing, warehouse, _("Consignment opening stock"))
-	return {"stock_entries": entries, "received": len(missing), "higher_in_warehouses": higher}
+	stores = {}
+	for name in warehouses:
+		stores[name.lower()] = stores[(frappe.db.get_value("Warehouse", name, "warehouse_name") or name).lower()] = name
+	products = frappe.get_all(
+		"Consignor Product",
+		filters={"item": ["is", "set"]},
+		fields=["name", "item", "qty_on_hand", "has_variants"],
+		limit_page_length=0,
+	)
+	in_warehouses = {}
+	for row in frappe.get_all(
+		"Bin", filters={"warehouse": ["in", warehouses]}, fields=["item_code", "actual_qty"], limit_page_length=0
+	):
+		in_warehouses[row.item_code] = in_warehouses.get(row.item_code, 0) + flt(row.actual_qty)
+	owners = {}
+	for row in products:
+		owners[row.item] = owners.get(row.item, 0) + 1
+
+	changes, received, higher, check = {}, 0, [], []
+	for row in products:
+		difference = flt(row.qty_on_hand) - in_warehouses.get(row.item, 0)
+		if row.has_variants or not difference:
+			continue
+		if difference < 0:
+			higher.append({"product": row.name, "difference": difference})
+			continue
+		item = frappe.db.get_value("Item", row.item, ["disabled", "is_stock_item"], as_dict=True)
+		if owners[row.item] > 1:
+			reason = _("Two products use the same Item.")
+		elif not item or item.disabled:
+			reason = _("The Item is disabled.")
+		elif not item.is_stock_item:
+			reason = _("The Item doesn't keep stock.")
+		else:
+			product = frappe.get_doc("Consignor Product", row.name)
+			held, reason = _split_by_store(product, difference, stores)
+		if reason:
+			check.append({"product": row.name, "difference": difference, "reason": reason})
+			continue
+		received += 1
+		for store, qty in held.items():
+			changes.setdefault(store or warehouse, []).append((product, qty))
+
+	entries = []
+	if not cint(preview):
+		for store, lines in changes.items():
+			for start in range(0, len(lines), OPENING_BATCH):
+				entries += post_quantity_changes(
+					lines[start : start + OPENING_BATCH], store, _("Consignment opening stock")
+				)
+	return {
+		"stock_entries": entries,
+		"received": received,
+		"per_store": {store or "": sum(qty for _p, qty in lines) for store, lines in changes.items()},
+		"higher_in_warehouses": higher,
+		"check": check,
+	}
+
+
+def _split_by_store(product, quantity, stores):
+	"""({warehouse: quantity}, None) from Quantity Per Outlet, or (None, why it can't be split)."""
+	rows = [r for r in product.get("quantity_per_outlet") or [] if flt(r.quantity_in_stock)]
+	if not rows:
+		return {None: quantity}, None
+	held = {}
+	for row in rows:
+		store = stores.get((row.outlet_id or "").strip().lower())
+		if not store:
+			return None, _("{0} is not one of the outlets.").format(row.outlet_id)
+		held[store] = held.get(store, 0) + flt(row.quantity_in_stock)
+	if min(held.values()) < 0:
+		return None, _("A store has a negative quantity.")
+	if sum(held.values()) != quantity:
+		return None, _("Quantity Per Outlet doesn't add up to the missing stock.")
+	return held, None

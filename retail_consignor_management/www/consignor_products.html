@@ -77,6 +77,13 @@
     </div>
     {% if not consignor_name %}<div class="cx-empty">Pick a consignor above to see, create or import products.</div>
     {% elif can_create_product %}{% include "templates/includes/product_import.html" %}{% endif %}
+    {% if consignor_name and (search_text or page_count > 1) %}
+    <form method="get" class="cx-filters">
+      <label>Find a product <input type="search" name="search" value="{{ search_text | e }}" placeholder="Name or SKU"></label>
+      <button class="cx-btn" type="submit">Search</button>
+      {% if search_text %}<a class="cx-btn cx-btn-secondary" href="/consignor-products">Show all</a>{% endif %}
+    </form>
+    {% endif %}
     <div class="cx-table-wrap"><table class="cx-table">
       <thead><tr><th style="width:64px"></th><th>SKU</th><th>Name</th><th class="cx-num">Retail price</th><th class="cx-num">Rate</th><th class="cx-num">Holding</th><th>Status</th></tr></thead>
       <tbody>
@@ -99,10 +106,18 @@
           <td>{{ badge(st) }}{% if p.online_url and p.can_be_sold_online %} <span class="cx-badge cx-badge-approved">Online</span>{% elif p.online_url %} <span class="cx-badge cx-badge-pending">To take offline</span>{% elif p.can_be_sold_online and st == "Approved" %} <span class="cx-badge cx-badge-other">To put online</span>{% endif %}{% if p.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(p.discount_request) }}% discount requested</span>{% endif %}{% if p.variants_waiting and st == "Approved" %} <span class="cx-badge cx-badge-pending">{{ p.variants_waiting }} variant{% if p.variants_waiting != 1 %}s{% endif %} in review</span>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="cx-muted">No products yet. Create your first one, or import them from a file.</td></tr>
+        <tr><td colspan="7" class="cx-muted">{% if search_text %}No products match "{{ search_text | e }}".{% else %}No products yet. Create your first one, or import them from a file.{% endif %}</td></tr>
       {% endfor %}
       </tbody>
     </table></div>
+    {% if page_count > 1 %}
+    {% set query = "&search=" ~ (search_text | urlencode) if search_text else "" %}
+    <div class="cx-actions">
+      {% if page_no > 1 %}<a class="cx-btn cx-btn-secondary" href="/consignor-products?page={{ page_no - 1 }}{{ query }}">Previous</a>{% endif %}
+      <span class="cx-muted">Page {{ page_no }} of {{ page_count }} ({{ total }} products)</span>
+      {% if page_no < page_count %}<a class="cx-btn cx-btn-secondary" href="/consignor-products?page={{ page_no + 1 }}{{ query }}">Next</a>{% endif %}
+    </div>
+    {% endif %}
   {% endif %}
 </div>
 {% endblock %}

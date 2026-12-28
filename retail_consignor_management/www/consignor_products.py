@@ -1,11 +1,14 @@
 # koganyyc01 portal-experience-v1
 import frappe
-from frappe.utils import flt
+from frappe.utils import cint, flt
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.outlets import add_held_together, add_holdings, describe
 from retail_consignor_management.variants import get_option_list, get_options
 from retail_consignor_management.permissions import is_staff
+
+
+PAGE_LENGTH = 100
 
 
 def get_context(context):
@@ -49,6 +52,13 @@ def get_context(context):
         context.option_list = get_option_list()
         # Variants are listed on the page of their main product.
         filters = {"email_id": consignor, "variant_of": ["is", "not set"]}
+        context.search_text = (frappe.form_dict.get("search") or "").strip()
+        matching = find_products(consignor, context.search_text) if consignor and context.search_text else None
+        if matching is not None:
+            filters["name"] = ["in", matching or [""]]
+        context.total = frappe.db.count("Consignor Product", filters) if consignor else 0
+        context.page_count = max(1, -(-context.total // PAGE_LENGTH))
+        context.page_no = min(max(1, cint(frappe.form_dict.get("page"))), context.page_count)
         context.products = (
             frappe.get_all(
                 "Consignor Product",
@@ -73,8 +83,9 @@ def get_context(context):
                     "product_image",
                     "modified",
                 ],
-                order_by="modified desc",
-                limit_page_length=200,
+                order_by="modified desc, name asc",
+                limit_start=(context.page_no - 1) * PAGE_LENGTH,
+                limit_page_length=PAGE_LENGTH,
             )
             if consignor
             else []
@@ -86,6 +97,19 @@ def get_context(context):
         plain = add_holdings([p for p in context.products if not p.has_variants])
         for product in plain:
             product.outlet_lines = describe(product.held, product.qty_on_hand)
+
+
+def find_products(consignor, search):
+    """Products, or main products of variants, with the text in their name or SKU."""
+    text = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    rows = frappe.get_all(
+        "Consignor Product",
+        filters={"email_id": consignor},
+        or_filters={"product_name": ["like", text], "product_sku": ["like", text]},
+        fields=["name", "variant_of"],
+        limit_page_length=0,
+    )
+    return list({row.variant_of or row.name for row in rows})
 
 
 def get_variant_rows(product):

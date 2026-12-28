@@ -76,6 +76,43 @@ def sync_item_price(item_code, price):
 		item_price.save(ignore_permissions=True)
 
 
+@frappe.whitelist(methods=["POST"])
+def add_missing_item_prices(preview=0):
+	"""Give the Items of approved products a selling price where they have none, or the till can't sell them.
+
+	For products that were copied from another system. Existing prices are left alone."""
+	frappe.only_for(["System Manager", "Consignor Manager"])
+	price_list = get_price_list()
+	if not price_list:
+		frappe.throw(_("Choose a default Price List in Selling Settings first."))
+	priced = set(
+		frappe.get_all(
+			"Item Price",
+			filters={"price_list": price_list, "customer": ["is", "not set"]},
+			pluck="item_code",
+			limit_page_length=0,
+		)
+	)
+	added, without_price = 0, []
+	for product in frappe.get_all(
+		"Consignor Product",
+		filters={"approval_status": "Approved", "has_variants": 0, "item": ["is", "set"]},
+		fields=["name", "item", "product_sell_price", "sale_price"],
+		limit_page_length=0,
+	):
+		if product.item in priced:
+			continue
+		price = flt(product.product_sell_price) or flt(product.sale_price)
+		if price <= 0:
+			without_price.append(product.name)
+			continue
+		if not int(preview):
+			sync_item_price(product.item, price)
+		priced.add(product.item)
+		added += 1
+	return {"added": added, "without_price": without_price}
+
+
 def end_expired_manual_prices():
 	"""Daily: put products whose manual price has ended back on their original price."""
 	for name in frappe.get_all(
