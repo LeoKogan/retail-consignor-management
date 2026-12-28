@@ -10,7 +10,16 @@ def get_context(context):
         frappe.local.flags.redirect_location = "/staff"
         raise frappe.Redirect
 
-    consignor = require_consignor_user()
+    # Handle access denied gracefully instead of HTTP 500
+    try:
+        consignor = require_consignor_user()
+    except frappe.PermissionError as e:
+        context.no_cache = 1
+        context.show_sidebar = False
+        context.access_denied = True
+        context.access_message = str(e)
+        return
+
     apply_portal_context(context, consignor)
 
     if not consignor:

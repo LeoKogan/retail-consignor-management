@@ -1,6 +1,22 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
 {% include "includes/portal_style.html" ignore missing %}
+
+{% if access_denied %}
+<div class="cx-wrap">
+  <div class="cx-access-denied" style="text-align: center; padding: 60px 20px;">
+    <h2 style="color: #dc3545; margin-bottom: 20px;">Access Denied</h2>
+    <p style="color: #666; margin-bottom: 30px; max-width: 400px; margin-left: auto; margin-right: auto;">
+      {{ access_message or "You don't have permission to access the Consignor Portal." }}
+    </p>
+    <div>
+      <a href="/" class="btn btn-primary" style="margin-right: 10px;">Go Home</a>
+      <a href="/login" class="btn btn-secondary">Login</a>
+    </div>
+  </div>
+</div>
+{% else %}
+
 <div class="cx-wrap">
   <div class="cx-toolbar">
     <div>
@@ -353,4 +369,5 @@
   .cx-info-box p { color: #a7f3d0; }
 }
 </style>
+{% endif %}
 {% endblock %}
