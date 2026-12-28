@@ -4,6 +4,7 @@ Frappe is replaced by a small in-memory fake; no site or database is needed.
 All records below exist only in memory during the tests.
 """
 
+import configparser
 import datetime
 import html
 import importlib
@@ -513,6 +514,16 @@ class DropoffFixTests(OfflineTest):
 		doc.validate()
 		self.assertEqual(doc.status, "Pending")
 
+	def test_approval_fills_in_the_missing_warehouse(self):
+		wh = self.consignment()
+		doc = self.dropoff(None)
+		doc.docstatus = 1
+		self.drop.set_default_dropoff_warehouse(doc)
+		self.assertIsNone(doc.custom_target_warehouse)
+		doc._action = "submit"
+		self.drop.set_default_dropoff_warehouse(doc)
+		self.assertEqual(doc.custom_target_warehouse, wh)
+
 	def test_store_manager_can_use_every_transition(self):
 		self.drop.ensure_workflows()
 		for workflow in self.s.find("Workflow"):
@@ -534,6 +545,23 @@ class DropoffFixTests(OfflineTest):
 			self.drop.add_store_manager_transitions()
 		self.assertEqual(len(workflow.transitions), total)
 		self.assertEqual(saves, ["Consignor Dropoff Workflow"])
+
+
+class PackagingTests(OfflineTest):
+	def test_patches_file_has_both_sections_frappe_requires(self):
+		parser = configparser.ConfigParser(allow_no_value=True, delimiters="\n")
+		parser.optionxform = str
+		parser.read(ROOT / "retail_consignor_management" / "patches.txt")
+		self.assertEqual(parser.sections(), ["pre_model_sync", "post_model_sync"])
+		for section in parser.sections():
+			for path in parser[section]:
+				self.assertTrue(callable(importlib.import_module(path).execute))
+
+	def test_sidebar_finds_the_app_doctypes(self):
+		sidebar = importlib.import_module("retail_consignor_management.sidebar")
+		module = (ROOT / "retail_consignor_management" / "modules.txt").read_text().strip()
+		self.s.add("DocType", name="Consignor Dropoff", module=module, istable=0)
+		self.assertEqual(sidebar.get_consignor_doctypes(), ["Consignor Dropoff"])
 
 
 class PosTests(OfflineTest):

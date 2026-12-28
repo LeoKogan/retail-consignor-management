@@ -187,9 +187,14 @@ def get_warehouse_options():
 	return {"company": company, "warehouses": get_allowed_warehouses(company) if company else []}
 
 
+def _is_editable(doc):
+	"""A draft, or a draft being approved: consignors can't choose a warehouse, so staff may not have."""
+	return doc.docstatus == 0 or getattr(doc, "_action", None) == "submit"
+
+
 def set_default_dropoff_warehouse(doc, method=None):
 	"""Hook: Consignor Dropoff before_validate. Prefill Receiving Warehouse for staff."""
-	if doc.docstatus == 0 and not doc.get("custom_target_warehouse"):
+	if _is_editable(doc) and not doc.get("custom_target_warehouse"):
 		wh = get_default_store_warehouse()
 		if wh:
 			doc.custom_target_warehouse = wh
@@ -197,7 +202,7 @@ def set_default_dropoff_warehouse(doc, method=None):
 
 def set_default_adjustment_warehouse(doc, method=None):
 	"""Hook: Consignor Adjustment before_validate. Prefill Return Warehouse for staff."""
-	if doc.docstatus == 0 and not doc.get("custom_source_warehouse"):
+	if _is_editable(doc) and not doc.get("custom_source_warehouse"):
 		wh = get_default_store_warehouse()
 		if wh:
 			doc.custom_source_warehouse = wh

@@ -35,7 +35,7 @@ def get_consignor_doctypes() -> list[str]:
 	"""Top-level Consignor DocTypes on this site, alphabetical, child tables excluded."""
 	rows = frappe.get_all(
 		"DocType",
-		filters={"istable": 0, "module": "Consignor"},
+		filters={"istable": 0, "module": "Retail Consignor Management"},
 		fields=["name"],
 		order_by="name asc",
 	)
