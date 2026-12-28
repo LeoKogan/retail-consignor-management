@@ -57,10 +57,10 @@ has_permission = {
 }
 
 # Fixtures moved here from the retail app (LeoKogan/retail):
-# Custom Fields Item.product_id (permanent Lightspeed/Shopify product reference),
+# Custom Fields Item.product_id (permanent external POS/Shopify product reference),
 # Consignor Product.item and Consignor Product.product_id; Property Setters so
 # Item is named from item_code (SKU) and searchable by product_id, the hidden
-# legacy Consignor Product.vend_product_id, and Consignor Product search fields.
+# legacy Consignor Product external product ID, and Consignor Product search fields.
 # Export only these records. Do not export unrelated Custom Fields from the site.
 fixtures = [
     {

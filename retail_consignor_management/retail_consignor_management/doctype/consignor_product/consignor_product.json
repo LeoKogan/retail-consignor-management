@@ -193,7 +193,7 @@
    "in_global_search": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "label": "Vend Product id",
+   "label": "External Product ID",
    "unique": 1
   },
   {
@@ -380,12 +380,12 @@
   {
    "fieldname": "vend_integration_tab",
    "fieldtype": "Tab Break",
-   "label": "Vend Integration"
+   "label": "External POS Integration"
   },
   {
    "fieldname": "vend_syncronization_parameters_section",
    "fieldtype": "Section Break",
-   "label": "Vend Syncronization Parameters"
+   "label": "POS Sync Parameters"
   },
   {
    "fetch_from": "email_id.consignor_vend_id",
@@ -395,29 +395,29 @@
    "in_list_view": 1,
    "in_preview": 1,
    "in_standard_filter": 1,
-   "label": "Consignor Vend id"
+   "label": "Consignor External ID"
   },
   {
    "fieldname": "vend_handle",
    "fieldtype": "Data",
-   "label": "Vend handle"
+   "label": "External Handle"
   },
   {
    "fieldname": "brand_vend_id",
    "fieldtype": "Data",
-   "label": "Brand Vend ID"
+   "label": "Brand External ID"
   },
   {
    "fieldname": "vend_synchronization_section",
    "fieldtype": "Section Break",
-   "label": "Vend Synchronization "
+   "label": "POS Synchronization"
   },
   {
    "default": "0",
-   "description": "This check mark will syncronize the product with Ligthspeed (Vend).",
+   "description": "Enable to sync this product with your external POS system.",
    "fieldname": "sync_with_vend",
    "fieldtype": "Check",
-   "label": "Sync with Vend"
+   "label": "Sync with External POS"
   },
   {
    "default": "New Product",

@@ -132,7 +132,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Application Status",
-   "options": "Received\nReplied\nRejected\nHold\nAccepted\nContract Sent\nContract Signed\nContract Received\nVendor Did Not Agree to conditions\nConsignor Created"
+   "options": "Received\nReplied\nRejected\nHold\nAccepted\nContract Sent\nContract Signed\nContract Received\nDeclined Terms\nConsignor Created"
   },
   {
    "fieldname": "amended_from",
