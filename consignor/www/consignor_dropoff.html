@@ -1,0 +1,191 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+{% include "includes/portal_style.html" ignore missing %}
+<div class="cx-wrap">
+{% include "includes/portal_nav.html" ignore missing %}
+{% include "includes/consignor_picker.html" ignore missing %}
+
+  {% if detail_mode %}
+  <div class="cx-toolbar">
+    <div>
+      <h2>Dropoff order</h2>
+      <p class="cx-muted">Viewing a single order. <a href="/consignor-dropoff">All dropoffs</a> · <a href="/consignor-ledger">Back to ledger</a></p>
+    </div>
+  </div>
+  {% if not dropoffs %}
+    <div class="cx-empty">Dropoff <strong>{{ focus_name }}</strong> was not found for this consignor.</div>
+  {% endif %}
+  {% for d in dropoffs %}
+  <div class="cx-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <strong>{{ d.name }}</strong>
+        <span class="cx-muted"> · {{ d.dropoff_date }} · {{ d.status }} · {{ d.line_items|length }} line{% if d.line_items|length != 1 %}s{% endif %}</span>
+      </div>
+      {% if can_approve and d.status=="Pending" %}
+      <button class="cx-btn" onclick="approveDrop('{{ d.name }}')">Approve order</button>
+      {% endif %}
+    </div>
+    <div class="cx-table-wrap" style="margin-top:0.75rem"><table class="cx-table">
+      <thead><tr><th>Product</th><th>Retail price</th><th>Qty</th></tr></thead>
+      <tbody>
+      {% for it in d.line_items %}
+        <tr>
+          <td>{{ it.product_name or it.item_description or it.product }}</td>
+          <td class="cx-price">{% if it.retail_price is not none %}${{ "%.2f"|format(it.retail_price) }}{% else %}—{% endif %}</td>
+          <td>{{ it.quantity or it.qty }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="3" class="cx-muted">No lines</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if d.notes %}<p class="cx-muted" style="margin-top:0.5rem">{{ d.notes }}</p>{% endif %}
+  </div>
+  {% endfor %}
+
+  {% else %}
+  <div class="cx-toolbar">
+    <div>
+      <h2>Dropoff orders</h2>
+      <p class="cx-muted">Each dropoff is one order with multiple products. Retail price comes from product info only.</p>
+    </div>
+  </div>
+  {% if has_pending_returns %}
+    <div class="cx-alert">
+      <strong>Pending returns</strong>
+      <p class="cx-muted" style="margin:4px 0 0">New dropoffs are blocked until pending returns are approved or rejected.</p>
+    </div>
+  {% endif %}
+  {% if consignor_name and not has_pending_returns %}
+  <form id="new-dropoff" class="cx-card">
+    <h4>New dropoff order</h4>
+    <p class="cx-muted">Add one or more approved products, then submit the order.</p>
+    <div class="cx-table-wrap"><table class="cx-table" id="dropoff-lines">
+      <thead><tr><th>Product</th><th style="width:120px">Retail price</th><th style="width:110px">Qty</th><th style="width:70px"></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p style="margin:0.75rem 0">
+      <button type="button" class="cx-btn cx-btn-secondary" id="add-dropoff-line">+ Add product</button>
+    </p>
+    <label>Order notes</label>
+    <textarea name="notes" rows="2" placeholder="Optional notes for this dropoff order"></textarea>
+    <p style="margin-top:1rem"><button class="cx-btn" type="submit">Submit dropoff order</button></p>
+  </form>
+  <script type="application/json" id="approved-products-json">{{ approved_products_json }}</script>
+  {% endif %}
+
+  {% for d in dropoffs %}
+  <div class="cx-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <a href="/consignor-dropoff?name={{ d.name|urlencode }}"><strong>{{ d.name }}</strong></a>
+        <span class="cx-muted"> · {{ d.dropoff_date }} · {{ d.status }} · {{ d.line_items|length }} line{% if d.line_items|length != 1 %}s{% endif %}</span>
+      </div>
+      {% if can_approve and d.status=="Pending" %}
+      <button class="cx-btn" onclick="approveDrop('{{ d.name }}')">Approve order</button>
+      {% endif %}
+    </div>
+    <div class="cx-table-wrap" style="margin-top:0.75rem"><table class="cx-table">
+      <thead><tr><th>Product</th><th>Retail price</th><th>Qty</th></tr></thead>
+      <tbody>
+      {% for it in d.line_items %}
+        <tr>
+          <td>{{ it.product_name or it.item_description or it.product }}</td>
+          <td class="cx-price">{% if it.retail_price is not none %}${{ "%.2f"|format(it.retail_price) }}{% else %}—{% endif %}</td>
+          <td>{{ it.quantity or it.qty }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="3" class="cx-muted">No lines</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if d.notes %}<p class="cx-muted" style="margin-top:0.5rem">{{ d.notes }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+</div>
+<script>
+(function(){
+  function products(){
+    var el=document.getElementById("approved-products-json");
+    if(!el) return [];
+    try { return JSON.parse(el.textContent||"[]"); } catch(e) { return []; }
+  }
+  function retailFor(name){
+    var p=products().find(function(x){ return x.name===name; });
+    if(!p) return null;
+    var v=p.product_sell_price;
+    if(v===null || v===undefined || v==="") v=p.sale_price;
+    return v;
+  }
+  function productOptionsHtml(){
+    var opts="<option value="">— select product —</option>";
+    products().forEach(function(p){
+      var retail=p.product_sell_price;
+      if(retail===null || retail===undefined || retail==="") retail=p.sale_price;
+      var priceTxt=(retail!==null && retail!==undefined && retail!=="") ? (" · $"+Number(retail).toFixed(2)) : "";
+      var label=(p.product_sku||"")+" — "+(p.product_name||p.name)+priceTxt;
+      opts+="<option value=""+p.name+"">"+label+"</option>";
+    });
+    return opts;
+  }
+  function formatMoney(v){
+    if(v===null || v===undefined || v==="") return "—";
+    return "$"+Number(v).toFixed(2);
+  }
+  function addLine(){
+    var tbody=document.querySelector("#dropoff-lines tbody");
+    if(!tbody) return;
+    var tr=document.createElement("tr");
+    tr.innerHTML=
+      "<td><select class="line-product" required>"+productOptionsHtml()+"</select></td>"+
+      "<td class="line-retail cx-muted">—</td>"+
+      "<td><input class="line-qty" type="number" min="1" value="1" required></td>"+
+      "<td><button type="button" class="cx-btn cx-btn-secondary line-remove">Remove</button></td>";
+    tbody.appendChild(tr);
+    var sel=tr.querySelector(".line-product");
+    var retailCell=tr.querySelector(".line-retail");
+    function syncRetail(){
+      retailCell.textContent=formatMoney(retailFor(sel.value));
+    }
+    sel.addEventListener("change", syncRetail);
+    tr.querySelector(".line-remove").addEventListener("click", function(){
+      if(tbody.querySelectorAll("tr").length>1) tr.remove();
+    });
+  }
+  frappe.ready(function(){
+    var addBtn=document.getElementById("add-dropoff-line");
+    if(addBtn){
+      addBtn.addEventListener("click", addLine);
+      addLine();
+    }
+    var form=document.getElementById("new-dropoff");
+    if(form){
+      form.addEventListener("submit", function(e){
+        e.preventDefault();
+        var items=[];
+        form.querySelectorAll("#dropoff-lines tbody tr").forEach(function(tr){
+          var product=tr.querySelector(".line-product").value;
+          var quantity=tr.querySelector(".line-qty").value;
+          if(product) items.push({product:product, quantity:quantity});
+        });
+        if(!items.length){
+          frappe.msgprint("Add at least one product to the dropoff order.");
+          return;
+        }
+        frappe.call({
+          method:"consignor.portal.create_dropoff",
+          args:{ items:items, notes:form.notes.value },
+          callback:function(){ location.reload(); }
+        });
+      });
+    }
+  });
+})();
+function approveDrop(name){
+  frappe.call({method:"consignor.portal.approve_dropoff", args:{dropoff:name, status:"Accepted"},
+    callback:function(){ location.reload(); }});
+}
+</script>
+{% endblock %}

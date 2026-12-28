@@ -1,0 +1,80 @@
+{
+ "actions": [],
+ "creation": "2026-12-27 20:40:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "description": "Leave empty to use the default company, or the only company on the site."
+  },
+  {
+   "fieldname": "enable_stock_posting",
+   "label": "Post ERPNext Stock Entries",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "When enabled, approved drop-offs create Material Receipts and approved returns create Material Issues."
+  },
+  {
+   "fieldname": "default_warehouse",
+   "label": "Default Consignment Warehouse",
+   "fieldtype": "Link",
+   "options": "Warehouse"
+  },
+  {
+   "fieldname": "clearing_account",
+   "label": "Consignment Stock Clearing Account",
+   "fieldtype": "Link",
+   "options": "Account",
+   "description": "Liability account. Leave empty to use or create Consignment Stock Clearing for the selected company."
+  },
+  {
+   "fieldname": "allowed_warehouses",
+   "label": "Allowed Warehouses",
+   "fieldtype": "Table",
+   "options": "Consignor Settings Warehouse",
+   "description": "Optional. If empty, every enabled non-group warehouse of the company can be used."
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified_by": "Administrator",
+ "module": "Consignor",
+ "name": "Consignor Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "select": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "share": 1
+  },
+  {
+   "role": "Consignor Manager",
+   "read": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "issingle": 1,
+ "field_order": [
+  "company",
+  "enable_stock_posting",
+  "default_warehouse",
+  "clearing_account",
+  "allowed_warehouses"
+ ],
+ "modified": "2026-12-27 20:40:00.000000"
+}

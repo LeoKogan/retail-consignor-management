@@ -1,0 +1,746 @@
+"""Offline unit tests. Run: python3 -m unittest discover -s tests -v
+
+Frappe is replaced by a small in-memory fake; no site or database is needed.
+All records below exist only in memory during the tests.
+"""
+
+import html
+import importlib
+import json
+import sys
+import types
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+
+class D(dict):
+	def __getattr__(self, key):
+		if key.startswith("__"):
+			raise AttributeError(key)
+		return self.get(key)
+
+	def __setattr__(self, key, value):
+		self[key] = value
+
+
+class ValidationError(Exception):
+	pass
+
+
+class PermissionError_(Exception):
+	pass
+
+
+class Store:
+	def __init__(self):
+		self.rows = {}
+		self.singles = {}
+		self.counter = 0
+
+	def add(self, doctype, **values):
+		self.counter += 1
+		if "name" not in values:
+			for key in ("role_name", "workflow_name", "workflow_state_name", "workflow_action_name"):
+				if values.get(key):
+					values["name"] = values[key]
+					break
+			else:
+				values["name"] = f"{doctype}-{self.counter}"
+		doc = Doc(self, doctype=doctype, **values)
+		self.rows.setdefault(doctype, []).append(doc)
+		return doc
+
+	def find(self, doctype, filters=None):
+		rows = self.rows.get(doctype, [])
+		if filters is None:
+			return list(rows)
+		if isinstance(filters, str):
+			return [r for r in rows if r.name == filters]
+		return [r for r in rows if all(matches(r.get(k), v) for k, v in filters.items())]
+
+
+def matches(actual, expected):
+	if isinstance(expected, (list, tuple)) and len(expected) == 2:
+		op, value = expected
+		if op == "in":
+			return actual in value
+		if op == "!=":
+			return actual != value
+		if op == "<":
+			return actual is not None and actual < value
+		raise AssertionError(f"Unsupported operator {op}")
+	return actual == expected
+
+
+class Doc(D):
+	def __getattribute__(self, key):
+		# Frappe documents expose child tables named "items" as fields.
+		if key == "items" and dict.__contains__(self, key):
+			return dict.__getitem__(self, key)
+		return super().__getattribute__(key)
+
+	def __init__(self, store, **values):
+		super().__init__({k: [D(r) if isinstance(r, dict) else r for r in v] if isinstance(v, list) else v
+		                  for k, v in values.items()})
+		object.__setattr__(self, "_store", store)
+		self.setdefault("flags", D())
+		self.setdefault("docstatus", 0)
+
+	def set(self, key, value):
+		self[key] = value
+
+	def append(self, key, value):
+		if self.get(key) is None:
+			self[key] = []
+		row = D(value)
+		self[key].append(row)
+		return row
+
+	def db_set(self, key, value, update_modified=True):
+		self[key] = value
+
+	def insert(self, ignore_permissions=False):
+		s = self._store
+		if self.doctype == "Account" and not self.name:
+			company = s.find("Company", self.company)[0]
+			prefix = f"{self.account_number} - " if self.account_number else ""
+			self.name = f"{prefix}{self.account_name} - {company.abbr}"
+		if not self.name and self.doctype == "User":
+			self.name = self.email
+		if not self.name and self.doctype == "Brand":
+			self.name = self.brand
+		if not self.name:
+			s.counter += 1
+			for key in ("role_name", "workflow_name", "workflow_state_name", "workflow_action_name"):
+				if self.get(key):
+					self.name = self[key]
+					break
+			else:
+				self.name = f"{self.doctype}-{s.counter}"
+		s.rows.setdefault(self.doctype, []).append(self)
+		if self.doctype == "Consignor Adjustment":
+			from consignor.consignment_dropoff import set_default_adjustment_warehouse
+
+			set_default_adjustment_warehouse(self)
+		return self
+
+	def submit(self):
+		self.docstatus = 1
+		if self.doctype == "Consignor Adjustment":
+			from consignor.consignor.doctype.consignor_adjustment.consignor_adjustment import ConsignorAdjustment
+			from consignor.consignment_dropoff import post_adjustment_stock
+
+			ConsignorAdjustment.before_submit(self)
+			ConsignorAdjustment.on_submit(self)
+			post_adjustment_stock(self)
+
+	def cancel(self):
+		self.docstatus = 2
+
+
+class DB:
+	def __init__(self, store):
+		self.s = store
+
+	def exists(self, doctype, filters=None):
+		rows = self.s.find(doctype, filters)
+		return rows[0].name if rows else None
+
+	def get_single_value(self, doctype, field):
+		return self.s.singles.get((doctype, field))
+
+	def get_value(self, doctype, filters, field="name", as_dict=False):
+		rows = self.s.find(doctype, filters)
+		if not rows:
+			return None
+		row = rows[0]
+		if isinstance(field, (list, tuple)):
+			values = D({f: row.get(f) for f in field})
+			return values if as_dict else tuple(values.values())
+		return row.get(field)
+
+	def set_value(self, doctype, name, field, value=None, **kwargs):
+		self.s.find(doctype, name)[0][field] = value
+
+	def sql(self, *args, **kwargs):
+		return []
+
+	def escape(self, value):
+		return "'" + str(value).replace("'", "''") + "'"
+
+
+def make_frappe():
+	f = types.ModuleType("frappe")
+	f.ValidationError = ValidationError
+	f.PermissionError = PermissionError_
+	f.Redirect = type("Redirect", (Exception,), {})
+
+	def throw(message, exc=ValidationError, **kwargs):
+		raise exc(message)
+
+	def flt(value=0, precision=None):
+		try:
+			result = float(value or 0)
+		except (TypeError, ValueError):
+			result = 0.0
+		return round(result, precision) if precision is not None else result
+
+	def cint(value=0):
+		try:
+			return int(float(value or 0))
+		except (TypeError, ValueError):
+			return 0
+
+	def whitelist(*args, **kwargs):
+		if len(args) == 1 and callable(args[0]) and not kwargs:
+			return args[0]
+		return lambda fn: fn
+
+	f.throw = throw
+	f._ = lambda text: text
+	f.bold = lambda text: text
+	f.whitelist = whitelist
+	f.msgprint = lambda *args, **kwargs: f.messages.append(args[0])
+	f.sendmail = lambda **kwargs: f.emails.append(kwargs)
+
+	def log_error(*args, **kwargs):
+		f.errors.append((args, kwargs))
+
+	f.log_error = log_error
+	utils = types.ModuleType("frappe.utils")
+	utils.cint = cint
+	utils.flt = flt
+	utils.nowtime = lambda: "12:00:00"
+	utils.nowdate = lambda: "2027-02-01"
+	utils.today = utils.nowdate
+	utils.escape_html = html.escape
+	f.utils = utils
+
+	modules = {"frappe": f, "frappe.utils": utils}
+	for name in (
+		"frappe.custom",
+		"frappe.custom.doctype",
+		"frappe.custom.doctype.custom_field",
+		"frappe.custom.doctype.custom_field.custom_field",
+		"frappe.permissions",
+		"frappe.model",
+		"frappe.model.document",
+	):
+		modules[name] = types.ModuleType(name)
+
+	modules["frappe.custom.doctype.custom_field.custom_field"].create_custom_fields = (
+		lambda fields, **kwargs: f.custom_fields.append(fields)
+	)
+	modules["frappe.permissions"].add_permission = lambda dt, role, level: f.store.add(
+		"Custom DocPerm", parent=dt, role=role, permlevel=level
+	)
+	modules["frappe.permissions"].update_permission_property = lambda *args: None
+	modules["frappe.model.document"].Document = Doc
+
+	def get_all(doctype, filters=None, fields=None, pluck=None, order_by=None, limit_page_length=None, **kwargs):
+		rows = f.store.find(doctype, filters)
+		if limit_page_length:
+			rows = rows[:limit_page_length]
+		if pluck:
+			return [r.get(pluck) for r in rows]
+		return [D(r) for r in rows]
+
+	def get_doc(doctype, name=None):
+		if isinstance(doctype, dict):
+			return Doc(f.store, **doctype)
+		rows = f.store.find(doctype, name)
+		if not rows:
+			raise LookupError(f"{doctype} {name} not found")
+		return rows[0]
+
+	f.get_all = get_all
+	f.get_list = get_all
+	f.get_doc = get_doc
+	f.new_doc = lambda doctype: Doc(f.store, doctype=doctype)
+	f.get_app_path = lambda app, *parts: str(ROOT.joinpath(app, *parts))
+	f.has_permission = lambda *args, **kwargs: True
+	f.get_roles = lambda user=None: f.user_roles
+	f.only_for = lambda roles: None
+
+	def reset():
+		f.store = Store()
+		f.db = DB(f.store)
+		f.conf = D()
+		f.session = D(user="staff@example.com")
+		f.form_dict = D()
+		f.user_roles = ["Consignor Manager"]
+		f.defaults = types.SimpleNamespace(get_user_default=lambda *args, **kwargs: None)
+		f.messages, f.emails, f.errors, f.custom_fields = [], [], [], []
+		for dt in ("Consignor Settings", "Consignor Settings Warehouse"):
+			f.store.add("DocType", name=dt)
+
+	f.reset = reset
+	reset()
+	return f, modules
+
+
+class OfflineTest(unittest.TestCase):
+	@classmethod
+	def setUpClass(cls):
+		cls.f, modules = make_frappe()
+		cls.saved = {name: sys.modules.get(name) for name in modules}
+		sys.modules.update(modules)
+		cls._clear_app()
+		cls.drop = importlib.import_module("consignor.consignment_dropoff")
+		cls.install = importlib.import_module("consignor.install")
+		cls.validation = importlib.import_module("consignor.validation")
+		cls.applicant = importlib.import_module(
+			"consignor.consignor.doctype.consignor_applicant.consignor_applicant"
+		)
+		cls.returns = importlib.import_module(
+			"consignor.consignor.doctype.consignor_return.consignor_return"
+		)
+		cls.dropoffs = importlib.import_module(
+			"consignor.consignor.doctype.consignor_dropoff.consignor_dropoff"
+		)
+		cls.stock = importlib.import_module("consignor.stock")
+
+	@staticmethod
+	def _clear_app():
+		for name in list(sys.modules):
+			if name.startswith("consignor."):
+				del sys.modules[name]
+
+	@classmethod
+	def tearDownClass(cls):
+		cls._clear_app()
+		for name, module in cls.saved.items():
+			if module is None:
+				sys.modules.pop(name, None)
+			else:
+				sys.modules[name] = module
+
+	def setUp(self):
+		self.f.reset()
+		self.s = self.f.store
+
+	def company(self, name="Test Company", abbr="TST"):
+		self.s.add("Company", name=name, abbr=abbr, default_currency="CAD", cost_center=f"Main - {abbr}")
+		self.s.add(
+			"Account",
+			name=f"Current Liabilities - {abbr}",
+			account_name="Current Liabilities",
+			company=name,
+			is_group=1,
+			root_type="Liability",
+		)
+		wh = f"Stores - {abbr}"
+		self.s.add("Warehouse", name=wh, warehouse_name="Stores", company=name, is_group=0, disabled=0)
+		return wh
+
+	def consignment(self, rate=50, stock=0):
+		wh = self.company()
+		self.s.add("User", name="staff@example.com", user_type="System User")
+		self.s.add("Store Consignor", name="artist@example.com", consignor_rate=rate)
+		self.s.add("Item", name="SKU-1", product_id="PID-1")
+		self.s.add(
+			"Consignor Product",
+			name="SKU-1",
+			product_name="Test Product",
+			product_sku="SKU-1",
+			item="SKU-1",
+			email_id="artist@example.com",
+			product_sell_price=40,
+			consignor_rate=0,
+			approval_status="Approved",
+			qty_on_hand=stock,
+			quantity_in_stock=stock,
+		)
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 1
+		return wh
+
+	def dropoff(self, wh, state="Approved"):
+		return self.s.add(
+			"Consignor Dropoff",
+			consignor="artist@example.com",
+			workflow_state=state,
+			custom_target_warehouse=wh,
+			dropoff_date="2027-02-01",
+			items_section=[D(product="SKU-1", quantity=3, estimated_value=120)],
+		)
+
+	def adjustment(self, wh, qty=2):
+		return self.s.add(
+			"Consignor Adjustment",
+			consignor="artist@example.com",
+			workflow_state="Approved",
+			custom_source_warehouse=wh,
+			date="2027-02-01",
+			products=[D(product_name="SKU-1", quantity=qty)],
+		)
+
+
+class InstallTests(OfflineTest):
+	def test_blank_site_install_is_idempotent_and_creates_no_business_data(self):
+		self.install.before_install()
+		self.install.after_install()
+		self.install.after_sync()
+		self.install.after_migrate()
+		roles = [r.name for r in self.s.find("Role")]
+		self.assertEqual(sorted(roles), sorted(self.install.ROLES))
+		self.assertEqual(len(self.s.find("Workflow")), 2)
+		self.assertEqual(len(self.s.find("Custom DocPerm")), 2)
+		for dt in ("Company", "User", "Store Consignor", "Consignor Product", "Account", "Has Role"):
+			self.assertEqual(self.s.find(dt), [], dt)
+		self.assertEqual(self.s.find("Role", "Consignor")[0].desk_access, 0)
+		self.assertEqual(self.f.errors, [])
+
+	def test_existing_roles_are_preserved(self):
+		self.s.add("Role", name="Consignor Manager", desk_access=0)
+		self.install.ensure_roles()
+		self.assertEqual(self.s.find("Role", "Consignor Manager")[0].desk_access, 0)
+
+	def test_company_created_after_install_gets_clearing_account(self):
+		self.company("CRAFTED", "CGS")
+		company = self.s.find("Company", "CRAFTED")[0]
+		self.install.on_company_created(company)
+		self.install.on_company_created(company)
+		accounts = self.s.find("Account", {"account_name": "Consignment Stock Clearing"})
+		self.assertEqual(len(accounts), 1)
+		self.assertEqual(accounts[0].name, "2220 - Consignment Stock Clearing - CGS")
+
+	def test_clearing_account_number_collision_and_fallback_parent(self):
+		self.company()
+		self.s.add("Account", name="Other", company="Test Company", account_number="2220")
+		parent = self.s.find("Account", "Current Liabilities - TST")[0]
+		parent.account_name = "Obligations"
+		name, created, _ = self.drop.ensure_clearing_account()
+		self.assertTrue(created)
+		self.assertEqual(name, "Consignment Stock Clearing - TST")
+		self.assertEqual(self.s.find("Account", name)[0].parent_account, parent.name)
+
+	def test_existing_workflow_is_preserved(self):
+		self.s.add("Workflow", name="Existing", document_type="Consignor Dropoff")
+		self.drop.ensure_workflows()
+		self.assertEqual(len(self.s.find("Workflow", {"document_type": "Consignor Dropoff"})), 1)
+		self.assertEqual(len(self.s.find("Workflow", {"document_type": "Consignor Adjustment"})), 1)
+
+
+class ResolutionTests(OfflineTest):
+	def test_no_company_gives_clear_error(self):
+		self.assertIsNone(self.drop.get_company(required=False))
+		with self.assertRaisesRegex(ValidationError, "Consignor Settings"):
+			self.drop.get_company()
+
+	def test_company_resolution_order(self):
+		self.company("First", "FST")
+		self.assertEqual(self.drop.get_company(), "First")
+		self.company("Second", "SND")
+		self.assertIsNone(self.drop.get_company(required=False))
+		self.s.singles[("Global Defaults", "default_company")] = "Second"
+		self.assertEqual(self.drop.get_company(), "Second")
+		self.f.conf.consignor_company = "First"
+		self.assertEqual(self.drop.get_company(), "First")
+		self.s.singles[("Consignor Settings", "company")] = "Second"
+		self.assertEqual(self.drop.get_company(), "Second")
+		self.assertEqual(self.drop.get_company_abbr(), "SND")
+
+	def test_warehouses_are_limited_to_company_and_settings(self):
+		wh = self.consignment()
+		self.s.singles[("Consignor Settings", "company")] = "Test Company"
+		other = self.company("Other", "OTH")
+		self.s.add("Warehouse", name="Disabled - TST", company="Test Company", disabled=1, is_group=0)
+		self.s.add("Warehouse", name="Group - TST", company="Test Company", disabled=0, is_group=1)
+		self.s.add(
+			"Warehouse", name="Transit - TST", company="Test Company", disabled=0, is_group=0,
+			warehouse_type="Transit",
+		)
+		self.assertEqual(self.drop.get_allowed_warehouses(), [wh])
+		self.assertEqual(self.drop.get_default_store_warehouse(), wh)
+		self.s.add("Warehouse", name="Second - TST", company="Test Company", disabled=0, is_group=0)
+		self.assertIsNone(self.drop.get_default_store_warehouse())
+		self.s.singles[("Consignor Settings", "default_warehouse")] = "Second - TST"
+		self.assertEqual(self.drop.get_default_store_warehouse(), "Second - TST")
+		self.s.add("User Permission", user="staff@example.com", allow="Warehouse", for_value=wh, is_default=1)
+		self.assertEqual(self.drop.get_default_store_warehouse(), wh)
+		self.s.add(
+			"Consignor Settings Warehouse",
+			parent="Consignor Settings",
+			parenttype="Consignor Settings",
+			warehouse="Second - TST",
+		)
+		self.assertEqual(self.drop.get_allowed_warehouses(), ["Second - TST"])
+		with self.assertRaises(ValidationError):
+			self.drop.build_stock_entry(self.dropoff(other))
+
+	def test_guest_gets_no_default_warehouse(self):
+		self.consignment()
+		self.f.session.user = "Guest"
+		self.assertIsNone(self.drop.get_default_store_warehouse())
+
+
+class DropoffReturnTests(OfflineTest):
+	def test_posting_is_off_by_default(self):
+		wh = self.consignment()
+		self.s.singles.clear()
+		self.assertFalse(self.drop.posting_enabled())
+		self.drop.post_dropoff_stock(self.dropoff(wh))
+		self.assertEqual(self.s.find("Stock Entry"), [])
+		self.f.conf.dropoff_posts_stock = 1
+		self.assertTrue(self.drop.posting_enabled())
+
+	def test_approved_dropoff_posts_receipt_once_and_cancels(self):
+		wh = self.consignment()
+		doc = self.dropoff(wh)
+		self.dropoffs.ConsignorDropoff.on_submit(doc)
+		self.dropoffs.ConsignorDropoff.on_submit(doc)
+		first = self.drop.post_dropoff_stock(doc)
+		second = self.drop.post_dropoff_stock(doc)
+		self.assertEqual(first, second)
+		entries = self.s.find("Stock Entry")
+		self.assertEqual(len(entries), 1)
+		se = entries[0]
+		self.assertEqual((se.company, se.purpose, se.docstatus), ("Test Company", "Material Receipt", 1))
+		line = se["items"][0]
+		self.assertEqual((line.item_code, line.qty, line.t_warehouse, line.basic_rate), ("SKU-1", 3, wh, 20))
+		self.assertEqual(line.expense_account, "2220 - Consignment Stock Clearing - TST")
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		self.assertEqual(product.qty_on_hand, 3)
+
+		self.drop.reverse_dropoff_stock(doc)
+		self.dropoffs.ConsignorDropoff.on_cancel(doc)
+		self.dropoffs.ConsignorDropoff.on_cancel(doc)
+		self.assertEqual(se.docstatus, 2)
+		self.assertIsNone(doc.custom_stock_entry)
+		self.assertEqual(product.qty_on_hand, 0)
+		self.assertEqual(sum(e.qty for e in self.s.find("Consignor Ledger Entry")), 0)
+
+	def test_rejected_dropoff_does_not_post(self):
+		wh = self.consignment()
+		doc = self.dropoff(wh, state="Rejected")
+		self.dropoffs.ConsignorDropoff.on_submit(doc)
+		self.drop.post_dropoff_stock(doc)
+		self.assertEqual(self.s.find("Stock Entry"), [])
+		self.assertEqual(self.s.find("Consignor Ledger Entry"), [])
+
+	def test_missing_warehouse_and_wrong_owner_fail(self):
+		wh = self.consignment()
+		with self.assertRaisesRegex(ValidationError, "Receiving Warehouse"):
+			self.drop.post_dropoff_stock(self.dropoff(None))
+		self.s.find("Consignor Product", "SKU-1")[0].email_id = "other@example.com"
+		with self.assertRaisesRegex(ValidationError, "does not belong"):
+			self.drop.post_dropoff_stock(self.dropoff(wh))
+		self.assertEqual(self.s.find("Stock Entry"), [])
+
+	def test_item_and_price_fallbacks(self):
+		self.consignment()
+		p = self.s.find("Consignor Product", "SKU-1")[0]
+		p.item = None
+		p.product_id = "PID-1"
+		self.assertEqual(self.drop.resolve_item_code(p), "SKU-1")
+		p.product_sell_price = 0
+		self.s.add("Item Price", item_code="SKU-1", price_list="Standard Selling", selling=1, price_list_rate=30)
+		self.assertEqual(self.drop.get_retail_price(p, "SKU-1"), 30)
+		p.consignor_rate = 0.6
+		self.assertEqual(self.drop.get_consignor_rate(p), 60)
+		p.consignor_rate = 0
+		self.s.find("Store Consignor", "artist@example.com")[0].consignor_rate = 0
+		self.assertEqual(self.drop.get_consignor_rate(p), 0)
+
+	def test_invalid_clearing_account_fails(self):
+		wh = self.consignment()
+		self.s.add(
+			"Account", name="Wrong", company="Other", is_group=0, root_type="Liability", disabled=0
+		)
+		self.s.singles[("Consignor Settings", "clearing_account")] = "Wrong"
+		with self.assertRaisesRegex(ValidationError, "clearing account"):
+			self.drop.post_dropoff_stock(self.dropoff(wh))
+
+	def test_return_posts_issue_once_and_cancels(self):
+		wh = self.consignment(stock=5)
+		adj = self.adjustment(wh)
+		adj.submit()
+		self.drop.post_adjustment_stock(adj)
+		entries = self.s.find("Stock Entry")
+		self.assertEqual(len(entries), 1)
+		self.assertEqual(entries[0].purpose, "Material Issue")
+		self.assertEqual(entries[0]["items"][0].s_warehouse, wh)
+		self.assertEqual(entries[0]["items"][0].qty, 2)
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		self.assertEqual(product.qty_on_hand, 3)
+		self.drop.reverse_adjustment_stock(adj)
+		self.stock.reverse_portal_stock(adj)
+		self.assertEqual(entries[0].docstatus, 2)
+		self.assertEqual(product.qty_on_hand, 5)
+
+	def test_return_cannot_make_stock_negative(self):
+		wh = self.consignment(stock=1)
+		with self.assertRaisesRegex(ValidationError, "below zero"):
+			self.adjustment(wh, qty=2).submit()
+
+	def test_approved_portal_return_creates_one_adjustment(self):
+		wh = self.consignment(stock=5)
+		ret = self.s.add(
+			"Consignor Return",
+			consignor="artist@example.com",
+			return_date="2027-02-01",
+			return_warehouse=wh,
+			status="Approved",
+			items=[D(product="SKU-1", qty=2, reason="Requested")],
+		)
+		ret["_create_adjustment"] = lambda: self.returns.ConsignorReturn._create_adjustment(ret)
+		ret["_previous"] = D(status="Pending Consignor Approval")
+		# The controller reads the previous saved document.
+		original = getattr(Doc, "get_doc_before_save", None)
+		Doc.get_doc_before_save = lambda self: self.get("_previous")
+		try:
+			self.returns.ConsignorReturn.on_update(ret)
+			self.returns.ConsignorReturn.on_update(ret)
+			self.returns.ConsignorReturn._create_adjustment(ret)
+		finally:
+			if original is None:
+				del Doc.get_doc_before_save
+			else:
+				Doc.get_doc_before_save = original
+		adjustments = self.s.find("Consignor Adjustment")
+		self.assertEqual(len(adjustments), 1)
+		self.assertEqual(adjustments[0].docstatus, 1)
+		self.assertEqual(ret.consignor_adjustment, adjustments[0].name)
+		self.assertEqual(len(self.s.find("Stock Entry")), 1)
+
+
+def contact(**overrides):
+	doc = D(
+		doctype="Store Consignor",
+		phone_number="(403) 555-0100",
+		email_id="artist@example.com",
+		postal_code="t2p1j9",
+		province="Alberta",
+		payment_method="e-transfer",
+		e_transfer_email=" artist@example.com ",
+		gst="no",
+	)
+	doc.update(overrides)
+	doc["set"] = lambda key, value: doc.__setitem__(key, value)
+	return doc
+
+
+class ValidationTests(OfflineTest):
+	def errors(self, **overrides):
+		return self.validation.collect_errors(contact(**overrides))
+
+	def test_valid_contact_is_normalized(self):
+		doc = contact(website="example.com", instagram="@artist", gst="yes", gst_number="123456789rt0001")
+		self.assertEqual(self.validation.collect_errors(doc), [])
+		self.assertEqual(doc.phone_number, "+1-403-555-0100")
+		self.assertEqual(doc.mobile_number, "+1-403-555-0100")
+		self.assertEqual(doc.postal_code, "T2P 1J9")
+		self.assertEqual(doc.e_transfer_email, "artist@example.com")
+		self.assertEqual(doc.website, "http://example.com")
+		self.assertEqual(doc.gst_number, "123456789 RT0001")
+
+	def test_etransfer_requires_valid_email(self):
+		self.assertIn("required", self.errors(e_transfer_email="")[0])
+		for bad in ("artist", "artist@example", "artist@exampleXcom", "a b@example.com"):
+			with self.subTest(bad=bad):
+				self.assertTrue(any("not a valid email" in e for e in self.errors(e_transfer_email=bad)))
+
+	def test_bank_details(self):
+		valid = dict(
+			payment_method="EFT",
+			bank_institution_number="001",
+			bank_transit_number="00002",
+			bank_account_number="0000000",
+		)
+		self.assertEqual(self.errors(**valid), [])
+		for field, bad in (
+			("bank_institution_number", "01"),
+			("bank_transit_number", "1234"),
+			("bank_account_number", "123"),
+			("bank_account_number", "abcdefg"),
+		):
+			with self.subTest(field=field, bad=bad):
+				self.assertEqual(len(self.errors(**{**valid, field: bad})), 1)
+
+	def test_store_credit_needs_no_bank_details(self):
+		self.assertEqual(self.errors(payment_method="Store Credit", e_transfer_email=""), [])
+
+	def test_all_errors_are_shown_together(self):
+		doc = contact(
+			phone_number="",
+			postal_code="12345",
+			province="Nowhere",
+			instagram="bad handle!",
+			website="not a site",
+			gst="yes",
+			gst_number="",
+			e_transfer_email="",
+		)
+		with self.assertRaises(ValidationError) as ctx:
+			self.validation.validate_document(doc)
+		self.assertEqual(len(str(ctx.exception).split("<br>")), 7)
+
+	def test_schema_matches_validation(self):
+		for folder in ("store_consignor", "consignor_applicant"):
+			path = ROOT / "consignor/consignor/doctype" / folder / f"{folder}.json"
+			fields = {f["fieldname"]: f for f in json.loads(path.read_text())["fields"]}
+			self.assertNotIn("organization_terms", fields)
+			self.assertEqual(fields["province"]["fieldtype"], "Select")
+			self.assertEqual(
+				[p for p in fields["province"]["options"].split("\n") if p],
+				list(self.validation.PROVINCES),
+			)
+			self.assertEqual(fields["payment_method"]["fieldtype"], "Select")
+			self.assertIn("e-transfer", fields["payment_method"]["options"].split("\n"))
+
+
+class ApplicantTests(OfflineTest):
+	def make(self, **overrides):
+		values = dict(contact(**overrides))
+		values.pop("set")
+		values["doctype"] = "Consignor Applicant"
+		values.update(
+			first_name="Test",
+			last_name="Artist",
+			brand_name="Test Brand",
+			brand_description="Test description",
+			application_status="Received",
+		)
+		return self.s.add(values.pop("doctype"), **values)
+
+	def test_notifications_skip_when_no_outgoing_email(self):
+		doc = self.make()
+		cls = self.applicant.ConsignorApplicant
+		cls.validate(doc)
+		self.assertEqual(doc.notification_email_available, 0)
+		notifications = json.loads((ROOT / "consignor/fixtures/notification.json").read_text())
+		for n in notifications:
+			self.assertFalse(eval(n["condition"], {"__builtins__": {}}, {"doc": doc}))
+		self.s.add("Email Account", name="Outgoing", enable_outgoing=1)
+		cls.validate(doc)
+		self.assertEqual(doc.notification_email_available, 1)
+		for n in notifications:
+			# Frappe validates conditions against a plain dictionary of the new document.
+			result = eval(n["condition"], {"__builtins__": {}}, {"doc": doc})
+			if n["event"] == "New":
+				self.assertTrue(result, n["name"])
+
+	def test_contract_without_email_shows_message(self):
+		doc = self.make()
+		self.applicant.ConsignorApplicant.send_contract_email(doc)
+		self.assertEqual(self.f.emails, [])
+		self.assertIn("Contract email was not sent", self.f.messages[0])
+
+	def test_accepting_applicant_creates_consignor_and_portal_user(self):
+		doc = self.make(consignor_rate=None)
+		name = self.applicant.ConsignorApplicant.create_consignor(doc)
+		c = self.s.find("Store Consignor", name)[0]
+		self.assertEqual(c.consignor_rate, 50)
+		self.assertEqual(c.portal_user, "artist@example.com")
+		self.assertEqual(self.s.find("User", "artist@example.com")[0].send_welcome_email, 0)
+		self.assertTrue(self.s.find("Brand", "Test Brand"))
+		self.assertEqual(doc.application_status, "Consignor Created")
+		self.applicant.ConsignorApplicant.create_consignor(doc)
+		self.assertEqual(len(self.s.find("Store Consignor")), 1)
+
+
+if __name__ == "__main__":
+	unittest.main()

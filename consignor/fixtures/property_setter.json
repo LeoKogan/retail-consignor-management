@@ -1,0 +1,54 @@
+[
+  {
+    "doctype": "Property Setter",
+    "name": "Item-main-autoname",
+    "doc_type": "Item",
+    "doctype_or_field": "DocType",
+    "doc_name": null,
+    "field_name": null,
+    "property": "autoname",
+    "property_type": "Data",
+    "value": "field:item_code",
+    "is_system_generated": 0,
+    "module": "Consignor"
+  },
+  {
+    "doctype": "Property Setter",
+    "name": "Item-main-search_fields",
+    "doc_type": "Item",
+    "doctype_or_field": "DocType",
+    "doc_name": null,
+    "field_name": null,
+    "property": "search_fields",
+    "property_type": "Data",
+    "value": "item_name,item_code,product_id,description,item_group",
+    "is_system_generated": 0,
+    "module": "Consignor"
+  },
+  {
+    "doctype": "Property Setter",
+    "name": "Consignor Product-vend_product_id-hidden",
+    "doc_type": "Consignor Product",
+    "doctype_or_field": "DocField",
+    "doc_name": null,
+    "field_name": "vend_product_id",
+    "property": "hidden",
+    "property_type": "Check",
+    "value": "1",
+    "is_system_generated": 0,
+    "module": "Consignor"
+  },
+  {
+    "doctype": "Property Setter",
+    "name": "Consignor Product-main-search_fields",
+    "doc_type": "Consignor Product",
+    "doctype_or_field": "DocType",
+    "doc_name": null,
+    "field_name": null,
+    "property": "search_fields",
+    "property_type": "Data",
+    "value": "email_id,item,product_id,product_name,product_sku",
+    "is_system_generated": 0,
+    "module": "Consignor"
+  }
+]

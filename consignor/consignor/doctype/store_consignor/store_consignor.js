@@ -6,7 +6,7 @@ frappe.ui.form.on("Store Consignor", {
         if (frappe.user.has_role("System Manager") || frappe.user.has_role("Consignor Manager")) {
             frm.add_custom_button(__("Create Portal User"), function() {
                 frappe.prompt([
-                    {fieldname: "email", fieldtype: "Data", label: "Email", options: "Email", default: frm.doc.email, reqd: 1},
+                    {fieldname: "email", fieldtype: "Data", label: "Email", options: "Email", default: frm.doc.email_id, reqd: 1},
                     {fieldname: "send_welcome", fieldtype: "Check", label: "Send welcome / password email", default: 1}
                 ], function(values) {
                     frappe.call({
@@ -25,5 +25,29 @@ frappe.ui.form.on("Store Consignor", {
                 }, __("Create Website User"));
             });
         }
+        if (frm.doc.instagram && frm.doc.instagram.trim() !== "") {
+            const raw = frm.doc.instagram.trim().replace(/^@/, "");
+            const handle = "@" + raw;
+            frm.add_custom_button('<i class="fa fa-instagram" style="color:purple"></i> ' + frappe.utils.escape_html(handle), function() {
+                window.open("https://www.instagram.com/" + encodeURIComponent(raw), "_blank", "noopener");
+            }, __("Social"));
+        }
+
+        if (frm.doc.website && frm.doc.website.trim() !== "") {
+            let url = frm.doc.website.trim();
+            if (!/^https?:\/\//i.test(url)) {
+                url = "http://" + url;
+            }
+            const displayUrl = url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+            frm.add_custom_button('<i class="fa fa-globe" style="color:blue"></i> ' + frappe.utils.escape_html(displayUrl), function() {
+                window.open(url, "_blank", "noopener");
+            }, __("Social"));
+        }
+        frm.add_custom_button(__("Sales Report"), function() {
+            frappe.set_route("List", "Consignor Sales Report", {email_id: frm.doc.name});
+        }, __("Reports"));
+        frm.add_custom_button(__("Products"), function() {
+            frappe.set_route("List", "Consignor Product", {email_id: frm.doc.name});
+        }, __("Reports"));
     }
 });

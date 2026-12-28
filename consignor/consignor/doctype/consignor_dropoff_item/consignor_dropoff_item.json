@@ -5,12 +5,20 @@
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
+  "product",
   "item_description",
   "quantity",
   "estimated_value",
   "condition"
  ],
  "fields": [
+  {
+   "fieldname": "product",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Product",
+   "options": "Consignor Product"
+  },
   {
    "columns": 4,
    "fieldname": "item_description",

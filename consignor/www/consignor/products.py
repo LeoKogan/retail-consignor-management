@@ -21,7 +21,7 @@ def get_context(context):
         context.products = frappe.get_all(
             "Consignor Product",
             filters=filters,
-            fields=["name", "product_name", "product_sku", "retail_price", "sale_price", "quantity_in_stock", "qty_on_hand", "product_image", "modified"],
+            fields=["name", "product_name", "product_sku", "product_sell_price", "sale_price", "quantity_in_stock", "qty_on_hand", "product_image", "modified"],
             order_by="modified desc",
             limit_page_length=200,
         ) if consignor else []

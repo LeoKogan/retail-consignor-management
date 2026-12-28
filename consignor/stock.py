@@ -1,0 +1,159 @@
+# koganyyc01 / 2026-09-05 — portal experience v1 stock + ledger helpers
+# Copyright (c) 2026, Nardo and contributors
+
+import frappe
+from frappe import _
+from frappe.utils import flt, nowdate, cint
+
+
+PENDING_RETURN_STATUSES = ("Draft", "Pending Consignor Approval")
+DROPOFF_APPROVED_STATUSES = ("Accepted", "Completed", "Received")
+
+
+def has_pending_returns(consignor):
+	if not consignor:
+		return False
+	return bool(
+		frappe.db.exists(
+			"Consignor Return",
+			{"consignor": consignor, "status": ("in", list(PENDING_RETURN_STATUSES))},
+		)
+	)
+
+
+def assert_no_pending_returns(consignor):
+	if has_pending_returns(consignor):
+		frappe.throw(
+			_("Cannot create or submit dropoffs while returns are pending consignor approval."),
+			frappe.ValidationError,
+		)
+
+
+LEGACY_TYPE_MAP = {
+	"Dropoff": "Add",
+	"Adjustment": "Lost",  # default; callers should pass Add/Lost/Damage explicitly
+	"Payout": "Sale",
+}
+
+def normalize_entry_type(entry_type):
+	entry_type = (entry_type or "").strip()
+	return LEGACY_TYPE_MAP.get(entry_type, entry_type)
+
+
+def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None):
+	entry_type = normalize_entry_type(entry_type)
+	allowed = {"Add", "Sale", "Lost", "Return", "Damage"}
+	if entry_type not in allowed:
+		frappe.throw(f"Invalid ledger type: {entry_type}")
+	doc = frappe.get_doc(
+		{
+			"doctype": "Consignor Ledger Entry",
+			"naming_series": "CLE-.YYYY.-",
+			"consignor": consignor,
+			"posting_date": posting_date or nowdate(),
+			"entry_type": entry_type,
+			"qty": flt(qty),
+			"amount": flt(amount),
+			"reference_doctype": reference_doctype,
+			"reference_name": reference_name,
+			"remarks": remarks,
+		}
+	)
+	doc.insert(ignore_permissions=True)
+	return doc.name
+
+
+def adjust_product_stock(product, qty_delta):
+	"""Increase or decrease qty_on_hand and quantity_in_stock."""
+	if not product:
+		return
+	doc = frappe.get_doc("Consignor Product", product)
+	new_qty = cint(doc.qty_on_hand or 0) + cint(qty_delta)
+	if new_qty < 0:
+		frappe.throw(_("Stock for {0} cannot go below zero.").format(product))
+	doc.db_set("qty_on_hand", new_qty, update_modified=False)
+	doc.db_set("quantity_in_stock", new_qty, update_modified=False)
+
+
+def apply_dropoff_stock(dropoff_doc):
+	"""On staff approve: increase stock and write ledger."""
+	total_qty = 0
+	total_amount = 0
+	for row in dropoff_doc.get("items_section") or []:
+		qty = cint(row.quantity or 0)
+		if row.product and qty:
+			adjust_product_stock(row.product, qty)
+			total_qty += qty
+			total_amount += flt(row.estimated_value or 0)
+	create_ledger_entry(
+		consignor=dropoff_doc.consignor,
+		entry_type="Add",
+		qty=total_qty,
+		amount=total_amount,
+		reference_doctype="Consignor Dropoff",
+		reference_name=dropoff_doc.name,
+		remarks="Dropoff approved",
+		posting_date=(dropoff_doc.dropoff_date.date() if hasattr(dropoff_doc.dropoff_date, "date") else dropoff_doc.dropoff_date),
+	)
+
+
+def reverse_dropoff_stock_if_needed(dropoff_doc, previous_status):
+	"""If moving away from approved status, reverse once (best-effort)."""
+	pass  # v1: only apply on first transition into approved
+
+
+def apply_return_stock(return_doc):
+	"""On consignor approve: decrease stock and write ledger."""
+	total_qty = 0
+	for row in return_doc.get("items") or []:
+		qty = cint(row.qty or 0)
+		if row.product and qty:
+			adjust_product_stock(row.product, -qty)
+			total_qty += qty
+	create_ledger_entry(
+		consignor=return_doc.consignor,
+		entry_type="Return",
+		qty=-total_qty,
+		amount=0,
+		reference_doctype="Consignor Return",
+		reference_name=return_doc.name,
+		remarks="Return approved",
+		posting_date=return_doc.return_date,
+	)
+
+
+def reverse_portal_stock(doc):
+	"""Reverse the portal quantities and ledger movement of a cancelled document."""
+	remark = "Cancelled: " + doc.doctype + " " + doc.name
+	if frappe.db.exists(
+		"Consignor Ledger Entry",
+		{"reference_doctype": doc.doctype, "reference_name": doc.name, "remarks": remark},
+	):
+		return
+	entries = frappe.get_all(
+		"Consignor Ledger Entry",
+		filters={"reference_doctype": doc.doctype, "reference_name": doc.name},
+		fields=["qty", "amount"],
+	)
+	if not entries:
+		return
+
+	if doc.doctype == "Consignor Dropoff":
+		lines = [(r.product, -cint(r.quantity)) for r in (doc.get("items_section") or []) if r.product]
+	else:
+		lines = [(r.product_name, cint(r.quantity)) for r in (doc.get("products") or []) if r.product_name]
+	for product, delta in lines:
+		if delta:
+			adjust_product_stock(product, delta)
+
+	total = -sum(flt(e.qty) for e in entries)
+	create_ledger_entry(
+		consignor=doc.consignor,
+		entry_type="Add" if total >= 0 else "Return",
+		qty=total,
+		amount=-sum(flt(e.amount) for e in entries),
+		reference_doctype=doc.doctype,
+		reference_name=doc.name,
+		remarks=remark,
+		posting_date=nowdate(),
+	)

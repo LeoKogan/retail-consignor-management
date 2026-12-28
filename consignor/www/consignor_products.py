@@ -1,0 +1,53 @@
+# koganyyc01 portal-experience-v1
+import frappe
+from consignor.portal import require_consignor_user, apply_portal_context
+from consignor.permissions import is_staff
+
+
+def get_context(context):
+    consignor = require_consignor_user()
+    apply_portal_context(context, consignor)
+    name = frappe.form_dict.get("name")
+    context.view = None
+    context.photos = []
+    if name:
+        doc = frappe.get_doc("Consignor Product", name)
+        if not is_staff() and doc.email_id != consignor:
+            frappe.throw("Not permitted", frappe.PermissionError)
+        context.view = doc
+        photos = []
+        seen = set()
+        if doc.product_image:
+            photos.append({"image": doc.product_image, "caption": "Main", "is_main": True})
+            seen.add(doc.product_image)
+        for row in doc.get("photos") or []:
+            url = row.image
+            if not url or url in seen:
+                continue
+            photos.append({"image": url, "caption": row.caption or "", "is_main": False})
+            seen.add(url)
+        context.photos = photos
+    else:
+        filters = {"email_id": consignor} if consignor else {}
+        context.products = (
+            frappe.get_all(
+                "Consignor Product",
+                filters=filters,
+                fields=[
+                    "name",
+                    "product_name",
+                    "product_sku",
+                    "sale_price",
+                    "product_sell_price",
+                    "qty_on_hand",
+                    "quantity_in_stock",
+                    "approval_status",
+                    "product_image",
+                    "modified",
+                ],
+                order_by="modified desc",
+                limit_page_length=200,
+            )
+            if consignor
+            else []
+        )

@@ -1,0 +1,55 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+{% include "includes/portal_style.html" ignore missing %}
+<div class="cx-wrap">
+  {% include "includes/portal_nav.html" ignore missing %}
+  {% include "includes/consignor_picker.html" ignore missing %}
+  {% if report %}
+    <p><a href="/consignor-monthly-report">&larr; Monthly reports</a></p>
+    <h2>Monthly report {{ report.month_of_sales }}</h2>
+    <div class="cx-card">
+      <dl>
+        <dt class="cx-muted">Consignor</dt><dd>{{ report.consignor_name }}</dd>
+        <dt class="cx-muted">Report date</dt><dd>{{ report.report_date }}</dd>
+        <dt class="cx-muted">Total sales</dt><dd>{{ frappe.format(report.total_month_sales, {"fieldtype":"Currency"}) }}</dd>
+        <dt class="cx-muted">GST</dt><dd>{{ frappe.format(report.total_gst or 0, {"fieldtype":"Currency"}) }}</dd>
+        <dt class="cx-muted">Payment</dt><dd>{{ frappe.format(report.total_payment_to_artisan, {"fieldtype":"Currency"}) }}</dd>
+        <dt class="cx-muted">Payment method</dt><dd>{{ report.artisan_payment_method or "" }}</dd>
+      </dl>
+    </div>
+    <table class="table table-sm">
+      <thead><tr><th>Product</th><th>SKU</th><th>Qty</th><th>Unit price</th><th>Sales</th><th>Consignor share</th></tr></thead>
+      <tbody>
+        {% for row in report.summary_of_consignor_sales %}
+        <tr>
+          <td>{{ row.product_name or "" }}</td>
+          <td>{{ row.product_sku or "" }}</td>
+          <td>{{ row.quantity_sold or 0 }}</td>
+          <td>{{ frappe.format(row.unit_price or 0, {"fieldtype":"Currency"}) }}</td>
+          <td>{{ frappe.format(row.total_amount or 0, {"fieldtype":"Currency"}) }}</td>
+          <td>{{ frappe.format(row.consignor_share or 0, {"fieldtype":"Currency"}) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <h2>Monthly reports</h2>
+    <table class="table table-sm">
+      <thead><tr><th>Month</th><th>Total sales</th><th>GST</th><th>Payment</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for r in reports %}
+        <tr>
+          <td><a href="/consignor-monthly-report-detail/{{ r.name | urlencode }}">{{ r.month_of_sales }}</a></td>
+          <td>{{ frappe.format(r.total_month_sales or 0, {"fieldtype":"Currency"}) }}</td>
+          <td>{{ frappe.format(r.total_gst or 0, {"fieldtype":"Currency"}) }}</td>
+          <td>{{ frappe.format(r.total_payment_to_artisan or 0, {"fieldtype":"Currency"}) }}</td>
+          <td>{{ r.report_status or "" }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="cx-muted">No monthly reports yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</div>
+{% endblock %}

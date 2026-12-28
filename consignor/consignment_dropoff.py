@@ -1,0 +1,821 @@
+"""Consignment receiving (Consignor Dropoff) and returns (Consignor Adjustment).
+
+* Approved Consignor Dropoff -> Material Receipt at supply price
+  (retail price x consignor rate), crediting the company's Consignment Stock
+  Clearing liability account.
+* Approved Consignor Adjustment -> Material Issue at stock valuation, debiting
+  the same clearing account.
+* Cancelling either document cancels its Stock Entry.
+* Company, warehouses and clearing account are resolved from Consignor Settings
+  or the site's defaults. Nothing is tied to a specific company or store.
+* ERPNext stock posting is enabled in Consignor Settings or by the site_config
+  flag dropoff_posts_stock. It is off until one of these is enabled.
+"""
+
+import frappe
+from frappe import _
+from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.utils import cint, flt, nowtime
+
+CLEARING_ACCOUNT_NAME = "Consignment Stock Clearing"
+CLEARING_PREFERRED_NUMBER = "2220"
+DEFAULT_CONSIGNOR_RATE = 50.0
+STORE_STAFF_ROLE = "Store Associate"
+LEGACY_SCRIPTS = ("Quantity Increase", "Quantity Decrease")
+FLAG = "dropoff_posts_stock"
+
+
+def _setting(fieldname):
+	if not frappe.db.exists("DocType", "Consignor Settings"):
+		return None
+	return frappe.db.get_single_value("Consignor Settings", fieldname)
+
+
+def get_company(required=True):
+	"""Consignor Settings -> site config -> global default -> the only company."""
+	company = _setting("company") or frappe.conf.get("consignor_company")
+	if not company:
+		company = frappe.db.get_single_value("Global Defaults", "default_company")
+	if not company:
+		companies = frappe.get_all("Company", pluck="name", order_by="creation asc", limit_page_length=2)
+		if len(companies) == 1:
+			company = companies[0]
+	if company and not frappe.db.exists("Company", company):
+		if required:
+			frappe.throw(_("Company {0} does not exist. Select a Company in Consignor Settings.").format(company))
+		return None
+	if not company and required:
+		frappe.throw(
+			_("No company is configured for consignment. Create a Company, then select it in Consignor Settings.")
+		)
+	return company or None
+
+
+def get_company_abbr(company=None):
+	company = company or get_company()
+	return frappe.db.get_value("Company", company, "abbr")
+
+
+def get_allowed_warehouses(company=None):
+	"""Enabled, non-group warehouses of the company, optionally restricted in Consignor Settings."""
+	company = company or get_company(required=False)
+	if not company:
+		return []
+	rows = frappe.get_all(
+		"Warehouse",
+		filters={"company": company, "is_group": 0, "disabled": 0},
+		fields=["name", "warehouse_name", "warehouse_type"],
+		order_by="name asc",
+	)
+	restricted = []
+	if frappe.db.exists("DocType", "Consignor Settings Warehouse"):
+		restricted = frappe.get_all(
+			"Consignor Settings Warehouse",
+			filters={"parent": "Consignor Settings", "parenttype": "Consignor Settings"},
+			pluck="warehouse",
+		)
+	if restricted:
+		return [r.name for r in rows if r.name in restricted]
+	return [r.name for r in rows if (r.warehouse_type or "") != "Transit"]
+
+
+def clearing_account_name(company=None):
+	"""Return the clearing account for the company if it exists, else None."""
+	company = company or get_company()
+	configured = _setting("clearing_account")
+	if configured:
+		return configured
+	return frappe.db.get_value(
+		"Account", {"company": company, "account_name": CLEARING_ACCOUNT_NAME}, "name"
+	)
+
+
+def posting_enabled():
+	"""Enabled by Consignor Settings or site_config.json dropoff_posts_stock (default off)."""
+	return bool(cint(frappe.conf.get(FLAG))) or bool(cint(_setting("enable_stock_posting")))
+
+
+# ---------------------------------------------------------------------------
+# Staff store warehouse default
+# ---------------------------------------------------------------------------
+
+
+@frappe.whitelist()
+def get_default_store_warehouse(user=None):
+	"""Return the default consignment warehouse for a staff user, or None.
+
+	Resolution order:
+	1. User Permission on Warehouse (preferring is_default=1).
+	2. User default for Warehouse.
+	3. Assigned POS Profile warehouse (preferring default=1).
+	4. Active Employee.branch matching a warehouse name.
+	5. Consignor Settings default warehouse.
+		6. The only allowed warehouse, if there is just one.
+	"""
+	current = frappe.session.user
+	user = user or current
+	if not user or user == "Guest" or current == "Guest":
+		return None
+	if user != current and not frappe.has_permission("Consignor Settings", "read"):
+		frappe.throw(_("Not permitted to read another user's default warehouse."), frappe.PermissionError)
+	if frappe.db.get_value("User", user, "user_type") != "System User":
+		return None
+
+	company = get_company(required=False)
+	if not company:
+		return None
+	allowed = get_allowed_warehouses(company)
+	if not allowed:
+		return None
+
+	perms = frappe.get_all(
+		"User Permission",
+		filters={"user": user, "allow": "Warehouse", "for_value": ["in", allowed]},
+		fields=["for_value", "is_default"],
+		order_by="is_default desc, creation asc",
+	)
+	if perms:
+		return perms[0].for_value
+
+	default_wh = frappe.defaults.get_user_default("Warehouse", user=user)
+	if default_wh in allowed:
+		return default_wh
+
+	pos_rows = frappe.db.sql(
+		"""
+		select pp.warehouse
+		from `tabPOS Profile User` ppu
+		join `tabPOS Profile` pp on pp.name = ppu.parent
+		where ppu.user = %s and pp.company = %s and pp.disabled = 0
+		order by ppu.`default` desc, pp.creation asc
+		""",
+		(user, company),
+		as_dict=True,
+	)
+	for row in pos_rows:
+		if row.warehouse in allowed:
+			return row.warehouse
+
+	branch = frappe.db.get_value("Employee", {"user_id": user, "status": "Active"}, "branch")
+	if branch:
+		mapping = frappe.conf.get("consignor_branch_warehouses") or {}
+		if isinstance(mapping, dict) and mapping.get(branch) in allowed:
+			return mapping[branch]
+		for wh in allowed:
+			if frappe.db.get_value("Warehouse", wh, "warehouse_name") == branch:
+				return wh
+
+	for candidate in (_setting("default_warehouse"),):
+		if candidate in allowed:
+			return candidate
+
+	if len(allowed) == 1:
+		return allowed[0]
+	return None
+
+
+@frappe.whitelist()
+def get_warehouse_options():
+	"""Warehouse choices for the Desk forms."""
+	if frappe.session.user == "Guest" or frappe.db.get_value(
+		"User", frappe.session.user, "user_type"
+	) != "System User":
+		return {"company": None, "warehouses": []}
+	company = get_company(required=False)
+	return {"company": company, "warehouses": get_allowed_warehouses(company) if company else []}
+
+
+def set_default_dropoff_warehouse(doc, method=None):
+	"""Hook: Consignor Dropoff before_validate. Prefill Receiving Warehouse for staff."""
+	if doc.docstatus == 0 and not doc.get("custom_target_warehouse"):
+		wh = get_default_store_warehouse()
+		if wh:
+			doc.custom_target_warehouse = wh
+
+
+def set_default_adjustment_warehouse(doc, method=None):
+	"""Hook: Consignor Adjustment before_validate. Prefill Return Warehouse for staff."""
+	if doc.docstatus == 0 and not doc.get("custom_source_warehouse"):
+		wh = get_default_store_warehouse()
+		if wh:
+			doc.custom_source_warehouse = wh
+
+
+# ---------------------------------------------------------------------------
+# Idempotent setup
+# ---------------------------------------------------------------------------
+
+
+def _clearing_parent(company):
+	for name in ("Stock Liabilities", "Current Liabilities"):
+		parent = frappe.db.get_value(
+			"Account",
+			{"company": company, "account_name": name, "is_group": 1, "root_type": "Liability"},
+			"name",
+		)
+		if parent:
+			return parent
+	roots = frappe.get_all(
+		"Account",
+		filters={"company": company, "is_group": 1, "root_type": "Liability"},
+		pluck="name",
+		order_by="lft asc",
+		limit_page_length=1,
+	)
+	return roots[0] if roots else None
+
+
+def ensure_clearing_account(company=None, required=True):
+	"""Create the company's Consignment Stock Clearing account if missing."""
+	company = company or get_company(required=required)
+	if not company:
+		return None, False, "no company configured"
+	existing = clearing_account_name(company)
+	if existing:
+		return existing, False, "already existed"
+
+	parent = _clearing_parent(company)
+	if not parent:
+		if required:
+			frappe.throw(
+				_("Company {0} has no liability group account. Create a chart of accounts or select a clearing account in Consignor Settings.").format(company)
+			)
+		return None, False, "no liability group account"
+
+	number_taken = frappe.db.exists(
+		"Account", {"company": company, "account_number": CLEARING_PREFERRED_NUMBER}
+	)
+	number = "" if number_taken else CLEARING_PREFERRED_NUMBER
+
+	acc = frappe.get_doc(
+		{
+			"doctype": "Account",
+			"account_name": CLEARING_ACCOUNT_NAME,
+			"account_number": number,
+			"company": company,
+			"parent_account": parent,
+			"root_type": "Liability",
+			"report_type": "Balance Sheet",
+			"is_group": 0,
+			"account_currency": frappe.db.get_value("Company", company, "default_currency"),
+		}
+	)
+	# Keep a single clearing account on the selected company, even if it is a child company.
+	acc.flags.ignore_root_company_validation = True
+	acc.insert(ignore_permissions=True)
+	return acc.name, True, ("2220 was free" if number else "2220 taken, left unnumbered")
+
+
+def ensure_custom_fields():
+	"""Ensure the warehouse and Stock Entry link fields exist (also shipped as fixtures)."""
+	import json
+
+	with open(frappe.get_app_path("consignor", "fixtures", "custom_field.json"), encoding="utf-8") as f:
+		records = json.load(f)
+	fields = {}
+	for record in records:
+		if record["fieldname"] not in (
+			"custom_target_warehouse",
+			"custom_source_warehouse",
+			"custom_stock_entry",
+			"custom_dropoff",
+			"custom_consignor_adjustment",
+		):
+			continue
+		df = {k: v for k, v in record.items() if k not in ("doctype", "name", "dt")}
+		fields.setdefault(record["dt"], []).append(df)
+	create_custom_fields(fields, ignore_validate=True, update=False)
+
+
+def ensure_dropoff_permissions():
+	"""Give Store Associate read access to warehouses and products.
+
+	Permissions on Consignor Dropoff and Consignor Adjustment are defined in
+	their DocTypes. Existing custom permissions are preserved.
+	"""
+	from frappe.permissions import add_permission, update_permission_property
+
+	for dt in ("Warehouse", "Consignor Product"):
+		if not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": STORE_STAFF_ROLE, "permlevel": 0}):
+			add_permission(dt, STORE_STAFF_ROLE, 0)
+		update_permission_property(dt, STORE_STAFF_ROLE, 0, "read", 1)
+		update_permission_property(dt, STORE_STAFF_ROLE, 0, "select", 1)
+
+
+WORKFLOWS = (
+	{
+		"name": "Consignor Dropoff Workflow",
+		"doctype": "Consignor Dropoff",
+		"initial": "Received",
+		"states": (
+			("Received", "0", "Received"),
+			("Approved", "1", "Approved"),
+			("Rejected", "1", "Rejected"),
+			("Cancelled", "2", "Cancelled"),
+		),
+		"transitions": (
+			("Approve", "Received", "Approved"),
+			("Reject", "Received", "Rejected"),
+			("Cancel", "Approved", "Cancelled"),
+		),
+	},
+	{
+		"name": "Consignor Return Workflow",
+		"doctype": "Consignor Adjustment",
+		"initial": "Prepared",
+		"states": (
+			("Prepared", "0", "Prepared"),
+			("Approved", "1", "Approved"),
+			("Cancelled", "2", "Cancelled"),
+		),
+		"transitions": (
+			("Approve", "Prepared", "Approved"),
+			("Cancel", "Approved", "Cancelled"),
+		),
+	},
+)
+
+
+def ensure_workflows():
+	"""Create approval workflows if the DocType has no workflow yet."""
+	styles = {
+		"Received": "",
+		"Prepared": "",
+		"Approved": "Success",
+		"Rejected": "Danger",
+		"Cancelled": "Danger",
+	}
+	for spec in WORKFLOWS:
+		if frappe.db.exists("Workflow", spec["name"]) or frappe.db.exists(
+			"Workflow", {"document_type": spec["doctype"]}
+		):
+			continue
+		for state, _docstatus, _status in spec["states"]:
+			if not frappe.db.exists("Workflow State", state):
+				frappe.get_doc(
+					{"doctype": "Workflow State", "workflow_state_name": state, "style": styles[state]}
+				).insert(ignore_permissions=True)
+		for action, _state, _next in spec["transitions"]:
+			if not frappe.db.exists("Workflow Action Master", action):
+				frappe.get_doc(
+					{"doctype": "Workflow Action Master", "workflow_action_name": action}
+				).insert(ignore_permissions=True)
+
+		transitions = []
+		for action, state, nxt in spec["transitions"]:
+			for role in ("Consignor Manager", STORE_STAFF_ROLE, "System Manager"):
+				transitions.append(
+					{
+						"state": state,
+						"action": action,
+						"next_state": nxt,
+						"allowed": role,
+						"allow_self_approval": 1,
+					}
+				)
+		frappe.get_doc(
+			{
+				"doctype": "Workflow",
+				"workflow_name": spec["name"],
+				"document_type": spec["doctype"],
+				"is_active": 1,
+				"override_status": 0,
+				"send_email_alert": 0,
+				"workflow_state_field": "workflow_state",
+				"states": [
+					{
+						"state": state,
+						"doc_status": docstatus,
+						"allow_edit": STORE_STAFF_ROLE if docstatus == "0" else "Consignor Manager",
+						"update_field": "status",
+						"update_value": status,
+						"send_email": 0,
+					}
+					for state, docstatus, status in spec["states"]
+				],
+				"transitions": transitions,
+			}
+		).insert(ignore_permissions=True)
+
+
+def ensure_store_staff_role(assign_users=False):
+	"""Create Store Associate. Optionally grant it to enabled staff managers.
+
+	Users are never assigned automatically during install or migration.
+	"""
+	if not frappe.db.exists("Role", STORE_STAFF_ROLE):
+		frappe.get_doc(
+			{"doctype": "Role", "role_name": STORE_STAFF_ROLE, "desk_access": 1}
+		).insert(ignore_permissions=True)
+	changed = []
+	if not assign_users:
+		return changed
+	users = frappe.get_all(
+		"Has Role",
+		filters={"role": "Consignor Manager", "parenttype": "User"},
+		pluck="parent",
+	)
+	for user in sorted(set(users)):
+		if user in ("Administrator", "Guest"):
+			continue
+		u = frappe.get_doc("User", user)
+		if not u.enabled or u.user_type != "System User":
+			continue
+		if STORE_STAFF_ROLE not in [r.role for r in u.roles]:
+			u.add_roles(STORE_STAFF_ROLE)
+			changed.append(user)
+	return changed
+
+
+def install_consignment_setup():
+	"""Install/migrate hook. Safe before the setup wizard has created a company."""
+	ensure_custom_fields()
+	ensure_store_staff_role(assign_users=False)
+	ensure_dropoff_permissions()
+	ensure_workflows()
+	company = get_company(required=False)
+	if company:
+		ensure_clearing_account(company, required=False)
+
+
+def setup_stage3(assign_users=0, disable_legacy_script=0):
+	"""Manual idempotent setup.
+
+	bench --site <site> execute consignor.consignment_dropoff.setup_stage3
+	"""
+	account, created, note = ensure_clearing_account()
+	ensure_custom_fields()
+	assigned = ensure_store_staff_role(assign_users=cint(assign_users))
+	ensure_dropoff_permissions()
+	ensure_workflows()
+
+	disabled = []
+	if cint(disable_legacy_script):
+		for script_name in LEGACY_SCRIPTS:
+			if frappe.db.exists("Server Script", script_name) and not frappe.db.get_value(
+				"Server Script", script_name, "disabled"
+			):
+				ss = frappe.get_doc("Server Script", script_name)
+				ss.disabled = 1
+				ss.save(ignore_permissions=True)
+				disabled.append(script_name)
+		if disabled:
+			frappe.cache.delete_value("server_script_map")
+
+	return {
+		"company": get_company(),
+		"clearing_account": account,
+		"account_created": created,
+		"account_number": note,
+		"store_associate_granted_to": assigned,
+		"legacy_scripts_disabled": disabled,
+		"stock_posting_enabled": posting_enabled(),
+	}
+
+
+# ---------------------------------------------------------------------------
+# Pricing helpers
+# ---------------------------------------------------------------------------
+
+
+def _normalise_rate(rate):
+	"""Rates are stored as percent (50 = 50%). A few rows hold a fraction (0.5)."""
+	rate = flt(rate)
+	if 0 < rate <= 1:
+		rate = rate * 100
+	return rate
+
+
+def get_consignor_rate(product):
+	"""Consignor rate in percent for a Consignor Product.
+
+	Order: product-level rate if > 0; otherwise the Store Consignor rate, so a
+	consignor explicitly kept at 0% stays 0%; otherwise the 50% default.
+	"""
+	product_rate = _normalise_rate(product.get("consignor_rate"))
+	if product_rate > 0:
+		return product_rate
+
+	if product.get("email_id") and frappe.db.exists("Store Consignor", product.email_id):
+		consignor_rate = frappe.db.get_value("Store Consignor", product.email_id, "consignor_rate")
+		if flt(consignor_rate) == 0:
+			return 0.0  # explicit 0% consignor (disabled/test)
+		return _normalise_rate(consignor_rate)
+	return DEFAULT_CONSIGNOR_RATE
+
+
+def get_retail_price(product, item_code):
+	"""Retail price: Consignor Product sell price, else Standard Selling Item Price."""
+	price = flt(product.get("product_sell_price"))
+	if price > 0:
+		return price
+	return flt(
+		frappe.db.get_value(
+			"Item Price",
+			{"item_code": item_code, "price_list": "Standard Selling", "selling": 1},
+			"price_list_rate",
+		)
+	)
+
+
+def resolve_item_code(product):
+	"""Map a Consignor Product to its ERPNext Item (link field, product_id, then SKU)."""
+	if product.get("item") and frappe.db.exists("Item", product.item):
+		return product.item
+	if product.get("product_id"):
+		item = frappe.db.get_value("Item", {"product_id": product.product_id}, "name")
+		if item:
+			return item
+	if product.get("product_sku") and frappe.db.exists("Item", product.product_sku):
+		return product.product_sku
+	if frappe.db.exists("Item", product.name):
+		return product.name
+	frappe.throw(
+		_("Line {0}: no ERPNext Item is linked to this Consignor Product.").format(
+			frappe.bold(product.name)
+		)
+	)
+
+
+# ---------------------------------------------------------------------------
+# Shared warehouse & Stock Entry helpers
+# ---------------------------------------------------------------------------
+
+
+def _validate_warehouse(wh, label, doc_name, company):
+	if not wh:
+		frappe.throw(_("Set the {0} on {1} before approving it.").format(label, doc_name))
+	allowed = get_allowed_warehouses(company)
+	if not allowed:
+		frappe.throw(
+			_("Company {0} has no enabled consignment warehouse. Create a Warehouse or configure Consignor Settings.").format(company)
+		)
+	if wh not in allowed:
+		frappe.throw(
+			_("{0} {1} is not an enabled warehouse of company {2} allowed for consignment.").format(
+				label, wh, company
+			)
+		)
+	return wh
+
+
+def _require_clearing_account(company):
+	account = clearing_account_name(company)
+	if not account:
+		account, _created, _note = ensure_clearing_account(company)
+	details = frappe.db.get_value(
+		"Account", account, ["company", "is_group", "root_type", "disabled"], as_dict=True
+	) if account else None
+	if (
+		not details
+		or details.company != company
+		or details.is_group
+		or details.root_type != "Liability"
+		or details.disabled
+	):
+		frappe.throw(
+			_("Select an enabled liability ledger account of company {0} as the clearing account in Consignor Settings.").format(company)
+		)
+	return account
+
+
+def dropoff_lines(doc):
+	"""Return (Consignor Product, quantity) pairs from either drop-off item table."""
+	if doc.get("items_section"):
+		return [(row.get("product"), row.get("quantity")) for row in doc.get("items_section")]
+	return [(row.get("product_name"), row.get("quantity")) for row in (doc.get("product_name") or [])]
+
+
+def _load_product(name, doc):
+	if not name:
+		frappe.throw(_("{0} has a line without a Consignor Product.").format(doc.name))
+	product = frappe.get_doc("Consignor Product", name)
+	if doc.get("consignor") and product.get("email_id") != doc.get("consignor"):
+		frappe.throw(
+			_("Product {0} does not belong to consignor {1}.").format(name, doc.get("consignor"))
+		)
+	return product
+
+
+# ---------------------------------------------------------------------------
+# Drop-off receiving (Material Receipt)
+# ---------------------------------------------------------------------------
+
+
+def _existing_submitted_stock_entry(dropoff_name):
+	return frappe.db.get_value("Stock Entry", {"custom_dropoff": dropoff_name, "docstatus": 1}, "name")
+
+
+def build_stock_entry(doc):
+	"""Build (not insert) the Material Receipt for an approved drop-off."""
+	company = get_company()
+	warehouse = _validate_warehouse(doc.get("custom_target_warehouse"), "Receiving Warehouse", doc.name, company)
+	account = _require_clearing_account(company)
+
+	se = frappe.new_doc("Stock Entry")
+	se.stock_entry_type = "Material Receipt"
+	se.purpose = "Material Receipt"
+	se.company = company
+	se.custom_dropoff = doc.name
+	# Post on the approval day: drop-off dates can be old and stock may already
+	# have been reconciled after them.
+	se.set_posting_time = 1
+	se.posting_date = frappe.utils.nowdate()
+	se.posting_time = nowtime()
+	se.remarks = _("Consignment drop-off {0} from {1}").format(doc.name, doc.consignor or "")
+
+	cost_center = frappe.db.get_value("Company", company, "cost_center")
+	for product_name, quantity in dropoff_lines(doc):
+		qty = flt(quantity)
+		if qty <= 0:
+			continue
+		product = _load_product(product_name, doc)
+		item_code = resolve_item_code(product)
+		retail = get_retail_price(product, item_code)
+		rate = get_consignor_rate(product)
+		supply_price = flt(retail * rate / 100.0, 6)
+		se.append(
+			"items",
+			{
+				"item_code": item_code,
+				"qty": qty,
+				"t_warehouse": warehouse,
+				"basic_rate": supply_price,
+				# keep our supply price; do not let ERPNext replace it with a valuation rate
+				"set_basic_rate_manually": 1,
+				# 0% consignors legitimately receive stock at zero value
+				"allow_zero_valuation_rate": 1 if supply_price == 0 else 0,
+				# Difference Account = credit side of the receipt
+				"expense_account": account,
+				"cost_center": cost_center,
+			},
+		)
+
+	if not se.items:
+		frappe.throw(_("Drop-off {0} has no line with a quantity above zero.").format(doc.name))
+	return se
+
+
+def post_dropoff_stock(doc, method=None):
+	"""Hook: Consignor Dropoff on_submit. Posts stock only for Approved drop-offs."""
+	if doc.get("workflow_state") != "Approved":
+		return  # Rejected drop-offs are submitted too, but must not post stock
+	if not posting_enabled():
+		return
+
+	# Serialise concurrent approvals of the same drop-off.
+	frappe.db.sql("select name from `tabConsignor Dropoff` where name=%s for update", doc.name)
+
+	existing = _existing_submitted_stock_entry(doc.name)
+	if existing:
+		if doc.get("custom_stock_entry") != existing:
+			doc.db_set("custom_stock_entry", existing, update_modified=False)
+		return existing
+
+	se = build_stock_entry(doc)
+	se.flags.ignore_permissions = True
+	se.insert(ignore_permissions=True)  # approval right is enforced by the workflow
+	se.submit()
+	doc.db_set("custom_stock_entry", se.name, update_modified=False)
+	return se.name
+
+
+def reverse_dropoff_stock(doc, method=None):
+	"""Hook: Consignor Dropoff on_cancel. Cancels the linked Material Receipt."""
+	entries = set(
+		frappe.get_all("Stock Entry", filters={"custom_dropoff": doc.name, "docstatus": 1}, pluck="name")
+	)
+	linked = doc.get("custom_stock_entry")
+	if linked and frappe.db.get_value("Stock Entry", linked, "docstatus") == 1:
+		entries.add(linked)
+
+	for name in sorted(entries):
+		se = frappe.get_doc("Stock Entry", name)
+		se.flags.ignore_permissions = True
+		se.flags.ignore_links = True
+		se.cancel()
+
+	if entries:
+		doc.db_set("custom_stock_entry", None, update_modified=False)
+
+
+@frappe.whitelist()
+def repost_dropoff_stock(dropoff):
+	"""Manual, idempotent re-trigger for managers (e.g. approved while flag was off)."""
+	frappe.only_for(["System Manager", "Consignor Manager", "Stock Manager"])
+	doc = frappe.get_doc("Consignor Dropoff", dropoff)
+	if doc.docstatus != 1:
+		frappe.throw(_("Drop-off {0} is not approved.").format(dropoff))
+	return post_dropoff_stock(doc)
+
+
+# ---------------------------------------------------------------------------
+# Consignor returns / decreases (Consignor Adjustment -> Material Issue)
+# ---------------------------------------------------------------------------
+
+
+def _existing_submitted_return_entry(adjustment_name):
+	return frappe.db.get_value(
+		"Stock Entry", {"custom_consignor_adjustment": adjustment_name, "docstatus": 1}, "name"
+	)
+
+
+def build_return_stock_entry(doc):
+	"""Build (not insert) the Material Issue for an approved consignor return."""
+	company = get_company()
+	warehouse = _validate_warehouse(doc.get("custom_source_warehouse"), "Return Warehouse", doc.name, company)
+	account = _require_clearing_account(company)
+
+	se = frappe.new_doc("Stock Entry")
+	se.stock_entry_type = "Material Issue"
+	se.purpose = "Material Issue"
+	se.company = company
+	se.custom_consignor_adjustment = doc.name
+	se.set_posting_time = 1
+	se.posting_date = frappe.utils.nowdate()
+	se.posting_time = nowtime()
+	se.remarks = _("Consignor return {0} for {1}").format(doc.name, doc.consignor or "")
+
+	cost_center = frappe.db.get_value("Company", company, "cost_center")
+	for row in doc.products:
+		qty = flt(row.quantity)
+		if qty <= 0:
+			continue
+		product = frappe.get_doc("Consignor Product", row.product_name)
+		item_code = resolve_item_code(product)
+		retail = get_retail_price(product, item_code)
+		rate = get_consignor_rate(product)
+		supply_price = flt(retail * rate / 100.0, 6)
+		se.append(
+			"items",
+			{
+				"item_code": item_code,
+				"qty": qty,
+				"s_warehouse": warehouse,
+				# 0% consignors legitimately issue stock at zero value
+				"allow_zero_valuation_rate": 1 if supply_price == 0 else 0,
+				# Difference Account = debit side of the Material Issue (reverses
+				# Consignment Stock Clearing against the stock account).
+				"expense_account": account,
+				"cost_center": cost_center,
+			},
+		)
+
+	if not se.items:
+		frappe.throw(_("Consignor Adjustment {0} has no line with a quantity above zero.").format(doc.name))
+	return se
+
+
+def post_adjustment_stock(doc, method=None):
+	"""Hook: Consignor Adjustment on_submit. Issues stock out for Approved returns."""
+	if doc.get("workflow_state") != "Approved":
+		return
+	if not posting_enabled():
+		return
+
+	# Serialise concurrent approvals of the same return.
+	frappe.db.sql("select name from `tabConsignor Adjustment` where name=%s for update", doc.name)
+
+	existing = _existing_submitted_return_entry(doc.name)
+	if existing:
+		if doc.get("custom_stock_entry") != existing:
+			doc.db_set("custom_stock_entry", existing, update_modified=False)
+		return existing
+
+	se = build_return_stock_entry(doc)
+	se.flags.ignore_permissions = True
+	se.insert(ignore_permissions=True)  # approval right is enforced by the workflow
+	se.submit()
+	doc.db_set("custom_stock_entry", se.name, update_modified=False)
+	return se.name
+
+
+def reverse_adjustment_stock(doc, method=None):
+	"""Hook: Consignor Adjustment on_cancel. Cancels the linked Material Issue."""
+	entries = set(
+		frappe.get_all(
+			"Stock Entry", filters={"custom_consignor_adjustment": doc.name, "docstatus": 1}, pluck="name"
+		)
+	)
+	linked = doc.get("custom_stock_entry")
+	if linked and frappe.db.get_value("Stock Entry", linked, "docstatus") == 1:
+		entries.add(linked)
+
+	for name in sorted(entries):
+		se = frappe.get_doc("Stock Entry", name)
+		se.flags.ignore_permissions = True
+		se.flags.ignore_links = True
+		se.cancel()
+
+	if entries:
+		doc.db_set("custom_stock_entry", None, update_modified=False)
+
+
+@frappe.whitelist()
+def repost_adjustment_stock(adjustment):
+	"""Manual, idempotent re-trigger for managers (e.g. approved while flag was off)."""
+	frappe.only_for(["System Manager", "Consignor Manager", "Stock Manager"])
+	doc = frappe.get_doc("Consignor Adjustment", adjustment)
+	if doc.docstatus != 1:
+		frappe.throw(_("Consignor Adjustment {0} is not approved.").format(adjustment))
+	return post_adjustment_stock(doc)

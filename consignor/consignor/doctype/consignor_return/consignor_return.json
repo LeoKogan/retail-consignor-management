@@ -9,11 +9,13 @@
   "naming_series",
   "consignor",
   "return_date",
+  "return_warehouse",
   "status",
   "section_items",
   "items",
   "section_notes",
-  "remarks"
+  "remarks",
+  "consignor_adjustment"
  ],
  "fields": [
   {
@@ -40,12 +42,18 @@
    "reqd": 1
   },
   {
+   "fieldname": "return_warehouse",
+   "label": "Return Warehouse",
+   "fieldtype": "Link",
+   "options": "Warehouse"
+  },
+  {
    "default": "Draft",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Status",
-   "options": "Draft\nSubmitted",
+   "options": "Draft\nPending Consignor Approval\nApproved\nRejected\nCancelled",
    "reqd": 1
   },
   {
@@ -68,9 +76,17 @@
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks"
+  },
+  {
+   "fieldname": "consignor_adjustment",
+   "label": "Consignor Adjustment",
+   "fieldtype": "Link",
+   "options": "Consignor Adjustment",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
- "modified": "2026-08-22 00:00:00.000000",
+ "modified": "2026-12-27 20:40:00.000000",
  "modified_by": "Administrator",
  "module": "Consignor",
  "name": "Consignor Return",
