@@ -90,6 +90,10 @@ def get_context(context):
 
     # Sales trend (last 6 months for chart)
     context.sales_trend = get_sales_trend(consignor, 6)
+    context.sales_chart = {
+        "labels": [f"{m['month']} {m['year']}" for m in context.sales_trend],
+        "datasets": [{"values": [m["total"] for m in context.sales_trend]}],
+    }
 
     # Recent activity
     context.recent_sales = frappe.get_all(

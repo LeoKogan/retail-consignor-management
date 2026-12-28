@@ -13,9 +13,11 @@ def get_consignor_product_for_item(item_code):
 	# The custom field "item" on Consignor Product links to Item
 	return frappe.db.get_value(
 		"Consignor Product",
-		{"item": item_code, "approval_status": "Approved"},
+		# Any status: an edited product waits for approval again while it is still on sale.
+		{"item": item_code},
 		["name", "email_id", "consignor_rate", "product_sell_price", "sale_price"],
 		as_dict=True,
+		order_by="approval_status asc",  # Approved first, if several products share an Item
 	)
 
 

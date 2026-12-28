@@ -3,7 +3,7 @@ document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll(".cx-nav a").forEach(function (a) {
     var href = (a.getAttribute("href") || "").replace(/\/$/, "");
     if (!href) return;
-    if (path === href || (href !== "/consignor/home" && path.indexOf(href + "-detail") === 0)) {
+    if (path === href || (href !== "/consignor/home" && path.indexOf(href + "-detail") === 0 || path === href + "-edit")) {
       a.classList.add("cx-nav-active");
       a.setAttribute("aria-current", "page");
     }
@@ -21,4 +21,110 @@ document.addEventListener("DOMContentLoaded", function () {
       brand.setAttribute("href", "/consignor/home");
     }
   } catch (e) {}
+})();
+
+// Line charts: <div class="cx-line-chart" data-name="…" data-chart='{"labels": […], "datasets": [{"values": […]}]}'>
+(function () {
+  var NS = "http://www.w3.org/2000/svg";
+  var HEIGHT = 240, TOP = 12, BOTTOM = 28, LEFT = 64, RIGHT = 16;
+
+  function add(parent, tag, attributes, text) {
+    var node = document.createElementNS(NS, tag);
+    Object.keys(attributes).forEach(function (key) { node.setAttribute(key, attributes[key]); });
+    if (text !== undefined) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+  function money(value) {
+    return (value < 0 ? "-$" : "$") + Math.abs(value).toLocaleString("en-CA", {
+      minimumFractionDigits: value % 1 ? 2 : 0, maximumFractionDigits: 2
+    });
+  }
+  // Labels are 2026-12-28 for a day and 2026-12 for a month; others are shown as they are.
+  function period(label, long) {
+    var parts = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(label);
+    if (!parts) return label;
+    var options = { month: "short", timeZone: "UTC" };
+    if (parts[3]) options.day = "numeric";
+    if (long || !parts[3]) options.year = "numeric";
+    return new Date(Date.UTC(+parts[1], parts[2] - 1, +(parts[3] || 1))).toLocaleDateString("en-CA", options);
+  }
+  function step(range) {
+    var rough = range / 4, power = Math.pow(10, Math.floor(Math.log10(rough)));
+    return [1, 2, 5, 10].map(function (n) { return n * power; }).find(function (s) { return s >= rough; });
+  }
+
+  function draw(box) {
+    var data = JSON.parse(box.getAttribute("data-chart"));
+    var labels = data.labels, values = data.datasets[0].values, name = box.getAttribute("data-name");
+    var width = box.clientWidth;
+    if (!width || !labels.length) return;
+    box.textContent = "";
+
+    var high = Math.max.apply(null, values.concat(0)), low = Math.min.apply(null, values.concat(0));
+    var tick = step(high - low || 4);
+    high = Math.ceil(high / tick) * tick || tick * 4;
+    low = Math.floor(low / tick) * tick;
+    function x(i) { return labels.length === 1 ? (LEFT + width - RIGHT) / 2 : LEFT + i * (width - LEFT - RIGHT) / (labels.length - 1); }
+    function y(v) { return TOP + (high - v) * (HEIGHT - TOP - BOTTOM) / (high - low); }
+
+    var svg = add(box, "svg", { width: width, height: HEIGHT, role: "img", "aria-label": name + " over time. The figures are in the table on this page." });
+    for (var v = low; v <= high + tick / 2; v += tick) {
+      var zero = Math.abs(v) < tick / 2;
+      add(svg, "line", { x1: LEFT, x2: width - RIGHT, y1: y(v), y2: y(v), "class": zero ? "cx-axis" : "cx-gridline" });
+      add(svg, "text", { x: LEFT - 8, y: y(v) + 4, "text-anchor": "end" }, money(zero ? 0 : Number(v.toPrecision(12))));
+    }
+    var every = Math.max(1, Math.ceil(labels.length / Math.max(1, Math.floor((width - LEFT) / 80))));
+    for (var i = 0; i < labels.length; i += every) {
+      var edge = labels.length > 1 && i === labels.length - 1;
+      add(svg, "text", { x: x(i), y: HEIGHT - 8, "text-anchor": edge ? "end" : "middle" }, period(labels[i]));
+    }
+    add(svg, "polyline", { "class": "cx-line", points: values.map(function (value, n) { return x(n) + "," + y(value); }).join(" ") });
+    if (labels.length === 1) add(svg, "circle", { cx: x(0), cy: y(values[0]), r: 4, "class": "cx-dot" });
+
+    var guide = add(svg, "line", { y1: TOP, y2: HEIGHT - BOTTOM, "class": "cx-guide", visibility: "hidden" });
+    var dot = add(svg, "circle", { r: 4, "class": "cx-dot", visibility: "hidden" });
+    var tip = document.createElement("div");
+    tip.className = "cx-chart-tip";
+    tip.hidden = true;
+    var tipValue = tip.appendChild(document.createElement("strong"));
+    var tipLabel = tip.appendChild(document.createElement("span"));
+    box.appendChild(tip);
+
+    svg.addEventListener("pointermove", function (event) {
+      var at = event.clientX - svg.getBoundingClientRect().left;
+      var n = labels.length === 1 ? 0 : Math.round((at - LEFT) / (width - LEFT - RIGHT) * (labels.length - 1));
+      n = Math.max(0, Math.min(labels.length - 1, n));
+      guide.setAttribute("x1", x(n));
+      guide.setAttribute("x2", x(n));
+      dot.setAttribute("cx", x(n));
+      dot.setAttribute("cy", y(values[n]));
+      guide.setAttribute("visibility", "visible");
+      dot.setAttribute("visibility", "visible");
+      tipValue.textContent = money(values[n]);
+      tipLabel.textContent = period(labels[n], true);
+      tip.hidden = false;
+      var left = x(n) + 12;
+      if (left + tip.offsetWidth > width) left = x(n) - 12 - tip.offsetWidth;
+      tip.style.left = Math.max(0, left) + "px";
+    });
+    svg.addEventListener("pointerleave", function () {
+      tip.hidden = true;
+      guide.setAttribute("visibility", "hidden");
+      dot.setAttribute("visibility", "hidden");
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll(".cx-line-chart").forEach(function (box) {
+      var width = 0;
+      function redraw() {
+        if (box.clientWidth === width) return;
+        width = box.clientWidth;
+        draw(box);
+      }
+      redraw();
+      window.addEventListener("resize", redraw);
+    });
+  });
 })();

@@ -1,6 +1,7 @@
 # koganyyc01 portal-experience-v1
 import frappe
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
+from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.permissions import is_staff
 
 
@@ -15,6 +16,7 @@ def get_context(context):
         if not is_staff() and doc.email_id != consignor:
             frappe.throw("Not permitted", frappe.PermissionError)
         context.view = doc
+        context.rate = get_consignor_rate(doc)
         photos = []
         seen = set()
         if doc.product_image:
@@ -35,6 +37,8 @@ def get_context(context):
                 filters=filters,
                 fields=[
                     "name",
+                    "email_id",
+                    "consignor_rate",
                     "product_name",
                     "product_sku",
                     "sale_price",
@@ -51,3 +55,5 @@ def get_context(context):
             if consignor
             else []
         )
+        for product in context.products:
+            product.rate = get_consignor_rate(product)

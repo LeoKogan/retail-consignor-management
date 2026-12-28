@@ -8,18 +8,65 @@
   {% if not consignor_name %}
     <div class="cx-empty">Select a consignor.</div>
   {% else %}
-  <div class="cx-card">
-    <dl>
-      <dt class="cx-muted">Name</dt><dd><strong>{{ (doc.first_name or "") | e }} {{ (doc.last_name or "") | e }}</strong></dd>
-      <dt class="cx-muted">Code</dt><dd>{{ (doc.prefix or "") | e }}</dd>
-      <dt class="cx-muted">Brand</dt><dd>{{ (doc.brand_name or "") | e }}</dd>
-      <dt class="cx-muted">Email</dt><dd>{{ (doc.email_id or "") | e }}</dd>
-      <dt class="cx-muted">Phone</dt><dd>{{ (doc.phone_number or "") | e }}</dd>
-      <dt class="cx-muted">Rate</dt><dd>{{ (doc.consignor_rate or "") | e }}%</dd>
-      <dt class="cx-muted">Payment</dt><dd>{{ (doc.payment_method or "") | e }}</dd>
-      <dt class="cx-muted">Status</dt><dd>{{ (doc.contract_status or "") | e }}</dd>
-      <dt class="cx-muted">City</dt><dd>{{ (doc.city or "") | e }}, {{ (doc.province or "") | e }}</dd>
-    </dl>
+  <div class="cx-grid">
+    <div class="cx-tile"><span class="cx-muted">Account balance</span><div class="cx-stat">${{ "{:,.2f}".format(doc.account_balance or 0) }}</div></div>
+    {% if doc.store_credit %}<div class="cx-tile"><span class="cx-muted">Store credit</span><div class="cx-stat">${{ "{:,.2f}".format(doc.store_credit) }}</div></div>{% endif %}
+    <div class="cx-tile"><span class="cx-muted">Items in stock</span><div class="cx-stat">{{ stock_qty }}</div></div>
+    <div class="cx-tile"><span class="cx-muted">Stock value</span><div class="cx-stat">${{ "{:,.2f}".format(stock_value) }}</div></div>
+  </div>
+  <div class="cx-columns">
+    <div class="cx-card">
+      <h4>Personal information</h4>
+      <dl>
+        <dt class="cx-muted">Name</dt><dd><strong>{{ ((doc.first_name or "") ~ " " ~ (doc.last_name or "")) | e }}</strong></dd>
+        <dt class="cx-muted">Email</dt><dd>{{ (doc.email_id or "-") | e }}</dd>
+        <dt class="cx-muted">Phone</dt><dd>{{ (doc.phone_number or doc.mobile_number or "-") | e }}</dd>
+        {% if doc.company_name %}<dt class="cx-muted">Company</dt><dd>{{ doc.company_name | e }}</dd>{% endif %}
+      </dl>
+    </div>
+    <div class="cx-card">
+      <h4>Brand</h4>
+      <dl>
+        <dt class="cx-muted">Brand name</dt><dd>{{ (doc.brand_name or "-") | e }}</dd>
+        <dt class="cx-muted">Consignor code</dt><dd>{{ (doc.prefix or "-") | e }}</dd>
+        {% if doc.consignor_category %}<dt class="cx-muted">Category</dt><dd>{{ doc.consignor_category | e }}</dd>{% endif %}
+        {% if doc.brand_description %}<dt class="cx-muted">Description</dt><dd>{{ doc.brand_description | truncate(150) | e }}</dd>{% endif %}
+      </dl>
+    </div>
+    <div class="cx-card">
+      <h4>Address</h4>
+      <dl>
+        {% if doc.address %}<dt class="cx-muted">Street</dt><dd>{{ doc.address | e }}</dd>{% endif %}
+        <dt class="cx-muted">City</dt><dd>{{ (doc.city or "-") | e }}{% if doc.province %}, {{ doc.province | e }}{% endif %}</dd>
+        {% if doc.postal_code %}<dt class="cx-muted">Postal code</dt><dd>{{ doc.postal_code | e }}</dd>{% endif %}
+      </dl>
+    </div>
+    <div class="cx-card">
+      <h4>Contract and rate</h4>
+      <dl>
+        <dt class="cx-muted">Consignor rate</dt><dd><strong>{{ "%g" | format(rate) }}%</strong></dd>
+        <dt class="cx-muted">Contract status</dt><dd>{{ (doc.contract_status or "-") | e }}</dd>
+        {% if doc.contract_start_date %}<dt class="cx-muted">Contract start</dt><dd>{{ frappe.utils.formatdate(doc.contract_start_date, "medium") }}</dd>{% endif %}
+        {% if doc.contract_end_date %}<dt class="cx-muted">Contract end</dt><dd>{{ frappe.utils.formatdate(doc.contract_end_date, "medium") }}</dd>{% endif %}
+      </dl>
+    </div>
+    <div class="cx-card">
+      <h4>Payment</h4>
+      <dl>
+        <dt class="cx-muted">Payment method</dt><dd>{{ (doc.payment_method or "-") | e }}</dd>
+        {% if doc.e_transfer_email %}<dt class="cx-muted">E-transfer email</dt><dd>{{ doc.e_transfer_email | e }}</dd>{% endif %}
+        <dt class="cx-muted">Collects GST</dt><dd>{% if doc.gst == "yes" %}Yes{% if doc.gst_number %} ({{ doc.gst_number | e }}){% endif %}{% else %}No{% endif %}</dd>
+      </dl>
+    </div>
+    {% if doc.website or doc.instagram %}
+    <div class="cx-card">
+      <h4>Online</h4>
+      <dl>
+        {% if doc.website %}<dt class="cx-muted">Website</dt><dd>{% if website_url %}<a href="{{ website_url | e }}" target="_blank" rel="noopener">{{ doc.website | e }}</a>{% else %}{{ doc.website | e }}{% endif %}</dd>{% endif %}
+        {% if doc.instagram %}<dt class="cx-muted">Instagram</dt><dd>{{ doc.instagram | e }}</dd>{% endif %}
+      </dl>
+    </div>
+    {% endif %}
   </div>
   {% if can_see_emails %}
   <h3>Emails</h3>

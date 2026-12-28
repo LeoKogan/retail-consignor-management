@@ -159,7 +159,7 @@ class DB:
 	def get_single_value(self, doctype, field):
 		return self.s.singles.get((doctype, field))
 
-	def get_value(self, doctype, filters, field="name", as_dict=False, for_update=False):
+	def get_value(self, doctype, filters, field="name", as_dict=False, for_update=False, order_by=None):
 		rows = self.s.find(doctype, filters)
 		if not rows:
 			return None
@@ -226,6 +226,8 @@ def make_frappe():
 	utils.today = utils.nowdate
 	utils.escape_html = html.escape
 	utils.getdate = lambda value: datetime.date.fromisoformat(str(value))
+	utils.add_days = lambda value, days: utils.getdate(value) + datetime.timedelta(days=days)
+	utils.get_first_day = lambda value: utils.getdate(value).replace(day=1)
 	utils.date_diff = lambda a, b: (utils.getdate(a) - utils.getdate(b)).days
 	f.utils = utils
 
@@ -747,6 +749,27 @@ class EmailThreadTests(OfflineTest):
 		self.assertEqual([m.name for m in everything], ["SENT", "RECEIVED", "STAFF", "LINKED"])
 		self.assertEqual(nobody, [])
 		self.assertEqual(own[0].body, "Hello <you>\nBye")
+
+
+class SalesChartTests(OfflineTest):
+	def test_every_period_is_on_the_line(self):
+		report = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
+		)
+		rows = [D(sale_date="2026-12-01", retail_amount=10), D(sale_date="2026-12-03", retail_amount=5),
+		        D(sale_date="2026-12-03", retail_amount=2.5)]
+		self.assertEqual(
+			report.sales_over_time(rows, "2026-12-01", "2026-12-04"),
+			(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"], [10, 0, 7.5, 0]),
+		)
+		labels, amounts = report.sales_over_time(rows, "2026-08-15", "2026-12-31")
+		self.assertEqual(labels, ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"])
+		self.assertEqual(amounts, [0, 0, 0, 0, 17.5])
+
+	def test_sale_is_recorded_while_an_edited_product_waits_for_approval(self):
+		self.consignment(stock=5)
+		self.s.find("Consignor Product", "SKU-1")[0]["approval_status"] = "Pending Manager Approval"
+		self.assertEqual(self.pos.get_consignor_product_for_item("SKU-1").name, "SKU-1")
 
 
 class PortalStyleTests(unittest.TestCase):

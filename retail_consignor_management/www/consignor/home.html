@@ -71,17 +71,8 @@
 
   {% if sales_trend %}
   <div class="cx-card">
-    <h3>Sales in the last 6 months</h3>
-    <div class="cx-chart">
-      {% set max_sale = sales_trend|map(attribute='total')|max or 1 %}
-      {% for month in sales_trend %}
-      <div class="cx-chart-bar">
-        <span>${{ "{:,.0f}".format(month.total) }}</span>
-        <div class="cx-bar-area"><div class="cx-bar" style="height:{{ [(month.total / max_sale * 100)|int, 0]|max }}%"></div></div>
-        <span class="cx-muted">{{ month.month }}</span>
-      </div>
-      {% endfor %}
-    </div>
+    <h4>Consignor share of sales, last 6 months</h4>
+    <div class="cx-line-chart" data-name="Consignor share of sales" data-chart="{{ sales_chart | json | e }}"></div>
   </div>
   {% endif %}
 

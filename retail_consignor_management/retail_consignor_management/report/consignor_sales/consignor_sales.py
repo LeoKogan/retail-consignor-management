@@ -5,7 +5,7 @@
 
 import frappe
 from frappe import _
-from frappe.utils import flt, get_first_day, getdate, today
+from frappe.utils import add_days, flt, get_first_day, getdate, today
 
 # Roles that may see every consignor. Anyone else is limited to their own Store Consignor.
 ALL_CONSIGNOR_ROLES = {"System Manager", "Consignor Manager", "Store Manager", "Sales Associate"}
@@ -61,7 +61,9 @@ def execute(filters=None):
 		as_dict=True,
 	)
 
-	# Submitted ERPNext sales invoices for Items linked to consignor products.
+	# Submitted ERPNext sales of Items linked to consignor products. Closing the till merges
+	# POS Invoices into a consolidated Sales Invoice, so that one is left out: the POS Invoices
+	# are there from the moment of sale and keep their own date.
 	inv_conditions = ["si.docstatus = 1", "si.posting_date between %(from_date)s and %(to_date)s"]
 	if consignor:
 		inv_conditions.append("cp.email_id = %(consignor)s")
@@ -69,19 +71,24 @@ def execute(filters=None):
 		inv_conditions.append("sii.warehouse = %(outlet)s")
 	if filters.get("product"):
 		inv_conditions.append("cp.name = %(product)s")
-	invoice_sql = '''
-		select si.posting_date as sale_date, cp.product_sku as sku, cp.product_name,
-			sii.qty as quantity, sii.net_rate as unit_price,
-			sii.warehouse as outlet, cp.email_id as consignor,
-			ifnull(sc.consignor_rate, 0) as consignor_rate
-		from `tabSales Invoice Item` sii
-		join `tabSales Invoice` si on si.name = sii.parent
-		join `tabConsignor Product` cp on cp.item = sii.item_code
-		left join `tabStore Consignor` sc on sc.name = cp.email_id
-		where ''' + " and ".join(inv_conditions) + '''
-		order by si.posting_date, cp.product_sku
-	'''
-	invoice_rows = frappe.db.sql(invoice_sql, values, as_dict=True)
+	invoice_rows = []
+	for doctype, extra in (("POS Invoice", ""), ("Sales Invoice", " and ifnull(si.is_consolidated, 0) = 0")):
+		invoice_rows += frappe.db.sql(
+			f"""
+			select si.posting_date as sale_date, cp.product_sku as sku, cp.product_name,
+				sii.qty as quantity, sii.net_rate as unit_price,
+				sii.warehouse as outlet, cp.email_id as consignor,
+				ifnull(sc.consignor_rate, 0) as consignor_rate
+			from `tab{doctype} Item` sii
+			join `tab{doctype}` si on si.name = sii.parent
+			join `tabConsignor Product` cp on cp.item = sii.item_code
+			left join `tabStore Consignor` sc on sc.name = cp.email_id
+			where {" and ".join(inv_conditions)}{extra}
+			order by si.posting_date, cp.product_sku
+			""",
+			values,
+			as_dict=True,
+		)
 	rows = sorted(list(rows) + list(invoice_rows), key=lambda r: (str(r.sale_date), str(r.sku or "")))
 
 	data = []
@@ -99,18 +106,15 @@ def execute(filters=None):
 		{"label": _("Retail Amount"), "fieldname": "retail_amount", "fieldtype": "Currency", "width": 120},
 		{"label": _("Consignor %"), "fieldname": "consignor_rate", "fieldtype": "Percent", "width": 100},
 		{"label": _("Consignor Share"), "fieldname": "consignor_share", "fieldtype": "Currency", "width": 130},
-		{"label": _("Outlet"), "fieldname": "outlet", "fieldtype": "Data", "width": 110},
+		{"label": _("Store"), "fieldname": "outlet", "fieldtype": "Data", "width": 110},
 	]
 	if not allowed:
 		columns.insert(1, {"label": _("Consignor"), "fieldname": "consignor", "fieldtype": "Link", "options": "Store Consignor", "width": 200})
 
-	by_day = {}
-	for r in data:
-		k = str(r.sale_date)
-		by_day[k] = flt(by_day.get(k, 0) + r.retail_amount, 2)
+	labels, amounts = sales_over_time(data, from_date, to_date)
 	chart = {
-		"data": {"labels": list(by_day.keys()), "datasets": [{"name": _("Retail Amount"), "values": list(by_day.values())}]},
-		"type": "bar",
+		"data": {"labels": labels, "datasets": [{"name": _("Retail Amount"), "values": amounts}]},
+		"type": "line",
 	}
 	totals = get_totals(data)
 	summary = [
@@ -127,3 +131,21 @@ def get_totals(data):
 		"retail_amount": flt(sum(r.retail_amount for r in data), 2),
 		"consignor_share": flt(sum(r.consignor_share for r in data), 2),
 	}
+
+
+# Longer date ranges are drawn by month instead of by day.
+MAX_DAILY_POINTS = 92
+
+
+def sales_over_time(data, from_date, to_date):
+	"""Retail amount for every day or month in the range. Periods without sales are zero, not left out."""
+	from_date, to_date = getdate(from_date), getdate(to_date)
+	length = 10 if (to_date - from_date).days < MAX_DAILY_POINTS else 7
+	amounts, day = {}, from_date
+	while day <= to_date:
+		amounts[str(day)[:length]] = 0
+		day = getdate(add_days(day, 1))
+	for row in data:
+		period = str(row.sale_date)[:length]
+		amounts[period] = flt(amounts.get(period, 0) + row.retail_amount, 2)
+	return list(amounts), list(amounts.values())

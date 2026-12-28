@@ -137,6 +137,7 @@ website_route_rules = [
 	{"from_route": "/consignor-details", "to_route": "consignor_details"},
 	{"from_route": "/consignor-products", "to_route": "consignor_products"},
 	{"from_route": "/consignor-products-create", "to_route": "consignor_products_create"},
+	{"from_route": "/consignor-products-edit", "to_route": "consignor_products_edit"},
 	{"from_route": "/consignor-dropoff", "to_route": "consignor_dropoff"},
 	{"from_route": "/consignor-return", "to_route": "consignor_return"},
 	{"from_route": "/consignor-adjustments", "to_route": "consignor_adjustments"},
@@ -149,10 +150,10 @@ website_route_rules = [
 
 # Portal website assets
 web_include_css = [
-	"/assets/retail_consignor_management/css/consignor_portal.css?v=2"
+	"/assets/retail_consignor_management/css/consignor_portal.css?v=3"
 ]
 web_include_js = [
-	"/assets/retail_consignor_management/js/consignor_portal.js?v=2"
+	"/assets/retail_consignor_management/js/consignor_portal.js?v=3"
 ]
 
 

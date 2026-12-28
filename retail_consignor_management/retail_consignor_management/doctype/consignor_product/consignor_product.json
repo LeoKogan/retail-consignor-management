@@ -16,6 +16,11 @@
   "original_price",
   "product_sell_price",
   "discount_percent",
+  "manual_pricing_section",
+  "use_manual_pricing",
+  "manual_price_override",
+  "manual_discount_percent",
+  "manual_discount_expiry",
   "consignor_rate",
   "brand",
   "email_id",
@@ -124,6 +129,41 @@
    "label": "Current Discount %",
    "read_only": 1,
    "description": "Applied discount percentage from tiered pricing"
+  },
+  {
+   "fieldname": "manual_pricing_section",
+   "fieldtype": "Section Break",
+   "label": "Manual Price Override",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "use_manual_pricing",
+   "fieldtype": "Check",
+   "label": "Use Manual Pricing",
+   "default": "0",
+   "description": "Override automatic tiered discounts with manual pricing"
+  },
+  {
+   "fieldname": "manual_price_override",
+   "fieldtype": "Currency",
+   "label": "Manual Sale Price",
+   "precision": "2",
+   "depends_on": "use_manual_pricing",
+   "description": "Set a specific sale price (overrides automatic discounts)"
+  },
+  {
+   "fieldname": "manual_discount_percent",
+   "fieldtype": "Percent",
+   "label": "Manual Discount %",
+   "depends_on": "eval:doc.use_manual_pricing && !doc.manual_price_override",
+   "description": "Apply a manual discount percentage"
+  },
+  {
+   "fieldname": "manual_discount_expiry",
+   "fieldtype": "Date",
+   "label": "Discount Expiry Date",
+   "depends_on": "use_manual_pricing",
+   "description": "Leave blank for permanent discount"
   },
   {
    "fetch_from": "email_id.consignor_rate",
