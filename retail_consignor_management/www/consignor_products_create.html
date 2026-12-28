@@ -143,6 +143,7 @@
     var label=document.createElement("label"), input=document.createElement("input");
     label.textContent="Values: value1, value2, value3 ";
     input.className="option-values";
+    input.required=true;
     input.value=option.values.join(", ");
     input.placeholder=[1, 2, 3].map(function(n){ return name+n; }).join(", ");
     input.addEventListener("change", drawVariants);
