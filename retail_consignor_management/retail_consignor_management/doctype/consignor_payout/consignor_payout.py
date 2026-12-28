@@ -59,14 +59,13 @@ class ConsignorPayout(Document):
     def create_ledger_entry(self):
         """Create a ledger entry for the payout."""
         entry_type = "Store Credit" if self.payout_as_store_credit else "Payout"
-        amount = self.total_credit_applied if self.payout_as_store_credit else self.payout_amount
 
         frappe.get_doc({
             "doctype": "Consignor Ledger Entry",
             "consignor": self.consignor,
             "entry_type": entry_type,
-            "debit": self.payout_amount,
-            "description": f"Payout via {self.payment_method}" + (
+            "amount": -flt(self.payout_amount),  # Negative as it's a deduction
+            "remarks": f"Payout via {self.payment_method}" + (
                 f" (includes ${self.store_credit_bonus:.2f} bonus)" if self.payout_as_store_credit else ""
             ),
             "reference_doctype": "Consignor Payout",
@@ -111,13 +110,13 @@ def _names(names):
 
 
 def _rows(names, kind):
-    wanted = "e-transfer" if kind == "etransfer" else "EFT"
+    wanted = "e-Transfer" if kind == "etransfer" else "Direct Deposit"
     rows = frappe.get_all(
         "Consignor Payout",
         filters={"name": ["in", names]},
         fields=[
-            "name", "consignor_name", "period", "payment_method", "amount",
-            "etransfer_email", "etransfer_code", "bank_institution", "bank_transit", "bank_account",
+            "name", "consignor_name", "payout_date", "payment_method", "payout_amount",
+            "etransfer_email", "bank_institution", "bank_transit", "bank_account",
         ],
         order_by="consignor_name asc",
     )
@@ -128,7 +127,7 @@ def _rows(names, kind):
         frappe.throw(
             "These ticked rows are not {0} and were not included: {1}".format(wanted, ", ".join(wrong))
         )
-    zero = [r.consignor_name for r in rows if float(r.amount or 0) <= 0]
+    zero = [r.consignor_name for r in rows if float(r.payout_amount or 0) <= 0]
     if zero:
         frappe.throw("These ticked rows have no payout amount: " + ", ".join(zero))
     return rows
@@ -143,9 +142,10 @@ def _xlsx(rows):
     data = [header]
     for i, r in enumerate(rows, start=1):
         name = (r.consignor_name or "")[:30]
+        payout_month = frappe.utils.formatdate(r.payout_date, "MMMM YYYY") if r.payout_date else ""
         data.append([
             "C",
-            round(float(r.amount), 2),
+            round(float(r.payout_amount), 2),
             name,
             "X{0}{1:03d}".format(frappe.utils.now_datetime().strftime("%y-%m"), i),
             "",
@@ -153,8 +153,8 @@ def _xlsx(rows):
             "EMT",
             r.etransfer_email or "",
             "Password Given:",
-            r.etransfer_code or "",
-            "{0} Payment for consignment products sold by {1}".format(r.period, r.consignor_name),
+            "",  # Security answer left blank for user to fill
+            "{0} Payment for consignment products sold by {1}".format(payout_month, r.consignor_name),
         ])
 
     def cell(col, row, value):
@@ -203,7 +203,7 @@ def _eft(rows):
     lines = [header["record_a"], header["record_y"]]
     total_cents = 0
     for i, r in enumerate(rows, start=1):
-        cents = int(round(float(r.amount) * 100))
+        cents = int(round(float(r.payout_amount) * 100))
         total_cents += cents
         name = (r.consignor_name or "")[:30]
         ref = "X{0}{1:03d}".format(frappe.utils.now_datetime().strftime("%y-%m"), i)
