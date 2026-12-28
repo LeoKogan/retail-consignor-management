@@ -153,12 +153,12 @@ def validate_variant(doc, options):
 			)
 
 
-def create_variant(main, values, sku, price, barcode=None):
+def create_variant(main, values, sku, price, barcode=None, keep_sku=False):
 	"""Add one variant to a main product. It waits for approval like any new product."""
 	names, values = list(get_options(main)), [cstr(v).strip() for v in values or []]
 	if len(names) != len(values):
 		frappe.throw(_("Give the variant a value for: {0}.").format(", ".join(names)))
-	return frappe.get_doc(
+	variant = frappe.get_doc(
 		{
 			"doctype": "Consignor Product",
 			"variant_of": main.name,
@@ -180,7 +180,9 @@ def create_variant(main, values, sku, price, barcode=None):
 				for f in ("email_id", "consignor_code", "consignor_prefix", "brand", "description", "product_description")
 			},
 		}
-	).insert()
+	)
+	variant.flags.keep_sku = keep_sku
+	return variant.insert()
 
 
 def decide_waiting_variants(main):

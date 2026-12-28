@@ -2,7 +2,7 @@
 <details class="cx-order" id="product-import">
   <summary><strong>Import products from a file</strong></summary>
   <div class="cx-order-body">
-    <p class="cx-muted">Use a CSV or Excel file with the columns Name, SKU, Price and Description. Barcode is optional.{% if sku_code %} Every SKU starts with {{ sku_code | e }}-, which is added if you leave it out.{% endif %} New products wait for manager approval.</p>
+    <p class="cx-muted">Use a CSV or Excel file with the columns Name, SKU, Price and Description. Barcode is optional.{% if is_manager %} SKUs are kept exactly as they are in the file, so products can keep the labels they have.{% elif sku_code %} Every SKU starts with {{ sku_code | e }}-, which is added if you leave it out.{% endif %} New products wait for manager approval.</p>
     <p class="cx-muted">For a product with variants, add one row for the product and one for each variant. On the variant rows, put the product's SKU under Variant Of, and write the Options as Size: S; Color: Red. The options are {% for o in option_list %}{{ o.name | e }}{% if o["values"] %} ({{ o["values"] | join(", ") | e }}){% else %} (any value){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
     <div class="cx-import">
       <label for="product-file">File</label>

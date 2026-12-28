@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 
 from retail_consignor_management.order_import import _text
-from retail_consignor_management.sku import with_consignor_code
+from retail_consignor_management.sku import add_code, get_consignor_code, with_consignor_code
 from retail_consignor_management.variants import get_options, match_options
 
 MAX_PRODUCTS = 300
@@ -40,14 +40,29 @@ def _options(text):
 	return options or None
 
 
-def match_products(rows, consignor):
-	"""Return (products, errors). Each product holds its variants."""
+def match_products(rows, consignor, keep_sku=False):
+	"""Return (products, errors). Each product holds its variants. `keep_sku` leaves the SKUs as written."""
 	header = [_text(cell).lower() for cell in (rows[0] if rows else [])]
 	columns = {
 		field: next((header.index(h) for h in headers if h in header), None) for field, headers in COLUMNS.items()
 	}
 	if any(columns[field] is None for field in REQUIRED):
 		return [], [_("The first row must have the column names Name, SKU, Price and Description.")]
+
+	in_file = {
+		_text(row[columns["sku"]]).lower() for row in rows[1:] if columns["sku"] < len(row)
+	}
+
+	def write_sku(sku):
+		return sku[:140] if keep_sku else with_consignor_code(sku, consignor)
+
+	def find_main(sku):
+		"""The product a variant belongs to, which may have the code although the file leaves it out."""
+		if keep_sku and sku.lower() not in in_file and not _get_existing(sku, consignor):
+			with_code = add_code(sku, get_consignor_code(consignor))
+			if _get_existing(with_code, consignor):
+				return with_code
+		return write_sku(sku)
 
 	products, variants, errors, skus, barcodes = {}, [], [], set(), set()
 	count = 0
@@ -66,7 +81,7 @@ def match_products(rows, consignor):
 		if not line["sku"]:
 			fail(_("the SKU is missing."))
 			continue
-		sku = with_consignor_code(line["sku"], consignor)
+		sku = write_sku(line["sku"])
 		if sku.lower() in skus:
 			fail(_("SKU {0} is in the file twice.").format(sku))
 			continue
@@ -95,7 +110,7 @@ def match_products(rows, consignor):
 			if not options:
 				fail(_("write the options of a variant as Size: S; Color: Red."))
 				continue
-			main = with_consignor_code(line["variant_of"], consignor)
+			main = find_main(line["variant_of"])
 			existing = _get_existing(main, consignor)
 			options, error = match_options(options, known=existing["options"] if existing else ())
 			if error:

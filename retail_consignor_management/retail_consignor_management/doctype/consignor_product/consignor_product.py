@@ -32,10 +32,15 @@ MANAGER_FIELDS = (
 PRICE_FIELDS = ("sale_price", "product_sell_price", "original_price")
 
 
+def keeps_sku(doc):
+	"""Products that staff import keep the SKU they have, here and in Data Import. By hand, the code is always added."""
+	return bool(doc.flags.keep_sku or (frappe.flags.in_import and is_manager()))
+
+
 class ConsignorProduct(Document):
 	def before_insert(self):
 		# Before the product is named after its SKU. Products made before this rule keep their SKU.
-		if self.product_sku and self.email_id:
+		if self.product_sku and self.email_id and not keeps_sku(self):
 			self.product_sku = with_consignor_code(self.product_sku, self.email_id)
 		if not self.approval_status:
 			self.approval_status = "Pending Manager Approval"
@@ -46,7 +51,7 @@ class ConsignorProduct(Document):
 		check_rate_change(self)
 		check_manager_changes(self)
 		validate_variants(self)
-		if not self.is_new() and self.email_id and self.product_sku and self.has_value_changed("product_sku"):
+		if not self.is_new() and self.email_id and self.product_sku and self.has_value_changed("product_sku") and not keeps_sku(self):
 			self.product_sku = with_consignor_code(self.product_sku, self.email_id)
 		if not 0 <= flt(self.discount_request) < 100:
 			frappe.throw(_("The discount must be more than 0% and less than 100%."))
