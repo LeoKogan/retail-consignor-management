@@ -1,0 +1,149 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+{% include "includes/portal_style.html" ignore missing %}
+<div class="cx-wrap">
+{% include "includes/portal_nav.html" ignore missing %}
+{% include "includes/consignor_picker.html" ignore missing %}
+
+  {% if not can_create_product %}
+  <div class="cx-empty">Your role cannot create products. Ask a store manager or use a consignor login.</div>
+{% else %}
+<div class="cx-toolbar">
+    <div>
+      <h2>Create product</h2>
+      <p class="cx-muted">New products start as <strong>Pending Manager Approval</strong>. Name, SKU, description, and retail price are required. Add one or more pictures — the first becomes the main image.</p>
+    </div>
+  </div>
+
+  <form id="new-product" class="cx-card">
+    <label>Name</label><input name="product_name" required>
+    <label>SKU</label><input name="product_sku" required>
+    <label>Retail price</label><input name="retail_price" type="number" step="0.01" min="0" required>
+    <label>Description</label><textarea name="description" rows="4" required></textarea>
+    <label>Pictures</label>
+    <input id="product-photos" name="photos" type="file" accept="image/*" multiple>
+    <p class="cx-muted" style="margin-top:6px">You can select multiple images at once.</p>
+    <div id="photo-preview" class="cx-grid" style="margin-top:10px"></div>
+    <p id="upload-status" class="cx-muted" style="display:none;margin-top:8px"></p>
+    <p style="margin-top:1rem"><button class="cx-btn" type="submit" id="save-product">Save</button></p>
+  </form>
+</div>
+<script>
+(function(){
+  var input=document.getElementById("product-photos");
+  var preview=document.getElementById("photo-preview");
+  var chosen=[];
+
+  function refreshPreview(){
+    preview.innerHTML="";
+    chosen.forEach(function(file, idx){
+      var url=URL.createObjectURL(file);
+      var card=document.createElement("div");
+      card.style.cssText="border:1px solid #d1d8dd;border-radius:8px;padding:8px;background:#fff";
+      card.innerHTML='<img src="'+url+'" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:6px;display:block">'+
+        '<div class="cx-muted" style="margin-top:6px;font-size:11px">'+(idx===0?"Main · ":"")+file.name+'</div>'+
+        '<button type="button" class="cx-btn cx-btn-secondary" data-idx="'+idx+'" style="margin-top:6px;width:100%">Remove</button>';
+      preview.appendChild(card);
+    });
+    preview.querySelectorAll("button[data-idx]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        chosen.splice(Number(btn.getAttribute("data-idx")), 1);
+        refreshPreview();
+      });
+    });
+  }
+
+  input.addEventListener("change", function(){
+    Array.prototype.forEach.call(input.files||[], function(f){ chosen.push(f); });
+    input.value="";
+    refreshPreview();
+  });
+
+  function uploadFile(file, doctype, docname){
+    return new Promise(function(resolve, reject){
+      var fd=new FormData();
+      fd.append("file", file, file.name);
+      fd.append("is_private", "0");
+      fd.append("doctype", doctype);
+      fd.append("docname", docname);
+      fd.append("folder", "Home");
+      var xhr=new XMLHttpRequest();
+      xhr.open("POST", "/api/method/upload_file");
+      xhr.setRequestHeader("X-Frappe-CSRF-Token", frappe.csrf_token);
+      xhr.onload=function(){
+        try{
+          var r=JSON.parse(xhr.responseText);
+          if(xhr.status>=200 && xhr.status<300 && r.message){ resolve(r.message); }
+          else { reject((r && (r._error_message||r.message)) || xhr.responseText); }
+        }catch(err){ reject(err); }
+      };
+      xhr.onerror=function(){ reject("Upload failed"); };
+      xhr.send(fd);
+    });
+  }
+
+  function attachPhoto(product, fileUrl, asMain){
+    return new Promise(function(resolve, reject){
+      frappe.call({
+        method:"consignor.portal.attach_product_photo",
+        args:{ product:product, file_url:fileUrl, as_main: asMain ? 1 : 0 },
+        callback:function(r){ resolve(r && r.message); },
+        error:function(err){ reject(err); }
+      });
+    });
+  }
+
+  frappe.ready(function(){
+    var form=document.getElementById("new-product");
+    var statusEl=document.getElementById("upload-status");
+    var btn=document.getElementById("save-product");
+    form.addEventListener("submit", function(e){
+      e.preventDefault();
+      btn.disabled=true;
+      statusEl.style.display="block";
+      statusEl.textContent="Saving product…";
+      frappe.call({
+        method:"consignor.portal.create_product",
+        args:{
+          product_name:form.product_name.value,
+          product_sku:form.product_sku.value,
+          retail_price:form.retail_price.value,
+          sale_price:form.retail_price.value,
+          description:form.description.value
+        },
+        callback:function(r){
+          if(!(r.message && r.message.name)){
+            btn.disabled=false;
+            statusEl.textContent="Could not create product.";
+            return;
+          }
+          var name=r.message.name;
+          var chain=Promise.resolve();
+          chosen.forEach(function(file, idx){
+            chain=chain.then(function(){
+              statusEl.textContent="Uploading picture "+(idx+1)+" of "+chosen.length+"…";
+              return uploadFile(file, "Consignor Product", name).then(function(fileDoc){
+                var url=(fileDoc && (fileDoc.file_url||fileDoc)) || "";
+                return attachPhoto(name, url, idx===0);
+              });
+            });
+          });
+          chain.then(function(){
+            window.location="/consignor-products?name="+encodeURIComponent(name);
+          }).catch(function(err){
+            console.error(err);
+            frappe.msgprint("Product saved, but a picture upload failed. You can add photos from the product page.");
+            window.location="/consignor-products?name="+encodeURIComponent(name);
+          });
+        },
+        error:function(){
+          btn.disabled=false;
+          statusEl.style.display="none";
+        }
+      });
+    });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

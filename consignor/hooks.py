@@ -9,9 +9,17 @@ app_license = "MIT"
 
 # koganyyc01 / 2026-08-22 — portal foundation hooks
 
+before_install = "consignor.install.before_install"
+before_migrate = "consignor.install.before_migrate"
 after_install = "consignor.install.after_install"
 after_migrate = "consignor.install.after_migrate"
+after_sync = "consignor.install.after_sync"
 
+update_website_context = "consignor.portal.update_website_context"
+
+required_apps = ["frappe", "erpnext"]
+
+# Only the Consignor role lands here. Staff home pages belong to the retail app.
 role_home_page = {
     "Consignor": "consignor/home"
 }
@@ -23,7 +31,8 @@ permission_query_conditions = {
     "Consignor Sales Report": "consignor.permissions.pqc_sales_report",
     "Consignor Return": "consignor.permissions.pqc_return",
     "Consignor Ledger Entry": "consignor.permissions.pqc_ledger",
-    "Consignor Payment": "consignor.permissions.pqc_payment",
+    "Consignor Adjustment": "consignor.permissions.pqc_adjustment",
+    "Consignor Product Sale": "consignor.permissions.pqc_product_sale",
 }
 
 has_permission = {
@@ -33,5 +42,120 @@ has_permission = {
     "Consignor Sales Report": "consignor.permissions.has_permission",
     "Consignor Return": "consignor.permissions.has_permission",
     "Consignor Ledger Entry": "consignor.permissions.has_permission",
-    "Consignor Payment": "consignor.permissions.has_permission",
+    "Consignor Adjustment": "consignor.permissions.has_permission",
+    "Consignor Product Sale": "consignor.permissions.has_permission",
+}
+
+# Fixtures moved here from the retail app (LeoKogan/retail):
+# Custom Fields Item.product_id (permanent Lightspeed/Shopify product reference),
+# Consignor Product.item and Consignor Product.product_id; Property Setters so
+# Item is named from item_code (SKU) and searchable by product_id, the hidden
+# legacy Consignor Product.vend_product_id, and Consignor Product search fields.
+# Export only these records. Do not export unrelated Custom Fields from the site.
+fixtures = [
+    {
+        "dt": "Custom Field",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Item-product_id",
+                    "Consignor Product-item",
+                    "Consignor Product-product_id",
+                    "Consignor Dropoff-custom_target_warehouse",
+                    "Consignor Dropoff-custom_stock_entry",
+                    "Consignor Adjustment-custom_source_warehouse",
+                    "Consignor Adjustment-custom_stock_entry",
+                    "Stock Entry-custom_dropoff",
+                    "Stock Entry-custom_consignor_adjustment",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Property Setter",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Item-main-autoname",
+                    "Item-main-search_fields",
+                    "Consignor Product-vend_product_id-hidden",
+                    "Consignor Product-main-search_fields",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Notification",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "New Consignor Application",
+                    "Consignment Application Confirmation",
+                    "Consignor Applicant Replied",
+                    "Consignor Applicant Rejected",
+                ],
+            ]
+        ],
+    },
+]
+
+website_route_rules = [
+	{"from_route": "/consignor-details", "to_route": "consignor_details"},
+	{"from_route": "/consignor-products", "to_route": "consignor_products"},
+	{"from_route": "/consignor-products-create", "to_route": "consignor_products_create"},
+	{"from_route": "/consignor-dropoff", "to_route": "consignor_dropoff"},
+	{"from_route": "/consignor-return", "to_route": "consignor_return"},
+	{"from_route": "/consignor-adjustments", "to_route": "consignor_adjustments"},
+	{"from_route": "/consignor-ledger", "to_route": "consignor_ledger"},
+	{"from_route": "/consignor-sales", "to_route": "consignor_sales"},
+	{"from_route": "/consignor-monthly-report", "to_route": "consignor_monthly_report"},
+	{"from_route": "/consignor-monthly-report-detail/<report_number>", "to_route": "consignor_monthly_report"},
+	{"from_route": "/consignor-product-sales", "to_route": "consignor_sales"},
+]
+
+# Portal website assets
+web_include_css = [
+	"/assets/consignor/css/consignor_portal.css"
+]
+web_include_js = [
+	"/assets/consignor/js/consignor_portal.js"
+]
+
+
+# Consignment drop-offs and returns. Posting ERPNext stock is enabled in
+# Consignor Settings or with the site_config flag dropoff_posts_stock.
+# POS/Sales Invoice integration: post consignment sales to the consignor ledger.
+doc_events = {
+	"Consignor Dropoff": {
+		"before_validate": "consignor.consignment_dropoff.set_default_dropoff_warehouse",
+		"on_submit": "consignor.consignment_dropoff.post_dropoff_stock",
+		"on_cancel": "consignor.consignment_dropoff.reverse_dropoff_stock",
+	},
+	"Consignor Adjustment": {
+		"before_validate": "consignor.consignment_dropoff.set_default_adjustment_warehouse",
+		"on_submit": "consignor.consignment_dropoff.post_adjustment_stock",
+		"on_cancel": "consignor.consignment_dropoff.reverse_adjustment_stock",
+	},
+	"Company": {
+		"after_insert": "consignor.install.on_company_created",
+	},
+	"POS Invoice": {
+		"on_submit": "consignor.pos_integration.on_pos_invoice_submit",
+		"on_cancel": "consignor.pos_integration.on_pos_invoice_cancel",
+	},
+	"Sales Invoice": {
+		"on_submit": "consignor.pos_integration.on_sales_invoice_submit",
+		"on_cancel": "consignor.pos_integration.on_sales_invoice_cancel",
+	},
+}
+
+doctype_js = {
+	"Consignor Dropoff": "public/js/consignment_warehouse_default.js",
+	"Consignor Adjustment": "public/js/consignment_warehouse_default.js",
 }

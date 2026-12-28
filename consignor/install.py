@@ -1,27 +1,67 @@
-# koganyyc01 / 2026-08-22 — consignor portal foundation
 # Copyright (c) 2026, Nardo and contributors
 # For license information, please see license.txt
 
 import frappe
 
+# role -> desk access
+ROLES = {
+	"Consignor": 0,
+	"Consignor User": 0,
+	"Consignor Manager": 1,
+	"Store Associate": 1,
+	"Store Manager": 1,
+	"Sales Associate": 1,
+}
 
-def after_install():
-    ensure_consignor_role()
 
-
-def after_migrate():
-    ensure_consignor_role()
+def ensure_roles():
+	"""Create missing roles before DocTypes are synced. Preserve existing roles."""
+	for role, desk_access in ROLES.items():
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc(
+				{"doctype": "Role", "role_name": role, "desk_access": desk_access}
+			).insert(ignore_permissions=True)
 
 
 def ensure_consignor_role():
-    if frappe.db.exists("Role", "Consignor"):
-        role = frappe.get_doc("Role", "Consignor")
-        if role.desk_access:
-            role.desk_access = 0
-            role.save(ignore_permissions=True)
-        return
-    frappe.get_doc({
-        "doctype": "Role",
-        "role_name": "Consignor",
-        "desk_access": 0,
-    }).insert(ignore_permissions=True)
+	ensure_roles()
+
+
+def before_install():
+	ensure_roles()
+
+
+def before_migrate():
+	ensure_roles()
+
+
+def after_install():
+	ensure_roles()
+
+
+def after_sync():
+	"""Runs after fixtures are imported on a fresh install."""
+	ensure_roles()
+	from consignor.consignment_dropoff import install_consignment_setup
+
+	install_consignment_setup()
+	sync_sidebar()
+
+
+def after_migrate():
+	after_sync()
+
+
+def sync_sidebar():
+	from consignor.sidebar import sync_consignor_sidebar_sections
+
+	sync_consignor_sidebar_sections()
+
+
+def on_company_created(doc, method=None):
+	"""Create the clearing account when the company is created after app installation."""
+	from consignor.consignment_dropoff import ensure_clearing_account, get_company
+
+	company = get_company(required=False)
+	if company and company == doc.name:
+		ensure_clearing_account(company, required=False)

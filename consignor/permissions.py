@@ -1,11 +1,14 @@
-# koganyyc01 / 2026-08-22 — consignor portal foundation
+# koganyyc01 / 2026-09-05 — consignor portal roles
 # Copyright (c) 2026, Nardo and contributors
-# For license information, please see license.txt
 
 import frappe
 
 
-STAFF_ROLES = ("System Manager", "Consignor Manager")
+# Store Manager = Consignor Manager (Desk/portal staff with full powers)
+# Sales Associate = limited floor staff
+MANAGER_ROLES = ("System Manager", "Consignor Manager", "Store Manager")
+ASSOCIATE_ROLES = ("Sales Associate", "Store Associate")
+STAFF_ROLES = MANAGER_ROLES + ASSOCIATE_ROLES  # anyone who can pick a consignor / work the floor
 
 CONSIGNOR_FIELD = {
     "Store Consignor": "name",
@@ -14,18 +17,43 @@ CONSIGNOR_FIELD = {
     "Consignor Sales Report": "email_id",
     "Consignor Return": "consignor",
     "Consignor Ledger Entry": "consignor",
-    "Consignor Payment": "consignor",
+    "Consignor Adjustment": "consignor",
+    "Consignor Product Sale": "consignor_vend_id",
 }
 
 
+def _roles(user=None):
+    user = user or frappe.session.user
+    if not user or user == "Guest":
+        return set()
+    return set(frappe.get_roles(user))
+
+
+def is_manager(user=None):
+    user = user or frappe.session.user
+    if user == "Administrator":
+        return True
+    return bool(_roles(user).intersection(MANAGER_ROLES))
+
+
+def is_associate(user=None):
+    user = user or frappe.session.user
+    if user == "Administrator":
+        return False
+    roles = _roles(user)
+    if roles.intersection(MANAGER_ROLES):
+        return False
+    return bool(roles.intersection(ASSOCIATE_ROLES))
+
+
 def is_staff(user=None):
+    """Manager or sales associate — can use consignor picker / work on behalf of a consignor."""
     user = user or frappe.session.user
     if user == "Administrator":
         return True
     if user == "Guest":
         return False
-    roles = set(frappe.get_roles(user))
-    return bool(roles.intersection(STAFF_ROLES))
+    return bool(_roles(user).intersection(STAFF_ROLES))
 
 
 def get_store_consignor_for_user(user=None):
@@ -58,10 +86,6 @@ def _pqc(doctype, user):
 
 
 def get_permission_query_conditions(user):
-    """Frappe calls this as (user) only. Infer doctype from the hook map caller.
-
-    Each doctype is wired to a thin wrapper below so the filter is correct.
-    """
     return _pqc("Store Consignor", user)
 
 
@@ -89,8 +113,12 @@ def pqc_ledger(user):
     return _pqc("Consignor Ledger Entry", user)
 
 
-def pqc_payment(user):
-    return _pqc("Consignor Payment", user)
+def pqc_product_sale(user):
+    return _pqc("Consignor Product Sale", user)
+
+
+def pqc_adjustment(user):
+    return _pqc("Consignor Adjustment", user)
 
 
 def has_permission(doc, user=None, ptype=None):
