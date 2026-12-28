@@ -296,7 +296,7 @@ def ensure_custom_fields():
 
 
 def ensure_dropoff_permissions():
-	"""Give store staff read access to warehouses and products.
+	"""Give store staff read access to warehouses, products and items.
 
 	Permissions on Consignor Dropoff and Consignor Adjustment are defined in
 	their DocTypes. Existing custom permissions are preserved.
@@ -306,6 +306,8 @@ def ensure_dropoff_permissions():
 	for dt, roles in (
 		("Warehouse", (STORE_STAFF_ROLE, STORE_MANAGER_ROLE, "Consignor Manager")),
 		("Consignor Product", (STORE_STAFF_ROLE, STORE_MANAGER_ROLE)),
+		# Approving a variant creates its Item, and ERPNext then checks that the approver can read the template.
+		("Item", (STORE_MANAGER_ROLE, "Consignor Manager")),
 	):
 		for role in roles:
 			if not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": role, "permlevel": 0}):
