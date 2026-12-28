@@ -27,6 +27,7 @@ frappe.ui.form.on('Consignor Batch Payout', {
 						row.account_balance = c.account_balance;
 						row.payout_amount = c.payout_amount;
 						row.payment_method = c.payment_method;
+						row.payout_as_store_credit = c.payout_as_store_credit;
 					});
 					frm.refresh_field('consignors');
 					frappe.msgprint(__('Found {0} eligible consignors', [r.message.length]));
@@ -47,10 +48,18 @@ frappe.ui.form.on('Consignor Batch Payout Item', {
 		frm.trigger('calculate_totals');
 	},
 
+	payment_method: function(frm, cdt, cdn) {
+		let row = locals[cdt][cdn];
+		row.payout_as_store_credit = row.payment_method === 'Store Credit' ? 1 : 0;
+		frm.refresh_field('consignors');
+	},
+
 	payout_as_store_credit: function(frm, cdt, cdn) {
 		let row = locals[cdt][cdn];
 		if (row.payout_as_store_credit) {
 			row.payment_method = 'Store Credit';
+		} else if (row.payment_method === 'Store Credit') {
+			row.payment_method = '';
 		}
 		frm.refresh_field('consignors');
 		frm.trigger('calculate_totals');

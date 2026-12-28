@@ -12,6 +12,8 @@ from retail_consignor_management.stock import create_ledger_entry
 
 class ConsignorPayout(Document):
     def validate(self):
+        if self.payment_method == "Store Credit":
+            self.payout_as_store_credit = 1  # or the balance would go down without any credit
         self.calculate_store_credit()
         if self.payout_as_store_credit:
             self.payment_method = "Store Credit"
