@@ -1,11 +1,11 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "templates/includes/portal_style.html" %}
 <div class="cx-wrap">
 {% include "templates/includes/portal_nav.html" %}
 {% include "templates/includes/consignor_picker.html" %}
 
   {% if not can_create_product %}
+  <div class="cx-toolbar"><h2>Create product</h2></div>
   <div class="cx-empty">Your role cannot create products. Ask a store manager or use a consignor login.</div>
 {% else %}
 <div class="cx-toolbar">
@@ -22,12 +22,14 @@
     <label>Description</label><textarea name="description" rows="4" required></textarea>
     <label>Pictures</label>
     <input id="product-photos" name="photos" type="file" accept="image/*" multiple>
-    <p class="cx-muted" style="margin-top:6px">You can select multiple images at once.</p>
-    <div id="photo-preview" class="cx-grid" style="margin-top:10px"></div>
-    <p id="upload-status" class="cx-muted" style="display:none;margin-top:8px"></p>
-    <p style="margin-top:1rem"><button class="cx-btn" type="submit" id="save-product">Save</button></p>
+    <p class="cx-muted">You can select multiple images at once.</p>
+    <div id="photo-preview" class="cx-grid"></div>
+    <p id="upload-status" class="cx-muted" style="display:none"></p>
+    <p class="cx-form-actions"><button class="cx-btn" type="submit" id="save-product">Save</button></p>
   </form>
+{% endif %}
 </div>
+{% if can_create_product %}
 <script>
 (function(){
   var input=document.getElementById("product-photos");
@@ -39,10 +41,11 @@
     chosen.forEach(function(file, idx){
       var url=URL.createObjectURL(file);
       var card=document.createElement("div");
-      card.style.cssText="border:1px solid #d1d8dd;border-radius:8px;padding:8px;background:#fff";
-      card.innerHTML='<img src="'+url+'" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:6px;display:block">'+
-        '<div class="cx-muted" style="margin-top:6px;font-size:11px">'+(idx===0?"Main · ":"")+file.name+'</div>'+
-        '<button type="button" class="cx-btn cx-btn-secondary" data-idx="'+idx+'" style="margin-top:6px;width:100%">Remove</button>';
+      card.className="cx-tile";
+      card.innerHTML='<img alt=""><span class="cx-muted"></span>'+
+        '<button type="button" class="cx-btn cx-btn-secondary" data-idx="'+idx+'">Remove</button>';
+      card.querySelector("img").src=url;
+      card.querySelector("span").textContent=(idx===0?"Main · ":"")+file.name;
       preview.appendChild(card);
     });
     preview.querySelectorAll("button[data-idx]").forEach(function(btn){

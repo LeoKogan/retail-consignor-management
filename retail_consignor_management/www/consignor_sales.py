@@ -39,8 +39,8 @@ def get_context(context):
 		outlets.extend(get_allowed_warehouses())
 	else:
 		outlets = [r.outlet for r in data if r.outlet]
-		if filters.get("outlet") and filters.outlet not in outlets:
-			outlets.append(filters.outlet)
+		if filters.get("outlet") and filters["outlet"] not in outlets:
+			outlets.append(filters["outlet"])
 	context.outlets = sorted(set(outlets))
 	context.show_sidebar = False
-	context.title = "My Sales"
+	context.title = "Sales"

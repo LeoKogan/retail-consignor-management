@@ -1,5 +1,5 @@
 {% set role = portal_role or "consignor" %}
-<div class="cx-nav">
+<nav class="cx-nav" aria-label="Consignment">
   {% if is_staff %}
   <a href="/desk/consignor">&larr; Desk</a>
   {% endif %}
@@ -9,7 +9,7 @@
   {% if can_create_product %}
   <a href="/consignor-products-create">New product</a>
   {% endif %}
-  <a href="/consignor-dropoff">Dropoff</a>
+  <a href="/consignor-dropoff">Drop-offs</a>
   <a href="/consignor-return">Returns</a>
   {% if can_adjust %}
   <a href="/consignor-adjustments">Adjustments</a>
@@ -21,5 +21,5 @@
   <a href="/consignor-sales">Sales</a>
   {% endif %}
   <a href="/consignor-monthly-report">Monthly reports</a>
-  <span class="cx-muted" style="margin-left:auto;align-self:center">Role: {{ role }}</span>
-</div>
+  <span class="cx-muted cx-nav-role">Role: {{ role }}</span>
+</nav>

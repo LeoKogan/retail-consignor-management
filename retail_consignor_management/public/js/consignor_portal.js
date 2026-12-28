@@ -3,8 +3,9 @@ document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll(".cx-nav a").forEach(function (a) {
     var href = (a.getAttribute("href") || "").replace(/\/$/, "");
     if (!href) return;
-    if (path === href || (href !== "/consignor/home" && path.indexOf(href) === 0)) {
+    if (path === href || (href !== "/consignor/home" && path.indexOf(href + "-detail") === 0)) {
       a.classList.add("cx-nav-active");
+      a.setAttribute("aria-current", "page");
     }
   });
 });

@@ -181,6 +181,7 @@ class DB:
 
 def make_frappe():
 	f = types.ModuleType("frappe")
+	f._dict = D
 	f.ValidationError = ValidationError
 	f.PermissionError = PermissionError_
 	f.Redirect = type("Redirect", (Exception,), {})
@@ -718,6 +719,47 @@ class ActivityLedgerTests(OfflineTest):
 					portal.create_inventory_count([{"product": "SKU-1", "counted": bad}])
 			portal.create_inventory_count([{"product": "SKU-1", "counted": 0}])
 			self.assertEqual(product.qty_on_hand, 0)
+
+
+class EmailThreadTests(OfflineTest):
+	def test_consignor_sees_only_their_own_emails(self):
+		module = importlib.import_module("retail_consignor_management.email_thread")
+
+		def email(name, **values):
+			return D({"name": name, "reference_doctype": "Store Consignor", "sender": "store@example.com",
+			          "recipients": "Artist <Artist@example.com>", "content": "Hi", **values})
+
+		emails = [
+			email("SENT", content="<style>x{}</style><p>Hello &lt;you&gt;</p><p>Bye<img src='http://t'></p>"),
+			email("RECEIVED", sender="artist@example.com", recipients="store@example.com"),
+			email("STAFF", recipients="other@example.com", cc="notartist@example.com"),
+			email("SPAM", email_status="Spam"),
+			email("LATER", delivery_status="Scheduled"),
+			email("OTHER-RECORD", reference_doctype="Customer"),
+			email("LINKED", reference_doctype="Customer"),
+		]
+		rows = lambda doctype, **kw: emails if doctype == "Communication" else ["LINKED"]
+		with mock.patch.object(self.f, "get_all", rows):
+			own = module.get_email_thread("artist@example.com", "artist@example.com")
+			everything = module.get_email_thread("artist@example.com")
+			nobody = module.get_email_thread("artist@example.com", "")
+		self.assertEqual([m.name for m in own], ["SENT", "RECEIVED", "LINKED"])
+		self.assertEqual([m.name for m in everything], ["SENT", "RECEIVED", "STAFF", "LINKED"])
+		self.assertEqual(nobody, [])
+		self.assertEqual(own[0].body, "Hello <you>\nBye")
+
+
+class PortalStyleTests(unittest.TestCase):
+	def test_every_page_uses_the_shared_stylesheet(self):
+		app = ROOT / "retail_consignor_management"
+		css = (app / "public/css/consignor_portal.css").read_text()
+		known = set(re.findall(r"\.(cx-[\w-]+)", css))
+		for page in [*app.glob("www/**/*.html"), *app.glob("templates/**/*.html")]:
+			text = page.read_text()
+			self.assertNotIn("<style", text, page.name)
+			self.assertNotRegex(text, r"class=\"(table|btn|form-control)\b", page.name)
+			used = {c for group in re.findall(r'class="([^"]*)"', text) for c in re.findall(r"cx-[\w-]+", group)}
+			self.assertFalse(used - known, f"{page.name}: {used - known}")
 
 
 class OrderImportTests(OfflineTest):

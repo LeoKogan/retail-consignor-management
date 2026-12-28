@@ -1,6 +1,5 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "templates/includes/portal_style.html" %}
 <div class="cx-wrap">
 {% include "templates/includes/portal_nav.html" %}
 {% include "templates/includes/consignor_picker.html" %}
@@ -37,12 +36,12 @@
       <thead><tr><th>Product</th><th style="width:110px">Qty</th><th>Reason</th><th style="width:70px"></th></tr></thead>
       <tbody></tbody>
     </table></div>
-    <p style="margin:0.75rem 0">
+    <p>
       <button type="button" class="cx-btn cx-btn-secondary" id="add-return-line">+ Add product</button>
     </p>
     <label>Order remarks</label>
     <textarea name="remarks" rows="2" placeholder="Optional remarks for this return order"></textarea>
-    <p style="margin-top:1rem"><button class="cx-btn" type="submit">Submit return order for approval</button></p>
+    <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit return order for approval</button></p>
   </form>
   </details>
   <script type="application/json" id="return-products-json">{{ products_json }}</script>

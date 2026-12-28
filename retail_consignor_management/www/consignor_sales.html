@@ -1,28 +1,31 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "templates/includes/portal_style.html" %}
-<div class="my-4" style="font-family:Inter,sans-serif">
+<div class="cx-wrap">
   {% include "templates/includes/portal_nav.html" %}
-  <h2>My Sales</h2>
-  {% if consignor %}<p class="text-muted">{{ consignor }}</p>{% endif %}
-  <form method="get" class="form-inline mb-3" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
-    <label>From <input class="form-control" type="date" name="from_date" value="{{ filters.from_date }}"></label>
-    <label>To <input class="form-control" type="date" name="to_date" value="{{ filters.to_date }}"></label>
-    {% if is_staff_view %}<label>Consignor <input class="form-control" name="consignor" value="{{ filters.consignor or '' }}"></label>{% endif %}
-    <label>Outlet <select class="form-control" name="outlet"><option value="">All</option>
-      {% for o in outlets %}<option {% if filters.outlet == o %}selected{% endif %}>{{ o }}</option>{% endfor %}</select></label>
-    <label>SKU <input class="form-control" name="product" value="{{ filters.product or '' }}"></label>
-    <button class="btn btn-primary" style="background:#2490ef;border-color:#2490ef" type="submit">Apply</button>
+  <div class="cx-toolbar">
+    <div>
+      <h2>Sales</h2>
+      {% if consignor %}<p class="cx-muted">{{ consignor | e }}</p>{% endif %}
+    </div>
+  </div>
+  <form method="get" class="cx-filters">
+    <label>From <input type="date" name="from_date" value="{{ (filters.from_date or "") | e }}"></label>
+    <label>To <input type="date" name="to_date" value="{{ (filters.to_date or "") | e }}"></label>
+    {% if is_staff_view %}<label>Consignor <input name="consignor" value="{{ (filters.consignor or '') | e }}"></label>{% endif %}
+    <label>Outlet <select name="outlet"><option value="">All</option>
+      {% for o in outlets %}<option {% if filters.outlet == o %}selected{% endif %}>{{ (o or "") | e }}</option>{% endfor %}</select></label>
+    <label>SKU <input name="product" value="{{ (filters.product or '') | e }}"></label>
+    <button class="cx-btn" type="submit">Apply</button>
   </form>
   <div id="cs-chart"></div>
-  <table class="table table-sm">
-    <thead><tr><th>Date</th>{% if is_staff_view %}<th>Consignor</th>{% endif %}<th>SKU</th><th>Product</th><th class="text-right">Qty</th><th class="text-right">Retail</th><th class="text-right">Your share</th><th>Outlet</th></tr></thead>
+  <div class="cx-table-wrap"><table class="cx-table">
+    <thead><tr><th>Date</th>{% if is_staff_view %}<th>Consignor</th>{% endif %}<th>SKU</th><th>Product</th><th class="cx-num">Qty</th><th class="cx-num">Retail</th><th class="cx-num">Your share</th><th>Outlet</th></tr></thead>
     <tbody>
-    {% for r in rows %}<tr><td>{{ r.sale_date }}</td>{% if is_staff_view %}<td>{{ r.consignor }}</td>{% endif %}<td>{{ r.sku }}</td><td>{{ r.product_name }}</td><td class="text-right">{{ r.quantity }}</td><td class="text-right">{{ frappe.format(r.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="text-right">{{ frappe.format(r.consignor_share, {"fieldtype":"Currency"}) }}</td><td>{{ r.outlet }}</td></tr>
-    {% else %}<tr><td colspan="8" class="text-muted">No sales in this period.</td></tr>{% endfor %}
+    {% for r in rows %}<tr><td>{{ r.sale_date }}</td>{% if is_staff_view %}<td>{{ (r.consignor or "") | e }}</td>{% endif %}<td>{{ (r.sku or "") | e }}</td><td>{{ (r.product_name or "") | e }}</td><td class="cx-num">{{ r.quantity }}</td><td class="cx-num">{{ frappe.format(r.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="cx-num">{{ frappe.format(r.consignor_share, {"fieldtype":"Currency"}) }}</td><td>{{ (r.outlet or "") | e }}</td></tr>
+    {% else %}<tr><td colspan="8" class="cx-muted">No sales in this period.</td></tr>{% endfor %}
     </tbody>
-    <tfoot><tr class="font-weight-bold"><td>Total</td>{% if is_staff_view %}<td></td>{% endif %}<td></td><td></td><td class="text-right">{{ totals.quantity }}</td><td class="text-right">{{ frappe.format(totals.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="text-right">{{ frappe.format(totals.consignor_share, {"fieldtype":"Currency"}) }}</td><td></td></tr></tfoot>
-  </table>
+    <tfoot><tr><td>Total</td>{% if is_staff_view %}<td></td>{% endif %}<td></td><td></td><td class="cx-num">{{ totals.quantity }}</td><td class="cx-num">{{ frappe.format(totals.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="cx-num">{{ frappe.format(totals.consignor_share, {"fieldtype":"Currency"}) }}</td><td></td></tr></tfoot>
+  </table></div>
 </div>
 <script>window.cxFrappe = window.frappe;</script>
 <script src="https://cdn.jsdelivr.net/npm/frappe-charts@1.6.2/dist/frappe-charts.min.umd.js"></script>
@@ -32,7 +35,7 @@
     var lib = window.frappe;
     window.frappe = window.cxFrappe || lib;
     var Ch = (lib && lib.Chart) || (window.frappeCharts && window.frappeCharts.Chart);
-    if (Ch && c.data.labels.length) new Ch("#cs-chart", {data: c.data, type: "bar", height: 220, colors: ["#2490ef"]});
+    if (Ch && c.data.labels.length) new Ch("#cs-chart", {data: c.data, type: "bar", height: 220, colors: ["#007be0"]});
   })();
 </script>
 {% endblock %}

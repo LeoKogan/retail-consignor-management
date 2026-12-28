@@ -149,10 +149,10 @@ website_route_rules = [
 
 # Portal website assets
 web_include_css = [
-	"/assets/retail_consignor_management/css/consignor_portal.css"
+	"/assets/retail_consignor_management/css/consignor_portal.css?v=2"
 ]
 web_include_js = [
-	"/assets/retail_consignor_management/js/consignor_portal.js"
+	"/assets/retail_consignor_management/js/consignor_portal.js?v=2"
 ]
 
 

@@ -1,6 +1,5 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "templates/includes/portal_style.html" %}
 <div class="cx-wrap">
 {% include "templates/includes/portal_nav.html" %}
 {% include "templates/includes/consignor_picker.html" %}
@@ -8,12 +7,12 @@
   {% if detail_mode %}
   <div class="cx-toolbar">
     <div>
-      <h2>Dropoff order</h2>
-      <p class="cx-muted">Viewing a single order. <a href="/consignor-dropoff">All dropoffs</a> · <a href="/consignor-ledger">Back to ledger</a></p>
+      <h2>Drop-off order</h2>
+      <p class="cx-muted">Viewing a single order. <a href="/consignor-dropoff">All drop-offs</a> · <a href="/consignor-ledger">Back to ledger</a></p>
     </div>
   </div>
   {% if not dropoffs %}
-    <div class="cx-empty">Dropoff <strong>{{ focus_name }}</strong> was not found for this consignor.</div>
+    <div class="cx-empty">Drop-off <strong>{{ focus_name }}</strong> was not found for this consignor.</div>
   {% endif %}
   {% for d in dropoffs %}
   {% include "templates/includes/dropoff_order.html" %}
@@ -22,19 +21,19 @@
   {% else %}
   <div class="cx-toolbar">
     <div>
-      <h2>Dropoff orders</h2>
-      <p class="cx-muted">Each dropoff is one order with multiple products. Retail price comes from product info only.</p>
+      <h2>Drop-off orders</h2>
+      <p class="cx-muted">Each drop-off is one order with multiple products. Retail price comes from product info only.</p>
     </div>
   </div>
   {% if has_pending_returns %}
     <div class="cx-alert">
       <strong>Pending returns</strong>
-      <p class="cx-muted" style="margin:4px 0 0">New dropoffs are blocked until pending returns are approved or rejected.</p>
+      <p class="cx-muted">New drop-offs are blocked until pending returns are approved or rejected.</p>
     </div>
   {% endif %}
   {% if consignor_name and not has_pending_returns %}
   <details class="cx-order cx-order-new">
-  <summary><strong>+ New dropoff order</strong></summary>
+  <summary><strong>+ New drop-off order</strong></summary>
   <form id="new-dropoff" class="cx-order-body">
     <p class="cx-muted">Add one or more approved products, then submit the order.</p>
     {% set import_type = "Dropoff" %}
@@ -43,12 +42,12 @@
       <thead><tr><th>Product</th><th style="width:120px">Retail price</th><th style="width:110px">Qty</th><th style="width:70px"></th></tr></thead>
       <tbody></tbody>
     </table></div>
-    <p style="margin:0.75rem 0">
+    <p>
       <button type="button" class="cx-btn cx-btn-secondary" id="add-dropoff-line">+ Add product</button>
     </p>
     <label>Order notes</label>
-    <textarea name="notes" rows="2" placeholder="Optional notes for this dropoff order"></textarea>
-    <p style="margin-top:1rem"><button class="cx-btn" type="submit">Submit dropoff order</button></p>
+    <textarea name="notes" rows="2" placeholder="Optional notes for this drop-off order"></textarea>
+    <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit drop-off order</button></p>
   </form>
   </details>
   <script type="application/json" id="approved-products-json">{{ approved_products_json }}</script>
@@ -139,7 +138,7 @@
           if(product) items.push({product:product, quantity:quantity});
         });
         if(!items.length){
-          frappe.msgprint("Add at least one product to the dropoff order.");
+          frappe.msgprint("Add at least one product to the drop-off order.");
           return;
         }
         frappe.call({

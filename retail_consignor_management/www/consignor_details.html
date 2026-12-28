@@ -1,27 +1,44 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "templates/includes/portal_style.html" %}
 <div class="cx-wrap">
   {% include "templates/includes/portal_nav.html" %}
   {% include "templates/includes/consignor_picker.html" %}
 
-  <h2>Consignor details</h2>
+  <div class="cx-toolbar"><h2>Consignor details</h2></div>
   {% if not consignor_name %}
-    <p class="cx-muted">Select a consignor.</p>
+    <div class="cx-empty">Select a consignor.</div>
   {% else %}
   <div class="cx-card">
     <dl>
-      <dt class="cx-muted">Name</dt><dd><strong>{{ doc.first_name or '' }} {{ doc.last_name or '' }}</strong></dd>
-      <dt class="cx-muted">Code</dt><dd>{{ doc.prefix or '' }}</dd>
-      <dt class="cx-muted">Brand</dt><dd>{{ doc.brand_name }}</dd>
-      <dt class="cx-muted">Email</dt><dd>{{ doc.email_id or '' }}</dd>
-      <dt class="cx-muted">Phone</dt><dd>{{ doc.phone_number or '' }}</dd>
-      <dt class="cx-muted">Rate</dt><dd>{{ doc.consignor_rate }}%</dd>
-      <dt class="cx-muted">Payment</dt><dd>{{ doc.payment_method }}</dd>
-      <dt class="cx-muted">Status</dt><dd>{{ doc.contract_status or '' }}</dd>
-      <dt class="cx-muted">City</dt><dd>{{ doc.city or '' }}, {{ doc.province or '' }}</dd>
+      <dt class="cx-muted">Name</dt><dd><strong>{{ (doc.first_name or "") | e }} {{ (doc.last_name or "") | e }}</strong></dd>
+      <dt class="cx-muted">Code</dt><dd>{{ (doc.prefix or "") | e }}</dd>
+      <dt class="cx-muted">Brand</dt><dd>{{ (doc.brand_name or "") | e }}</dd>
+      <dt class="cx-muted">Email</dt><dd>{{ (doc.email_id or "") | e }}</dd>
+      <dt class="cx-muted">Phone</dt><dd>{{ (doc.phone_number or "") | e }}</dd>
+      <dt class="cx-muted">Rate</dt><dd>{{ (doc.consignor_rate or "") | e }}%</dd>
+      <dt class="cx-muted">Payment</dt><dd>{{ (doc.payment_method or "") | e }}</dd>
+      <dt class="cx-muted">Status</dt><dd>{{ (doc.contract_status or "") | e }}</dd>
+      <dt class="cx-muted">City</dt><dd>{{ (doc.city or "") | e }}, {{ (doc.province or "") | e }}</dd>
     </dl>
   </div>
+  {% if can_see_emails %}
+  <h3>Emails</h3>
+  {% for m in emails %}
+  <details class="cx-order"{% if loop.first %} open{% endif %}>
+    <summary>
+      <strong>{{ (m.subject or "(no subject)") | e }}</strong>
+      <span class="cx-badge {% if m.is_received %}cx-badge-approved{% else %}cx-badge-other{% endif %}">{% if m.is_received %}From consignor{% else %}From store{% endif %}</span>
+      <span class="cx-muted cx-order-count">{{ frappe.utils.format_datetime(m.date, "medium") if m.date else "" }}</span>
+    </summary>
+    <div class="cx-order-body">
+      <p class="cx-muted">From {{ m.sender | e }}{% if m.recipients %} to {{ m.recipients | e }}{% endif %}{% if m.cc %}, cc {{ m.cc | e }}{% endif %}{% if m.has_attachment %} · has an attachment{% endif %}</p>
+      <div class="cx-email-body">{{ m.body | e }}</div>
+    </div>
+  </details>
+  {% else %}
+  <div class="cx-empty">No emails yet.</div>
+  {% endfor %}
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

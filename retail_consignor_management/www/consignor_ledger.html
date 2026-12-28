@@ -1,11 +1,11 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "templates/includes/portal_style.html" %}
 <div class="cx-wrap">
 {% include "templates/includes/portal_nav.html" %}
 {% include "templates/includes/consignor_picker.html" %}
 
   {% if not can_see_ledger %}
+  <div class="cx-toolbar"><h2>Ledger</h2></div>
   <div class="cx-empty">Ledger is for consignors and store managers.</div>
   {% else %}
 
@@ -22,27 +22,27 @@
       <tr>
         <th>Date</th>
         <th>Activity</th>
-        <th>Qty change</th>
-        <th>Qty holding</th>
-        <th>Amount</th>
+        <th class="cx-num">Qty change</th>
+        <th class="cx-num">Qty holding</th>
+        <th class="cx-num">Amount</th>
         <th>Details</th>
       </tr>
     </thead>
     <tbody>
     {% for e in entries %}
       <tr>
-        <td>{{ e.posting_date }}</td>
+        <td class="cx-nowrap">{{ e.posting_date }}</td>
         <td>
           <span class="cx-badge {% if e.entry_type in ['Drop-off', 'Add'] %}cx-badge-approved{% elif e.entry_type in ['Sale', 'Lost', 'Return', 'Damage'] %}cx-badge-rejected{% else %}cx-badge-other{% endif %}">{{ e.activity }}{% if e.is_cancellation %} (cancelled){% endif %}</span>
         </td>
-        <td class="{% if e.qty and e.qty > 0 %}cx-qty-pos{% elif e.qty and e.qty < 0 %}cx-qty-neg{% endif %}">
+        <td class="cx-num {% if e.qty and e.qty > 0 %}cx-qty-pos{% elif e.qty and e.qty < 0 %}cx-qty-neg{% endif %}">
           {% if e.qty %}{% if e.qty > 0 %}+{% endif %}{{ e.qty | int }}{% elif e.entry_type == "Inventory Count" %}0{% else %}—{% endif %}
         </td>
-        <td>{{ e.qty_holding | int if e.qty_holding is not none else "—" }}</td>
-        <td>{% if e.show_amount and e.amount is not none %}{{ "-" if e.amount < 0 else "" }}${{ "{:,.2f}".format(e.amount | abs) }}{% else %}—{% endif %}</td>
+        <td class="cx-num">{{ e.qty_holding | int if e.qty_holding is not none else "—" }}</td>
+        <td class="cx-num">{% if e.show_amount and e.amount is not none %}{{ "-" if e.amount < 0 else "" }}${{ "{:,.2f}".format(e.amount | abs) }}{% else %}—{% endif %}</td>
         <td>
           {% if e.reference_name and e.reference_doctype == "Consignor Dropoff" %}
-            <a href="/consignor-dropoff?name={{ e.reference_name }}">Dropoff {{ e.reference_name }}</a>
+            <a href="/consignor-dropoff?name={{ e.reference_name }}">Drop-off {{ e.reference_name }}</a>
           {% elif e.reference_name and e.reference_doctype == "Consignor Return" %}
             <a href="/consignor-return?name={{ e.reference_name }}">Return {{ e.reference_name }}</a>
           {% elif e.reference_name and e.reference_doctype == "Consignor Product" %}
@@ -63,6 +63,6 @@
   </table>
   </div>
   {% if is_truncated %}<p class="cx-muted">Showing the latest 500 entries.</p>{% endif %}
-</div>
 {% endif %}
+</div>
 {% endblock %}

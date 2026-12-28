@@ -8,12 +8,12 @@
   </summary>
   <div class="cx-order-body">
     <div class="cx-table-wrap"><table class="cx-table">
-      <thead><tr><th>Product</th><th>Qty</th><th>Reason</th></tr></thead>
+      <thead><tr><th>Product</th><th class="cx-num">Qty</th><th>Reason</th></tr></thead>
       <tbody>
       {% for it in r.line_items %}
         <tr>
           <td>{{ (it.product_name or it.product) | e }}</td>
-          <td>{{ it.qty }}</td>
+          <td class="cx-num">{{ it.qty }}</td>
           <td>{{ (it.reason or "") | e }}</td>
         </tr>
       {% else %}
@@ -21,9 +21,9 @@
       {% endfor %}
       </tbody>
     </table></div>
-    {% if r.remarks %}<p class="cx-muted" style="margin-top:0.5rem">{{ r.remarks | e }}</p>{% endif %}
+    {% if r.remarks %}<p class="cx-muted">{{ r.remarks | e }}</p>{% endif %}
     {% if can_create_return and r.status == "Pending Approval" %}
-    <div class="cx-actions" style="margin-top:12px">
+    <div class="cx-actions">
       <button class="cx-btn" onclick="respondReturn('{{ r.name }}','approve')">Approve order</button>
       <button class="cx-btn cx-btn-secondary" onclick="respondReturn('{{ r.name }}','reject')">Reject</button>
     </div>

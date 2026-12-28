@@ -2,10 +2,10 @@
     <div class="cx-import">
       <label for="cx-import-file">Import from a file (CSV or Excel, with SKU and Qty columns)</label>
       <div class="cx-actions">
-        <input id="cx-import-file" type="file" accept=".csv,.xlsx" style="flex:1;min-width:200px">
+        <input id="cx-import-file" type="file" accept=".csv,.xlsx">
         <a class="cx-btn cx-btn-secondary" download="{{ import_type | lower }}-template.csv" href="data:text/csv;charset=utf-8,SKU%2CQty%0D%0A">Download template</a>
       </div>
-      <div id="cx-import-result" role="status" class="cx-muted" style="white-space:pre-line"></div>
+      <div id="cx-import-result" role="status" class="cx-import-result cx-muted"></div>
     </div>
     <script>
     function cxSetupImport(onItems){
