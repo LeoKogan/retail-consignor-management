@@ -232,7 +232,7 @@ def main():
 	for key in ("web_include_css", "web_include_js", "app_include_css", "app_include_js"):
 		for value in walk_strings(hooks.get(key)):
 			if value.startswith("/assets/retail_consignor_management/"):
-				check((APP / "public" / value[len("/assets/retail_consignor_management/"):]).is_file(), f"{key}: missing {value}")
+				check((APP / "public" / value[len("/assets/retail_consignor_management/"):].split("?")[0]).is_file(), f"{key}: missing {value}")
 
 	def routes(app):
 		out = set()
