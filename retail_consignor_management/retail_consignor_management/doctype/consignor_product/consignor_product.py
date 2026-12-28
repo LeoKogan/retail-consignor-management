@@ -6,6 +6,13 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
+from retail_consignor_management.permissions import is_manager
+
+PENDING = "Pending Manager Approval"
+# Consignors can edit their own products, but not these fields.
+MANAGER_FIELDS = ("email_id", "qty_on_hand", "quantity_in_stock")
+PRICE_FIELDS = ("sale_price", "product_sell_price", "original_price")
+
 
 class ConsignorProduct(Document):
 	def before_insert(self):
@@ -15,6 +22,7 @@ class ConsignorProduct(Document):
 			self.status = self.approval_status
 
 	def validate(self):
+		check_manager_changes(self)
 		# Default units come from ERPNext's setup wizard; drop them if the site lacks them.
 		for fieldname in ("weight_unit", "dimensions_unit"):
 			unit = self.get(fieldname)
@@ -142,3 +150,21 @@ class ConsignorProduct(Document):
 				message=frappe.get_traceback(),
 				title=_("Failed to create Item Price for {0}").format(item_code),
 			)
+
+
+def check_manager_changes(doc):
+	"""Only managers approve products, or change stock. Others' price changes need approval."""
+	if is_manager():
+		return
+	if doc.is_new():
+		doc.approval_status = doc.status = PENDING
+		return
+	if doc.has_value_changed("approval_status") and doc.approval_status != PENDING:
+		frappe.throw(_("Only managers can approve products."), frappe.PermissionError)
+	for fieldname in MANAGER_FIELDS:
+		if doc.has_value_changed(fieldname):
+			frappe.throw(
+				_("Only managers can change {0}.").format(doc.meta.get_label(fieldname)), frappe.PermissionError
+			)
+	if any(doc.has_value_changed(fieldname) for fieldname in PRICE_FIELDS):
+		doc.approval_status = doc.status = PENDING

@@ -620,6 +620,7 @@ class ProductTests(OfflineTest):
 		name = portal.create_product("Mug", "MUG-1", retail_price="12.50", description="A mug")["name"]
 		product = self.s.find("Consignor Product", name)[0]
 		product_class.before_insert(product)
+		product.is_new = lambda: True
 		product_class.validate(product)
 		meta = json.loads(ROOT.joinpath(*path.split(".")).with_suffix(".json").read_text())
 		missing = [f["fieldname"] for f in meta["fields"] if f.get("reqd") and not product.get(f["fieldname"])]
@@ -749,6 +750,33 @@ class EmailThreadTests(OfflineTest):
 		self.assertEqual([m.name for m in everything], ["SENT", "RECEIVED", "STAFF", "LINKED"])
 		self.assertEqual(nobody, [])
 		self.assertEqual(own[0].body, "Hello <you>\nBye")
+
+
+class ProductApprovalTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.product = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
+		)
+
+	def product_with(self, changed, **values):
+		doc = self.s.add("Consignor Product", **{"approval_status": "Approved", **values})
+		doc.is_new = lambda: False
+		doc.has_value_changed = lambda field: field in changed
+		doc.meta = D(get_label=lambda field: field)
+		return doc
+
+	def test_consignor_cannot_approve_or_change_stock(self):
+		check = self.product.check_manager_changes
+		self.f.user_roles = ["Consignor"]
+		for field in ("approval_status", "qty_on_hand", "email_id"):
+			with self.assertRaises(PermissionError_):
+				check(self.product_with([field]))
+		repriced = self.product_with(["sale_price"])
+		check(repriced)
+		self.assertEqual(repriced.approval_status, "Pending Manager Approval")
+		self.f.user_roles = ["Consignor Manager"]
+		check(self.product_with(["approval_status", "qty_on_hand"]))
 
 
 class SalesChartTests(OfflineTest):
