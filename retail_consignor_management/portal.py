@@ -219,6 +219,37 @@ def attach_product_photo(product, file_url, caption=None, as_main=0):
 
 
 @frappe.whitelist()
+def update_product(product, product_name=None, retail_price=None, description=None):
+	"""Consignor: update their product. Changes require re-approval."""
+	consignor = require_consignor_user()
+	doc = frappe.get_doc("Consignor Product", product)
+	if not is_staff() and doc.email_id != consignor:
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+
+	changed = False
+	if product_name and product_name != doc.product_name:
+		doc.product_name = product_name
+		changed = True
+	if retail_price is not None:
+		price = flt(retail_price)
+		if price != flt(doc.sale_price):
+			doc.sale_price = price
+			doc.product_sell_price = price
+			changed = True
+	if description and description != doc.description:
+		doc.description = description
+		doc.product_description = description
+		changed = True
+
+	if changed:
+		doc.approval_status = "Pending Manager Approval"
+		doc.status = "Pending Manager Approval"
+		doc.save()
+
+	return {"name": doc.name, "approval_status": doc.approval_status}
+
+
+@frappe.whitelist()
 def create_dropoff(items, dropoff_date=None, notes=None, location_name=None):
 	consignor = require_consignor_user()
 	if not consignor:

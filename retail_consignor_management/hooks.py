@@ -137,6 +137,7 @@ website_route_rules = [
 	{"from_route": "/consignor-details", "to_route": "consignor_details"},
 	{"from_route": "/consignor-products", "to_route": "consignor_products"},
 	{"from_route": "/consignor-products-create", "to_route": "consignor_products_create"},
+	{"from_route": "/consignor-products-edit", "to_route": "consignor_products_edit"},
 	{"from_route": "/consignor-dropoff", "to_route": "consignor_dropoff"},
 	{"from_route": "/consignor-return", "to_route": "consignor_return"},
 	{"from_route": "/consignor-adjustments", "to_route": "consignor_adjustments"},

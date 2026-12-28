@@ -33,10 +33,20 @@
 
     <div class="cx-card">
       <p>SKU: <strong>{{ view.product_sku }}</strong></p>
-      <p>Retail price: <strong class="cx-price">${{ "%.2f"|format(view.product_sell_price or view.sale_price or 0) }}</strong></p>
+      <p>Retail price: <strong class="cx-price">${{ "%.2f"|format(view.product_sell_price or view.sale_price or 0) }}</strong>
+        {% if view.discount_percent %}<span class="cx-badge" style="margin-left:8px">{{ view.discount_percent }}% off</span>{% endif %}
+      </p>
+      <p>Your commission rate: <strong>{{ view.consignor_rate or 50 }}%</strong></p>
       <p>Holding: {{ view.qty_on_hand or view.quantity_in_stock or 0 }}</p>
+      {% if view.expiry_date %}<p>Expiry: {{ frappe.utils.formatdate(view.expiry_date, "medium") }}{% if view.expiry_status %} <span class="cx-badge cx-badge-pending">{{ view.expiry_status }}</span>{% endif %}</p>{% endif %}
       <div>{{ view.description or view.product_description or "" }}</div>
     </div>
+
+    <!-- Edit button for consignor -->
+    <div class="cx-actions" style="margin-top:12px">
+      <a href="/consignor-products-edit?name={{ view.name }}" class="cx-btn cx-btn-secondary">Edit Product</a>
+    </div>
+
     {% if can_approve and (view.approval_status or "") != "Approved" %}
     <div class="cx-actions" style="margin-top:12px">
       <button class="cx-btn" onclick="approveProd('Approved')">Approve</button>
@@ -57,7 +67,7 @@
       <a class="cx-btn" href="/consignor-products-create">Create product</a>
     </div>
     <div class="cx-table-wrap"><table class="cx-table">
-      <thead><tr><th style="width:72px"></th><th>SKU</th><th>Name</th><th>Retail price</th><th>Holding</th><th>Status</th></tr></thead>
+      <thead><tr><th style="width:72px"></th><th>SKU</th><th>Name</th><th>Retail price</th><th>Rate</th><th>Holding</th><th>Status</th></tr></thead>
       <tbody>
       {% for p in products %}
         {% set st = p.approval_status or "Pending Manager Approval" %}
@@ -73,6 +83,7 @@
           <td><a href="/consignor-products?name={{ p.name }}">{{ p.product_sku or p.name }}</a></td>
           <td>{{ p.product_name }}</td>
           <td class="cx-price">${{ "%.2f"|format(retail or 0) }}</td>
+          <td>{{ p.consignor_rate or 50 }}%</td>
           <td>{{ p.qty_on_hand or p.quantity_in_stock or 0 }}</td>
           <td><span class="cx-badge {% if st=='Approved' %}cx-badge-approved{% elif st=='Rejected' %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ st }}</span></td>
         </tr>
