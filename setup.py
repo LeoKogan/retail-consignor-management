@@ -4,9 +4,9 @@ with open("requirements.txt") as f:
     install_requires = f.read().strip().split("\n")
 
 setup(
-    name="consignor",
+    name="retail_consignor_management",
     version="0.0.1",
-    description="Consignor Management System for ERPNext",
+    description="Retail Consignor Management System for ERPNext",
     author="Nardo",
     author_email="leo@nardo.ca",
     packages=find_packages(),

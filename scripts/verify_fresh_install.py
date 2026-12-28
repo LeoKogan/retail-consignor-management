@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = ROOT / "consignor"
+APP = ROOT / "retail_consignor_management"
 
 # DocTypes provided by Frappe and ERPNext that this app links to.
 CORE_DOCTYPES = {
@@ -175,7 +175,7 @@ def main():
 		for sf in (d.get("search_fields") or "").split(","):
 			if sf.strip():
 				check(sf.strip() in field_names(name), f"{name}: unknown search field {sf.strip()}")
-		folder = APP / "consignor" / "doctype" / name.lower().replace(" ", "_").replace("-", "_")
+		folder = APP / "retail_consignor_management" / "doctype" / name.lower().replace(" ", "_").replace("-", "_")
 		check((folder / (folder.name + ".py")).is_file(), f"{name}: missing controller")
 
 	for r in fixtures:
@@ -227,8 +227,8 @@ def main():
 		check((APP / path).is_file(), f"doctype_js {dt}: missing {path}")
 	for key in ("web_include_css", "web_include_js", "app_include_css", "app_include_js"):
 		for value in walk_strings(hooks.get(key)):
-			if value.startswith("/assets/consignor/"):
-				check((APP / "public" / value[len("/assets/consignor/"):]).is_file(), f"{key}: missing {value}")
+			if value.startswith("/assets/retail_consignor_management/"):
+				check((APP / "public" / value[len("/assets/retail_consignor_management/"):]).is_file(), f"{key}: missing {value}")
 
 	def routes(app):
 		out = set()
