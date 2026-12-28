@@ -352,7 +352,7 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "label": "In Cosignor Portal"
+   "label": "In Consignor Portal"
   },
   {
    "default": "1",
