@@ -44,7 +44,7 @@
     </div>
     <script>
     function approveProd(st){
-      frappe.call({method:"consignor.portal.approve_product", args:{product:"{{ view.name }}", approval_status:st},
+      frappe.call({method:"retail_consignor_management.portal.approve_product", args:{product:"{{ view.name }}", approval_status:st},
         callback:function(){ location.reload(); }});
     }
     </script>

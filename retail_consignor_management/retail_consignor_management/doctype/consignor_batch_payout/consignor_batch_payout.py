@@ -91,6 +91,9 @@ class ConsignorBatchPayout(Document):
 @frappe.whitelist()
 def fetch_eligible_consignors(minimum_balance=25):
 	"""Fetch consignors with balance >= minimum."""
+	if not frappe.has_permission("Consignor Batch Payout", "create"):
+		frappe.throw("Not permitted", frappe.PermissionError)
+
 	minimum_balance = flt(minimum_balance)
 
 	consignors = frappe.get_all(

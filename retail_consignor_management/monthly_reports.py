@@ -19,7 +19,7 @@ def generate_monthly_report(consignor, month):
 	if not frappe.db.exists("Store Consignor", consignor):
 		frappe.throw(_("Store Consignor {0} does not exist.").format(consignor))
 
-	from retail_consignor_management.consignor.report.consignor_sales.consignor_sales import execute
+	from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import execute
 
 	start = get_first_day(month + "-01")
 	end = get_last_day(start)

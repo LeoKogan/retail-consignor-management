@@ -156,7 +156,7 @@
           return;
         }
         frappe.call({
-          method:"consignor.portal.create_return",
+          method:"retail_consignor_management.portal.create_return",
           args:{ items:items, remarks:form.remarks.value },
           callback:function(){ location.reload(); }
         });
@@ -165,7 +165,7 @@
   });
 })();
 function respondReturn(name, action){
-  frappe.call({method:"consignor.portal.respond_to_return", args:{return_name:name, action:action},
+  frappe.call({method:"retail_consignor_management.portal.respond_to_return", args:{return_name:name, action:action},
     callback:function(){ location.reload(); }});
 }
 </script>

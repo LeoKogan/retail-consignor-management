@@ -116,7 +116,7 @@
           return;
         }
         frappe.call({
-          method:"consignor.portal.create_inventory_adjustment",
+          method:"retail_consignor_management.portal.create_inventory_adjustment",
           args:{ items:items, notes:form.notes.value },
           callback:function(r){
             if(r && r.message){ location.reload(); }

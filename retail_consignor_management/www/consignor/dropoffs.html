@@ -45,7 +45,7 @@ frappe.ready(function() {
   form.addEventListener('submit', function(e) {
     e.preventDefault();
     frappe.call({
-      method: 'consignor.portal.create_dropoff',
+      method: 'retail_consignor_management.portal.create_dropoff',
       args: {
         items: JSON.stringify([{
           item_description: form.item_description.value,

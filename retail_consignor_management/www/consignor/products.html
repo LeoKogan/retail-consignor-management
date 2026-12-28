@@ -70,7 +70,7 @@ frappe.ready(function() {
     form.addEventListener("submit", function(e) {
       e.preventDefault();
       frappe.call({
-        method: "consignor.portal.create_product",
+        method: "retail_consignor_management.portal.create_product",
         args: {
           product_name: form.product_name.value,
           product_sku: form.product_sku.value,
@@ -86,7 +86,7 @@ frappe.ready(function() {
             if (i >= files.length) { window.location = "/consignor/products?name=" + name; return; }
             uploadFile(files[i], function(msg) {
               frappe.call({
-                method: "consignor.portal.attach_product_photo",
+                method: "retail_consignor_management.portal.attach_product_photo",
                 args: { product: name, file_url: msg.file_url, as_main: i === 0 ? 1 : 0 },
                 callback: function() { i += 1; next(); }
               });
@@ -105,7 +105,7 @@ frappe.ready(function() {
       if (!file) return;
       uploadFile(file, function(msg) {
         frappe.call({
-          method: "consignor.portal.attach_product_photo",
+          method: "retail_consignor_management.portal.attach_product_photo",
           args: { product: "{{ view.name if view else '' }}", file_url: msg.file_url },
           callback: function() { window.location.reload(); }
         });

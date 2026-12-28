@@ -5,7 +5,7 @@
 import frappe
 from frappe.utils import get_first_day, today
 
-from retail_consignor_management.consignor.report.consignor_sales.consignor_sales import execute, get_allowed_consignor, get_totals
+from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import execute, get_allowed_consignor, get_totals
 
 no_cache = 1
 

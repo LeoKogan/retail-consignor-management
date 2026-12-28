@@ -85,7 +85,7 @@
   function attachPhoto(product, fileUrl, asMain){
     return new Promise(function(resolve, reject){
       frappe.call({
-        method:"consignor.portal.attach_product_photo",
+        method:"retail_consignor_management.portal.attach_product_photo",
         args:{ product:product, file_url:fileUrl, as_main: asMain ? 1 : 0 },
         callback:function(r){ resolve(r && r.message); },
         error:function(err){ reject(err); }
@@ -103,7 +103,7 @@
       statusEl.style.display="block";
       statusEl.textContent="Saving product…";
       frappe.call({
-        method:"consignor.portal.create_product",
+        method:"retail_consignor_management.portal.create_product",
         args:{
           product_name:form.product_name.value,
           product_sku:form.product_sku.value,

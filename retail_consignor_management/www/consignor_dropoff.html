@@ -175,7 +175,7 @@
           return;
         }
         frappe.call({
-          method:"consignor.portal.create_dropoff",
+          method:"retail_consignor_management.portal.create_dropoff",
           args:{ items:items, notes:form.notes.value },
           callback:function(){ location.reload(); }
         });
@@ -184,7 +184,7 @@
   });
 })();
 function approveDrop(name){
-  frappe.call({method:"consignor.portal.approve_dropoff", args:{dropoff:name, status:"Accepted"},
+  frappe.call({method:"retail_consignor_management.portal.approve_dropoff", args:{dropoff:name, status:"Accepted"},
     callback:function(){ location.reload(); }});
 }
 </script>
