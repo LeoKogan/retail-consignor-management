@@ -22,8 +22,12 @@ class ConsignorDropoff(Document):
 		self._sync_items()
 		self._validate_products()
 		if self.docstatus == 0:
-			# Draft drop-offs never change stock. Approval happens on submission.
-			if self.status not in ("Pending", "Received", "Processing"):
+			# Sync status with workflow_state for drafts
+			if self.workflow_state == "Received":
+				self.status = "Received"
+			elif self.workflow_state == "Processing":
+				self.status = "Processing"
+			elif self.status not in ("Pending", "Received", "Processing"):
 				self.status = "Pending"
 		if self.is_new() or self.docstatus == 1 and self.workflow_state != "Rejected":
 			assert_no_pending_returns(self.consignor)
