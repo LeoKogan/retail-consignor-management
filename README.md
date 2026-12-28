@@ -1,79 +1,90 @@
 # Consignor
 
-ERPNext app for MyStore / Crafted Goods consignors. Consignors log in with
-username + password (standard Frappe login) and only see **their** Store Consignor data.
+Consignment management for Frappe v16 and ERPNext v16. Consignors sign in to a website portal and see only their own products, drop-offs, returns, sales, monthly reports, and ledger history.
 
-Built on koganyyc01, 2026-08-22 (portal foundation slice).
+## Fresh install
 
-## Install
+Requirements: Frappe v16 and ERPNext v16. The `retail` app is optional. If both are installed, `retail` owns the staff portal (`/staff`, `/clock`, `/manage-shifts`) and Consignor owns the consignor portal.
 
 On a bench that already has ERPNext:
 
 ```bash
-bench get-app git@github.com:LeoKogan/Consignor.git
+bench get-app https://github.com/LeoKogan/Consignor.git --branch version-16
 bench --site your-site install-app consignor
 bench --site your-site migrate
 ```
 
-Use a branch if you are testing this slice:
+Use the branch or release that contains this version if it has not yet been merged into `version-16`. On Frappe Cloud, add the app to the bench, deploy, and install **Consignor** on the new site.
+
+The app can be installed before the ERPNext setup wizard creates a Company. Installation creates only configuration:
+
+- Roles: Consignor, Consignor User, Consignor Manager, Store Associate, Store Manager, and Sales Associate. Existing roles are preserved, and no role is assigned to a user automatically.
+- Custom Fields and Property Setters for Item, Consignor Product, drop-offs, returns, and Stock Entry.
+- Approval workflows for Consignor Dropoff and Consignor Adjustment.
+- Applicant email notifications.
+- The Consignor workspace and, on Frappe releases that support it, a collapsible Consignors section in the Selling, Stock, and Buying sidebars.
+- A **Consignment Stock Clearing** liability account for the company, created during installation or when the company is created.
+
+No sample consignors, products, users, or transactions are installed.
+
+## Post-install configuration
+
+1. Complete the ERPNext setup wizard, or create a **Company** with a chart of accounts and at least one enabled, non-group **Warehouse**. Set the default company in **Global Defaults**.
+2. Open **Consignor Settings** and select the Company. Optionally set a default warehouse, restrict the allowed warehouses, and choose a different clearing account. If Company is left blank, the app uses the site configuration value `consignor_company`, then Global Defaults, then the only company on the site.
+3. Assign **Consignor Manager** or **Store Associate** to staff who handle consignment. A staff member's default warehouse comes from their Warehouse user permission, user default, POS Profile, or Employee branch matching a warehouse name, then from Consignor Settings.
+4. Create a default outgoing **Email Account**. Applicant notifications and contract emails are skipped until outgoing email is available. Review the four notifications for **Consignor Applicant** and adjust their text if needed.
+5. Optionally create **Consignor Category** records.
+6. Add consignors in either of these ways:
+   - Create a **Consignor Applicant** and set its status to **Accepted** or **Contract Signed**. This creates the Brand, the Store Consignor, and a website user.
+   - Create a Brand and a **Store Consignor**, then use **Create Portal User** on the Store Consignor.
+7. Create **Consignor Product** records or let consignors submit them through the portal, and approve them. To post ERPNext stock, link each product to a stock **Item** in the product's **Item** field.
+8. In **Consignor Settings**, enable **Post ERPNext Stock Entries** when approved drop-offs and returns should create ERPNext Stock Entries. It is disabled by default. The site configuration flag `dropoff_posts_stock` also enables it.
+
+Optional configuration:
+
+- Contract email: create an Email Template named **Contract to New Consignor**. Create a Print Format named **Consignor Applicant Contract** to attach a PDF.
+- Payment file export: set `consignor_payout_header` in the site configuration. Keep bank details there, never in the repository.
+- Branch mapping: set `consignor_branch_warehouses` in the site configuration to map Employee branches to warehouses whose names differ.
+
+To rerun the idempotent setup manually:
 
 ```bash
-bench get-app git@github.com:LeoKogan/Consignor.git --branch portal-foundation
+bench --site your-site execute consignor.consignment_dropoff.setup_stage3
 ```
 
-Do not commit `Connections.ini` or other secrets.
+## Drop-offs and returns
 
-## Login (consignor portal)
+- An approved **Consignor Dropoff** increases the consignor's stock and writes a ledger entry. When stock posting is enabled, it also creates a Material Receipt at the retail price multiplied by the consignor rate (default 50%).
+- Approving a portal **Consignor Return** creates and submits a **Consignor Adjustment**. Staff can also create a Consignor Adjustment directly. When stock posting is enabled, an approved adjustment creates a Material Issue.
+- Cancelling an approved drop-off or adjustment reverses its stock movements.
+- Documents approved while stock posting was disabled can be posted later with `consignor.consignment_dropoff.repost_dropoff_stock` or `consignor.consignment_dropoff.repost_adjustment_stock`.
 
-1. Staff create a **Store Consignor** (email required).
-2. Open the document in Desk, then **Create Portal User**.
-   This calls `consignor.portal.create_portal_user`. It creates a **Website User**
-   with role **Consignor**, sets `portal_user`, and sends Frappe welcome /
-   password-reset email. **No passwords are stored in git.**
-3. Consignor opens `/login?redirect-to=/consignor/home` (or `/consignor`, which
-   redirects to login). After login they land on `/consignor/home`.
-4. Role `Consignor` has `desk_access = 0` (website only).
+## Portal
 
-## Implemented in this slice
+Consignors sign in at `/login` and land on `/consignor/home`.
 
-- Role **Consignor** (website user), created on install/migrate.
-- Store Consignor field `portal_user` (Link to User, unique).
-- Row-level permission queries: a Consignor user only reads/writes their own
-  Store Consignor, products (`email_id`), drop-offs, sales reports, and returns.
-- Portal pages:
-  - `/consignor` -> login redirect or `/consignor/home`
-  - `/consignor/home` dashboard
-  - `/consignor/products` list + create + view
-  - `/consignor/dropoffs` list + create + view
-  - `/consignor/returns` list + create + view
-- DocType **Consignor Return** + **Consignor Return Item**.
-- Drop-off **Accept** is an ERPNext **status only**. No Lightspeed/Vend order is
-  created when a drop-off is accepted.
+| Page | Path |
+| --- | --- |
+| Home | `/consignor/home` |
+| Products | `/consignor-products` |
+| Drop-offs | `/consignor-dropoff` |
+| Returns | `/consignor-return` |
+| Ledger | `/consignor-ledger` |
+| Sales | `/consignor-sales` |
+| Monthly reports | `/consignor-monthly-report` |
 
-## Not implemented yet
+Sales reports combine submitted ERPNext Sales Invoices for linked Items with **Consignor Product Sale** records. Do not record the same sale in both places. Managers generate monthly reports with `consignor.monthly_reports.generate_monthly_report` (POST, with `consignor` and `month` as `YYYY-MM`).
 
-- Live sales feed from Vend / Lightspeed / HDM. Later: `HDM-Sales.ps1` writes
-  sold qty onto **Consignor Product**.
-- Ledger, payments, running balance, payout calculation from `consignor_rate` %.
-- Auto-create portal user with a generated password on Store Consignor insert
-  (staff must call **Create Portal User**).
+## Fixtures
 
-## Staff: create a consignor login
+`consignor/hooks.py` registers only the configuration fixtures shipped in `consignor/fixtures/`. The Item and Consignor Product Custom Fields and Property Setters moved here from the `retail` app and belong to the **Consignor** module.
 
-1. Desk -> Store Consignor -> set Email -> save.
-2. Button **Create Portal User** (or call `consignor.portal.create_portal_user`
-   with `store_consignor`).
-3. Tell the consignor to check email and open `/login`.
+## Local checks
 
-## Fixtures moved from the retail app
+These checks do not need a Frappe site:
 
-`consignor/fixtures/custom_field.json` and `consignor/fixtures/property_setter.json`
-were moved here from [`LeoKogan/retail`](https://github.com/LeoKogan/retail):
-
-- Custom Fields: `Item.product_id` (permanent Lightspeed/Shopify product reference),
-  `Consignor Product.item`, `Consignor Product.product_id`.
-- Property Setters: `Item-main-autoname` (Item named from `item_code`),
-  `Item-main-search_fields`, `Consignor Product-vend_product_id-hidden`,
-  `Consignor Product-main-search_fields`.
-
-`hooks.py` exports only these records. Their `module` is set to `Consignor`.
+```bash
+python3 scripts/verify_fresh_install.py
+python3 scripts/verify_fresh_install.py --retail /path/to/retail
+python3 -m unittest discover -s tests -v
+```

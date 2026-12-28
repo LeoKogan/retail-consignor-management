@@ -18,7 +18,7 @@
     {% endif %}
     <dl>
       <dt>SKU</dt><dd>{{ view.product_sku }}</dd>
-      <dt>Sale price</dt><dd>{{ view.sale_price or view.retail_price }}</dd>
+      <dt>Sale price</dt><dd>{{ view.sale_price or view.product_sell_price }}</dd>
       <dt>Stock we are holding</dt><dd>{{ view.qty_on_hand or view.quantity_in_stock or 0 }}</dd>
       <dt>Description</dt><dd>{{ view.description or "" }}</dd>
     </dl>
@@ -47,7 +47,7 @@
           <td>{% if p.product_image %}<img src="{{ p.product_image }}" style="height:40px">{% endif %}</td>
           <td><a href="/consignor/products?name={{ p.name }}">{{ p.product_sku or p.name }}</a></td>
           <td>{{ p.product_name }}</td>
-          <td>{{ p.sale_price or p.retail_price }}</td>
+          <td>{{ p.sale_price or p.product_sell_price }}</td>
           <td>{{ p.qty_on_hand or p.quantity_in_stock or 0 }}</td>
         </tr>
       {% endfor %}

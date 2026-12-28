@@ -1,0 +1,36 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+{% include "includes/portal_style.html" ignore missing %}
+<div class="cx-wrap">
+  <div class="cx-nav">
+    <a href="/consignor/home">Home</a>
+    <a href="/consignor-details">Details</a>
+    <a href="/consignor-products">Products</a>
+    <a href="/consignor-products-create">New product</a>
+    <a href="/consignor-dropoff">Dropoff</a>
+    <a href="/consignor-return">Returns</a>
+    <a href="/consignor-adjustments">Adjustments</a>
+    <a href="/consignor-ledger">Ledger</a>
+  </div>
+  {% include "includes/consignor_picker.html" ignore missing %}
+
+  <h2>Consignor details</h2>
+  {% if not consignor_name %}
+    <p class="cx-muted">Select a consignor.</p>
+  {% else %}
+  <div class="cx-card">
+    <dl>
+      <dt class="cx-muted">Name</dt><dd><strong>{{ doc.first_name or '' }} {{ doc.last_name or '' }}</strong></dd>
+      <dt class="cx-muted">Code</dt><dd>{{ doc.prefix or '' }}</dd>
+      <dt class="cx-muted">Brand</dt><dd>{{ doc.brand_name }}</dd>
+      <dt class="cx-muted">Email</dt><dd>{{ doc.email_id or '' }}</dd>
+      <dt class="cx-muted">Phone</dt><dd>{{ doc.phone_number or '' }}</dd>
+      <dt class="cx-muted">Rate</dt><dd>{{ doc.consignor_rate }}%</dd>
+      <dt class="cx-muted">Payment</dt><dd>{{ doc.payment_method }}</dd>
+      <dt class="cx-muted">Status</dt><dd>{{ doc.contract_status or '' }}</dd>
+      <dt class="cx-muted">City</dt><dd>{{ doc.city or '' }}, {{ doc.province or '' }}</dd>
+    </dl>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

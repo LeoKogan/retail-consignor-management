@@ -21,7 +21,7 @@
     "field_name": null,
     "property": "search_fields",
     "property_type": "Data",
-    "value": "item_name,item_code,product_id,description,item_group,customer_code",
+    "value": "item_name,item_code,product_id,description,item_group",
     "is_system_generated": 0,
     "module": "Consignor"
   },
