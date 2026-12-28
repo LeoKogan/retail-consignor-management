@@ -21,7 +21,6 @@ DEFAULT_OPTIONS = (
 	           "Purple", "Gold", "Silver", "Multicolor")),
 	("Design", ()),
 	("Scent", ()),
-	("Material", ()),
 )
 SPELLINGS = {"color": "Colour"}  # ERPNext's setup already creates the attribute Colour
 
