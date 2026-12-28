@@ -452,7 +452,9 @@
    "fieldname": "quantity_in_stock",
    "fieldtype": "Int",
    "label": "Quantity In Stock",
-   "precision": "0"
+   "no_copy": 1,
+   "precision": "0",
+   "read_only": 1
   },
   {
    "fieldname": "quantity_per_outlet",
@@ -549,6 +551,7 @@
    "fieldname": "qty_on_hand",
    "fieldtype": "Int",
    "label": "Stock We Are Holding",
+   "no_copy": 1,
    "read_only": 1,
    "description": "Qty the store is holding. Staff or later HDM-Sales.ps1 updates this; not a live POS feed."
   }
@@ -556,7 +559,7 @@
  "image_field": "product_image",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 23:00:00.000000",
+ "modified": "2026-12-28 23:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Product",
