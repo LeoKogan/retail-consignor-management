@@ -64,3 +64,16 @@ Do not commit `Connections.ini` or other secrets.
 2. Button **Create Portal User** (or call `consignor.portal.create_portal_user`
    with `store_consignor`).
 3. Tell the consignor to check email and open `/login`.
+
+## Fixtures moved from the retail app
+
+`consignor/fixtures/custom_field.json` and `consignor/fixtures/property_setter.json`
+were moved here from [`LeoKogan/retail`](https://github.com/LeoKogan/retail):
+
+- Custom Fields: `Item.product_id` (permanent Lightspeed/Shopify product reference),
+  `Consignor Product.item`, `Consignor Product.product_id`.
+- Property Setters: `Item-main-autoname` (Item named from `item_code`),
+  `Item-main-search_fields`, `Consignor Product-vend_product_id-hidden`,
+  `Consignor Product-main-search_fields`.
+
+`hooks.py` exports only these records. Their `module` is set to `Consignor`.

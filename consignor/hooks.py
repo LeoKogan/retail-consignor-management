@@ -35,3 +35,41 @@ has_permission = {
     "Consignor Ledger Entry": "consignor.permissions.has_permission",
     "Consignor Payment": "consignor.permissions.has_permission",
 }
+
+# Fixtures moved here from the retail app (LeoKogan/retail):
+# Custom Fields Item.product_id (permanent Lightspeed/Shopify product reference),
+# Consignor Product.item and Consignor Product.product_id; Property Setters so
+# Item is named from item_code (SKU) and searchable by product_id, the hidden
+# legacy Consignor Product.vend_product_id, and Consignor Product search fields.
+# Export only these records. Do not export unrelated Custom Fields from the site.
+fixtures = [
+    {
+        "dt": "Custom Field",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Item-product_id",
+                    "Consignor Product-item",
+                    "Consignor Product-product_id",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Property Setter",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Item-main-autoname",
+                    "Item-main-search_fields",
+                    "Consignor Product-vend_product_id-hidden",
+                    "Consignor Product-main-search_fields",
+                ],
+            ]
+        ],
+    },
+]
