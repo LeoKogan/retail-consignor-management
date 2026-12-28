@@ -3,7 +3,7 @@ import frappe
 from frappe.utils import flt
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
-from retail_consignor_management.variants import get_options
+from retail_consignor_management.variants import get_option_list, get_options
 from retail_consignor_management.permissions import is_staff
 
 
@@ -20,7 +20,8 @@ def get_context(context):
         context.view = doc
         context.rate = get_consignor_rate(doc)
         context.overall_rate = get_consignor_rate(frappe._dict(email_id=doc.email_id, variant_of=doc.variant_of))
-        context.options = list(get_options(doc))
+        listed = {o["name"].lower(): o["values"] for o in get_option_list()}
+        context.options = [{"name": name, "values": listed.get(name.lower(), [])} for name in get_options(doc)]
         context.variants = get_variant_rows(doc.name) if doc.has_variants else []
         context.main_name = doc.variant_of and frappe.db.get_value("Consignor Product", doc.variant_of, "product_name")
         context.full_price = flt(doc.original_price) or flt(doc.product_sell_price) or flt(doc.sale_price)
@@ -41,6 +42,7 @@ def get_context(context):
             photos = [{"image": image, "caption": "Main", "is_main": True}] if image else []
         context.photos = photos
     else:
+        context.option_list = get_option_list()
         # Variants are listed on the page of their main product.
         filters = {"email_id": consignor, "variant_of": ["is", "not set"]}
         context.products = (

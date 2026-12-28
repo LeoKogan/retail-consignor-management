@@ -13,8 +13,70 @@ from frappe import _
 from frappe.utils import cstr
 
 
-def is_main_product(product):
-	return bool(frappe.db.get_value("Consignor Product", product, "has_variants"))
+MAX_OPTIONS = 2
+# Created once. After that, consignor managers keep the list in Consignor Variant Option.
+DEFAULT_OPTIONS = (
+	("Size", ("XS", "S", "M", "L", "XL", "XXL", "One Size")),
+	("Color", ("Black", "White", "Grey", "Brown", "Beige", "Red", "Pink", "Orange", "Yellow", "Green", "Blue",
+	           "Purple", "Gold", "Silver", "Multicolor")),
+	("Design", ()),
+	("Scent", ()),
+	("Material", ()),
+)
+SPELLINGS = {"color": "Colour"}  # ERPNext's setup already creates the attribute Colour
+
+
+def ensure_variant_options():
+	if frappe.db.exists("Consignor Variant Option", {}):
+		return
+	for order, (name, values) in enumerate(DEFAULT_OPTIONS, start=1):
+		frappe.get_doc(
+			{
+				"doctype": "Consignor Variant Option",
+				"option_name": name,
+				"enabled": 1,
+				"sort_order": order * 10,
+				"allowed_values": "\n".join(values),
+			}
+		).insert(ignore_permissions=True)
+
+
+def get_option_list():
+	"""The options to choose from. An option without values takes any value."""
+	return [
+		{"name": o.option_name, "values": [v.strip() for v in (o.allowed_values or "").splitlines() if v.strip()]}
+		for o in frappe.get_all(
+			"Consignor Variant Option",
+			filters={"enabled": 1},
+			fields=["option_name", "allowed_values"],
+			order_by="sort_order asc, option_name asc",
+		)
+	]
+
+
+def match_options(options, names_only=False, known=()):
+	"""Write options and values the way the list does. Returns (options, error).
+
+	`known` are the options of an existing product, which may have left the list since.
+	"""
+	listed, matched = {o["name"].lower(): o for o in get_option_list()}, {}
+	known = {name.lower() for name in known}
+	if len(options) > MAX_OPTIONS and not known:
+		return None, _("A product can have up to {0} options.").format(MAX_OPTIONS)
+	for name, value in options.items():
+		option = listed.get(name.lower())
+		if not option and name.lower() in known:
+			matched[name] = value
+			continue
+		if not option:
+			return None, _("{0} is not an option. Choose from: {1}.").format(name, ", ".join(o["name"] for o in listed.values()))
+		if not names_only and option["values"]:
+			found = next((v for v in option["values"] if v.lower() == value.lower()), None)
+			if not found:
+				return None, _("{0} is not a {1}. Choose from: {2}.").format(value, option["name"], ", ".join(option["values"]))
+			value = found
+		matched[option["name"]] = value
+	return matched, None
 
 
 def get_variants(product, **filters):
@@ -40,7 +102,7 @@ def _same(options):
 def validate_variants(doc):
 	rows, options = doc.get("variant_options") or [], get_options(doc)
 	if len({name.lower() for name in options}) != len(rows) or not all(options):
-		frappe.throw(_("Give each option a different name, such as Size or Colour."))
+		frappe.throw(_("Give each option a different name, such as Size or Color."))
 	before = doc.get_doc_before_save()
 	if before:
 		if (before.variant_of or None) != (doc.variant_of or None):
@@ -52,11 +114,20 @@ def validate_variants(doc):
 		if before.get("item") and _same(get_options(before)) != _same(options):
 			frappe.throw(_("The options can't be changed after approval. Create a new variant."))
 
+	# Products made before an option left the list keep it.
+	if options and (doc.has_variants or doc.variant_of) and not (before and _same(get_options(before)) == _same(options)):
+		known = get_options(frappe.get_doc("Consignor Product", doc.variant_of)) if doc.variant_of else ()
+		options, error = match_options(options, names_only=bool(doc.has_variants), known=known)
+		if error:
+			frappe.throw(error)
+		for row, (name, value) in zip(rows, options.items(), strict=True):
+			row.option_name, row.option_value = name, value
+
 	if doc.has_variants:
 		if doc.variant_of:
 			frappe.throw(_("A variant can't have variants of its own."))
 		if not options:
-			frappe.throw(_("Add at least one option, such as Size or Colour, for a product with variants."))
+			frappe.throw(_("Add at least one option, such as Size or Color, for a product with variants."))
 		for row in rows:
 			row.option_name, row.option_value = cstr(row.option_name).strip(), None
 	elif doc.variant_of:
@@ -128,6 +199,8 @@ def get_item_attributes(doc):
 	rows = []
 	for name, value in get_options(doc).items():
 		attribute = frappe.db.get_value("Item Attribute", {"attribute_name": name}, "name")
+		if not attribute and name.lower() in SPELLINGS:
+			attribute = frappe.db.get_value("Item Attribute", {"attribute_name": SPELLINGS[name.lower()]}, "name")
 		if attribute:
 			attribute = frappe.get_doc("Item Attribute", attribute)
 		else:

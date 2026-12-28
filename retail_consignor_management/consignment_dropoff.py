@@ -513,10 +513,13 @@ def ensure_store_staff_role(assign_users=False):
 
 def install_consignment_setup():
 	"""Install/migrate hook. Safe before the setup wizard has created a company."""
+	from retail_consignor_management.variants import ensure_variant_options
+
 	ensure_custom_fields()
 	ensure_store_staff_role(assign_users=False)
 	ensure_dropoff_permissions()
 	ensure_workflows()
+	ensure_variant_options()
 	company = get_company(required=False)
 	if company:
 		ensure_clearing_account(company, required=False)

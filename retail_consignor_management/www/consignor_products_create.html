@@ -22,9 +22,9 @@
     {% elif consignor_name %}<div class="cx-alert">This consignor has no consignor code yet, so products can't be created. {{ "Set the Consignor Prefix on their Store Consignor record." if is_manager else "Ask the store to set it." }}</div>{% endif %}
     <label>Retail price</label><input name="retail_price" type="number" step="0.01" min="0" required>
     <div id="single-barcode"><label>Barcode (optional)</label><input name="barcode" maxlength="140"></div>
-    <label class="cx-check"><input type="checkbox" id="has-variants"> This product comes in sizes, colours or other options</label>
+    <label class="cx-check"><input type="checkbox" id="has-variants"> This product has variants ({{ option_list | map(attribute="name") | join(", ") | lower | e }})</label>
     <div id="variants" class="cx-import" hidden>
-      <p class="cx-muted">Name each option and list its values, separated by commas. Every combination becomes a variant with its own SKU, price, barcode and stock.</p>
+      <p class="cx-muted">Choose up to {{ max_options }} options and their values. Every combination becomes a variant with its own SKU, price, barcode and stock. {% if can_set_rate %}<a href="/desk/consignor-variant-option">Change the list of options</a>{% else %}Ask the store if a value is missing.{% endif %}</p>
       <div id="option-rows"></div>
       <p><button type="button" class="cx-btn cx-btn-secondary" id="add-option">+ Add option</button></p>
       <div class="cx-table-wrap" id="variant-table" hidden><table class="cx-table">
@@ -114,22 +114,68 @@
   var MAX_VARIANTS=100, removed={}, typed={};
   function byId(id){ return document.getElementById(id); }
   function hasVariants(){ return byId("has-variants").checked; }
+  var OPTIONS={{ option_list | json }}, MAX_OPTIONS={{ max_options }};
   function addOption(){
-    var row=document.createElement("div");
+    var row=document.createElement("div"), select=document.createElement("select"), label=document.createElement("label");
     row.className="cx-filters";
-    row.innerHTML='<label>Option <input class="option-name" maxlength="60" placeholder="Size"></label>'+
-      '<label style="flex-grow:3">Values <input class="option-values" placeholder="Small, Medium, Large"></label>'+
-      '<button type="button" class="cx-btn cx-btn-secondary">Remove</button>';
-    row.querySelector("button").addEventListener("click", function(){ row.remove(); drawVariants(); });
-    row.querySelectorAll("input").forEach(function(i){ i.addEventListener("change", drawVariants); });
+    label.textContent="Option ";
+    select.className="option-name";
+    select.add(new Option("Choose…", ""));
+    OPTIONS.forEach(function(o){ select.add(new Option(o.name, o.name)); });
+    label.appendChild(select);
+    var values=document.createElement("div"), remove=document.createElement("button");
+    values.className="cx-values";
+    remove.type="button";
+    remove.className="cx-btn cx-btn-secondary";
+    remove.textContent="Remove";
+    remove.addEventListener("click", function(){ row.remove(); optionsChanged(); });
+    select.addEventListener("change", function(){ drawValues(values, select.value); optionsChanged(); });
+    row.append(label, values, remove);
     byId("option-rows").appendChild(row);
+    optionsChanged();
+  }
+  // Listed values are ticked. An option without a list takes any value.
+  function drawValues(box, name){
+    var option=OPTIONS.find(function(o){ return o.name===name; });
+    box.innerHTML="";
+    if(!option) return;
+    if(!option.values.length){
+      var label=document.createElement("label"), input=document.createElement("input");
+      label.textContent="Values, separated by commas ";
+      input.className="option-values";
+      input.addEventListener("change", drawVariants);
+      label.appendChild(input);
+      box.appendChild(label);
+      return;
+    }
+    option.values.forEach(function(value){
+      var label=document.createElement("label"), input=document.createElement("input");
+      label.className="cx-check";
+      input.type="checkbox";
+      input.value=value;
+      input.addEventListener("change", drawVariants);
+      label.append(input, value);
+      box.appendChild(label);
+    });
+  }
+  function optionsChanged(){
+    var selects=Array.from(byId("option-rows").querySelectorAll(".option-name"));
+    selects.forEach(function(select){
+      Array.from(select.options).forEach(function(o){
+        o.disabled=Boolean(o.value) && selects.some(function(other){ return other!==select && other.value===o.value; });
+      });
+    });
+    byId("add-option").hidden=selects.length>=Math.min(MAX_OPTIONS, OPTIONS.length);
+    drawVariants();
   }
   function readOptions(){
     var options=[];
     byId("option-rows").querySelectorAll(".cx-filters").forEach(function(row){
-      var seen={}, values=row.querySelector(".option-values").value.split(",").map(function(v){ return v.trim(); })
+      var typed=row.querySelector(".option-values"), seen={};
+      var values=typed ? typed.value.split(",") : Array.from(row.querySelectorAll(".cx-values input:checked"), function(i){ return i.value; });
+      values=values.map(function(v){ return v.trim(); })
         .filter(function(v){ var k=v.toLowerCase(); if(!v || seen[k]) return false; return seen[k]=true; });
-      var name=row.querySelector(".option-name").value.trim();
+      var name=row.querySelector(".option-name").value;
       if(name && values.length) options.push({name:name, values:values});
     });
     return options;
@@ -196,7 +242,7 @@
       if(hasVariants()){
         options=readOptions().map(function(o){ return o.name; });
         variants=readVariants();
-        if(!variants.length){ frappe.msgprint("Name an option and list its values, or untick the box."); return; }
+        if(!variants.length){ frappe.msgprint("Choose an option and its values, or untick the box."); return; }
       }
       btn.disabled=true;
       statusEl.style.display="block";

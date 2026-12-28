@@ -15,7 +15,7 @@
    "in_list_view": 1,
    "label": "Option",
    "reqd": 1,
-   "description": "For example Size or Colour"
+   "description": "From the list in Consignor Variant Option, for example Size or Color"
   },
   {
    "fieldname": "option_value",

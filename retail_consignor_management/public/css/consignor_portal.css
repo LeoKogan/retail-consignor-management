@@ -203,7 +203,9 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
 .cx-filters label { flex: 1 1 140px; margin: 0; }
 .cx-form-actions { margin: 16px 0 0 !important; }
 .cx-wrap .cx-check { display: flex; align-items: center; gap: 8px; margin: 16px 0 8px; }
-.cx-wrap .cx-check input { width: auto; margin: 0; }
+.cx-wrap .cx-check input { flex: none; min-width: 0; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; }
+.cx-values { display: flex; flex-wrap: wrap; gap: 4px 16px; flex: 3 1 240px; }
+.cx-wrap .cx-filters .cx-values .cx-check { flex: none; margin: 4px 0; }
 .cx-wrap [hidden] { display: none !important; }
 .cx-import { margin: 8px 0 16px; padding: 12px; background: var(--cx-fill-soft); border-radius: var(--cx-radius); }
 .cx-import label { margin-top: 0; }

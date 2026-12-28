@@ -6,7 +6,7 @@ from frappe import _
 
 from retail_consignor_management.order_import import _text
 from retail_consignor_management.sku import with_consignor_code
-from retail_consignor_management.variants import get_options
+from retail_consignor_management.variants import get_options, match_options
 
 MAX_PRODUCTS = 300
 COLUMNS = {
@@ -30,7 +30,7 @@ def _price(value):
 
 
 def _options(text):
-	"""Size: S; Colour: Red -> {"Size": "S", "Colour": "Red"}, or None if it is written differently."""
+	"""Size: S; Color: Red -> {"Size": "S", "Color": "Red"}, or None if it is written differently."""
 	options = {}
 	for part in filter(None, (p.strip() for p in text.split(";"))):
 		name, colon, value = (s.strip() for s in part.partition(":"))
@@ -93,9 +93,14 @@ def match_products(rows, consignor):
 		if line["variant_of"]:
 			options = _options(line["options"])
 			if not options:
-				fail(_("write the options of a variant as Size: S; Colour: Red."))
+				fail(_("write the options of a variant as Size: S; Color: Red."))
 				continue
 			main = with_consignor_code(line["variant_of"], consignor)
+			existing = _get_existing(main, consignor)
+			options, error = match_options(options, known=existing["options"] if existing else ())
+			if error:
+				fail(error)
+				continue
 			variants.append((fail, main, options, {"sku": sku, "price": price, "barcode": barcode}))
 			continue
 		missing = [label for field, label in REQUIRED.items() if not line[field]]

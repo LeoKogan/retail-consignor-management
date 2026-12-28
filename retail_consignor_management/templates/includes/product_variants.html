@@ -2,7 +2,7 @@
 <h3>Variants</h3>
 <p class="cx-muted">Each variant has its own SKU, price and stock. Use the variant's SKU for drop-offs, returns and sales. Open a variant to change its price, rate or discount.</p>
 <div class="cx-table-wrap"><table class="cx-table">
-  <thead><tr><th>{{ options | join(" / ") | e }}</th><th>SKU</th><th class="cx-num">Price</th><th class="cx-num">Rate</th><th class="cx-num">Holding</th><th>Status</th></tr></thead>
+  <thead><tr><th>{{ options | map(attribute="name") | join(" / ") | e }}</th><th>SKU</th><th class="cx-num">Price</th><th class="cx-num">Rate</th><th class="cx-num">Holding</th><th>Status</th></tr></thead>
   <tbody>
   {% for v in variants %}
     {% set st = v.approval_status or "Pending Manager Approval" %}
@@ -12,7 +12,7 @@
       <td class="cx-num">{% if v.discount_percent and v.original_price %}<s class="cx-muted">${{ "%.2f" | format(v.original_price) }}</s> {% endif %}${{ "%.2f" | format(v.product_sell_price or 0) }}</td>
       <td class="cx-num">{{ "%g" | format(v.rate) }}%</td>
       <td class="cx-num">{{ (v.qty_on_hand or 0) | int }}</td>
-      <td><span class="cx-badge {% if st == 'Approved' %}cx-badge-approved{% elif st == 'Rejected' %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ st }}</span>
+      <td><span class="cx-badge {% if st == 'Approved' %}cx-badge-approved{% elif st == 'Rejected' %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ st }}</span>{% if v.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(v.discount_request) }}% discount requested</span>{% endif %}
         {% if can_approve and st != "Approved" and view.approval_status == "Approved" %}<button class="cx-btn cx-btn-secondary" type="button" data-approve-variant="{{ v.name | e }}">Approve</button>{% endif %}</td>
     </tr>
   {% else %}
@@ -26,7 +26,7 @@
   <summary><strong>+ Add a variant</strong></summary>
   <form id="variant-form" class="cx-order-body">
     <div class="cx-filters">
-      {% for o in options %}<label>{{ o | e }} <input data-option required maxlength="60"></label>{% endfor %}
+      {% for o in options %}<label>{{ o.name | e }} {% if o["values"] %}<select data-option required><option value=""></option>{% for v in o["values"] %}<option>{{ v | e }}</option>{% endfor %}</select>{% else %}<input data-option required maxlength="60">{% endif %}</label>{% endfor %}
       <label>SKU <input name="sku" required maxlength="140"></label>
       <label>Retail price <input name="price" type="number" min="0.01" step="0.01" value="{{ "%.2f" | format(view.sale_price or 0) if view.sale_price else "" }}" required></label>
       <label>Barcode (optional) <input name="barcode" maxlength="140"></label>

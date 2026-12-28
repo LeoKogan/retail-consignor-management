@@ -1072,6 +1072,7 @@ class VariantTests(OfflineTest):
 			"retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
 		)
 		self.consignment()
+		self.variants.ensure_variant_options()
 		self.s.add("Brand", name="Artist")
 		self.s.find("Store Consignor", self.ME)[0].update(brand_name="Artist", prefix="ART")
 		self.f.msgprint = lambda *args, **kwargs: None
@@ -1107,10 +1108,10 @@ class VariantTests(OfflineTest):
 	def ring(self):
 		self.f.user_roles = ["Consignor"]
 		self.portal.create_product(
-			"Ring", "ART-RING", retail_price=20, description="A ring", options='["Size", "Colour"]',
+			"Ring", "ART-RING", retail_price=20, description="A ring", options='["Size", "Color"]',
 			variants=json.dumps([
 				{"values": ["S", "Red"], "sku": "ART-RING-S", "price": "20", "barcode": "4006381333931"},
-				{"values": ["Medium", "Red"], "sku": "ART-RING-M", "price": "25", "barcode": "ABC-1"},
+				{"values": ["M", "Red"], "sku": "ART-RING-M", "price": "25", "barcode": "ABC-1"},
 			]),
 		)
 		return self.product("ART-RING")
@@ -1130,9 +1131,9 @@ class VariantTests(OfflineTest):
 		self.approve("ART-RING")
 		items = {i.name: i for i in self.s.find("Item") if i.name.startswith("ART-RING")}
 		self.assertEqual((items["ART-RING"].has_variants, items["ART-RING-S"].variant_of), (1, "ART-RING"))
-		self.assertEqual([a.attribute for a in items["ART-RING"].attributes], ["Size", "Colour"])
+		self.assertEqual([a.attribute for a in items["ART-RING"].attributes], ["Size", "Color"])
 		self.assertEqual([a.attribute_value for a in items["ART-RING-S"].attributes], ["Small", "Red"])
-		self.assertEqual([v.attribute_value for v in size.item_attribute_values], ["Small", "Medium"])
+		self.assertEqual([v.attribute_value for v in size.item_attribute_values], ["Small", "M"])
 		self.assertEqual([(b.barcode, b.barcode_type) for i in ("ART-RING-S", "ART-RING-M") for b in items[i].barcodes],
 		                 [("4006381333931", "EAN"), ("ABC-1", "")])
 		self.assertEqual({p.item_code: p.price_list_rate for p in self.s.find("Item Price")}, {"ART-RING-S": 20, "ART-RING-M": 25})
@@ -1202,6 +1203,25 @@ class VariantTests(OfflineTest):
 		self.portal.end_product_discount("ART-RING")
 		self.assertEqual([self.product(n).use_manual_pricing for n in ("ART-RING-S", "ART-RING-M")], [0, 0])
 
+	def test_options_come_from_the_list(self):
+		match, error = self.variants.match_options({"size": "xl", "DESIGN": "Bee"})
+		self.assertEqual((match, error), ({"Size": "XL", "Design": "Bee"}, None))
+		for options in ({"Metal": "Gold"}, {"Size": "Huge"}, {"Size": "S", "Color": "Red", "Design": "Bee"}):
+			self.assertTrue(self.variants.match_options(options)[1])
+		self.variants.ensure_variant_options()
+		self.assertEqual(len(self.s.find("Consignor Variant Option")), len(self.variants.DEFAULT_OPTIONS))
+		# A product whose option has left the list can still be saved and get variants.
+		self.s.add("Consignor Product", name="ART-OLD", product_name="Old", email_id=self.ME, has_variants=1,
+		           variant_options=[{"option_name": "Metal"}])
+		self.f.user_roles = ["Consignor Manager"]
+		self.assertEqual(self.portal.add_variant("ART-OLD", '["Tin"]', "OLD-TIN", 5)["name"], "ART-OLD-TIN")
+
+	def test_color_uses_the_attribute_erpnext_has(self):
+		self.s.add("Item Attribute", name="Colour", attribute_name="Colour",
+		           item_attribute_values=[{"attribute_value": "Red", "abbr": "RED"}])
+		doc = Doc(self.s, variant_of="X", variant_options=[{"option_name": "Color", "option_value": "red"}])
+		self.assertEqual(self.variants.get_item_attributes(doc), [{"attribute": "Colour", "attribute_value": "Red"}])
+
 	def test_barcode_saved_by_desk(self):
 		drawing = '<svg data-barcode-value="4006381333931"></svg>'
 		self.assertEqual(self.variants.get_barcode(D(product_barcode=drawing)), "4006381333931")
@@ -1244,6 +1264,7 @@ class ProductImportTests(OfflineTest):
 
 	def setUp(self):
 		super().setUp()
+		importlib.import_module("retail_consignor_management.variants").ensure_variant_options()
 		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
 		self.s.add("Consignor Product", name="FS-HAT", product_name="Hat", email_id="a@example.com", has_variants=1,
 		           variant_options=[{"option_name": "Size"}])
@@ -1256,23 +1277,23 @@ class ProductImportTests(OfflineTest):
 	def test_products_and_variants(self):
 		products, errors = self.match(
 			["Candle", 1001.0, "$1,032.50", "Soy", "222"],
-			["", "RING-S", 24, "", "", "RING", "Metal: Gold; Size: S"],
+			["", "RING-S", 24, "", "", "RING", "Color: Gold; Size: S"],
 			["Ring", "FS-RING", 24, "Stamped"],
-			["", "RING-M", 26, "", "", "fs-ring", "size: M; metal: Gold"],
+			["", "RING-M", 26, "", "", "fs-ring", "size: M; color: Gold"],
 			["", "HAT-S", 26, "", "", "HAT", "Size: S"],
 			[],
 		)
 		self.assertEqual(errors, [])
 		candle, ring, hat = products
 		self.assertEqual((candle["sku"], candle["price"], candle["variants"]), ("FS-1001", 1032.5, []))
-		self.assertEqual((ring["options"], [v["values"] for v in ring["variants"]]), (["Metal", "Size"], [["Gold", "S"], ["Gold", "M"]]))
+		self.assertEqual((ring["options"], [v["values"] for v in ring["variants"]]), (["Color", "Size"], [["Gold", "S"], ["Gold", "M"]]))
 		self.assertEqual((hat["existing"], hat["variants"][0]["sku"]), (True, "FS-HAT-S"))
 
 	def test_each_bad_row_is_reported(self):
 		_products, errors = self.match(
 			["A", "", 1, "x"], ["A", "MUG", 1, "x"], ["A", "B1", "free", "x"], ["A", "B2", 0, "x"], ["", "B3", 1, "x"],
 			["A", "B4", 1, "x", "111"], ["A", "b4", 1, "x"], ["", "B5", 1, "", "", "NOPE", "Size: S"],
-			["", "B6", 1, "", "", "HAT", "S"], ["", "B7", 1, "", "", "HAT", "Colour: Red"],
+			["", "B6", 1, "", "", "HAT", "S"], ["", "B7", 1, "", "", "HAT", "Color: Red"],
 		)
 		self.assertEqual(sorted(int(e.split(":")[0].split()[1]) for e in errors), list(range(2, 12)))
 		self.assertIn("column names", self.match(header=["SKU", "Qty"])[1][0])
