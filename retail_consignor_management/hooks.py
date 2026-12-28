@@ -113,6 +113,18 @@ fixtures = [
             ]
         ],
     },
+    {
+        "dt": "Number Card",
+        "filters": [
+            ["module", "=", "Retail Consignor Management"]
+        ],
+    },
+    {
+        "dt": "Dashboard Chart",
+        "filters": [
+            ["module", "=", "Retail Consignor Management"]
+        ],
+    },
 ]
 
 website_route_rules = [
