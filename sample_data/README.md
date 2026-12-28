@@ -60,8 +60,8 @@ Import the files in this order. Parent rows come first; extra child-table rows l
 
 - Store Consignor `04` links portal user `consignor@craftedgoods.ca`. Sign in at `/login` to open `/consignor/home`.
 - Products `TESTC-001` through `TESTC-004` are **Approved**. `TESTC-005` stays **Pending Manager Approval** so approval can be tested.
-- Drop-offs `DROP-2026-00001` and `DROP-2026-00002` are **Received**. `DROP-2026-00003` is **Pending**. Approve the Received drop-offs in Desk if you want stock on hand before testing returns. Leave **Submit After Importing** unchecked so the pending drop-off stays a draft.
-- Return `RET-2026-00001` is **Approved** and creates a Consignor Adjustment on save. Return `RET-2026-00002` is **Pending Consignor Approval**. Import returns **after** drop-offs: a pending return blocks new drop-offs.
+- Drop-offs `DROP-2026-00001`, `DROP-2026-00002`, and `DROP-2026-00003` are **Received** drafts, because the first workflow state sets their status. Leave **Submit After Importing** unchecked so they stay drafts.
+- Return `RET-2026-00001` is **Approved** and creates a Consignor Adjustment on save. Return `RET-2026-00002` is **Pending Consignor Approval**. Before importing file 13, approve `DROP-2026-00001` in Desk, or the approved return fails because there is no stock to return. While `RET-2026-00002` is pending, new drop-offs and drop-off approvals for this consignor are blocked. Approve or reject it in the portal to continue.
 - Payout `PAY-consignor@craftedgoods.ca--0001` stays **Draft**. Check **Submit After Importing** only if you want the payout submitted (that deducts the consignor account balance).
 - Applicants: `applicant1@example.com` is **Received** and `applicant2@example.com` is **Replied**. Set either record to **Accepted** or **Contract Signed** to test conversion into a Brand, Store Consignor, and website user.
 
