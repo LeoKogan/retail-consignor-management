@@ -303,6 +303,7 @@ def make_frappe():
 		f.store = Store()
 		f.db = DB(f.store)
 		f.conf = D()
+		f.flags = D()
 		f.session = D(user="staff@example.com")
 		f.form_dict = D()
 		f.user_roles = ["Consignor Manager"]
@@ -1331,6 +1332,21 @@ class SkuCodeTests(OfflineTest):
 		with self.assertRaisesRegex(ValidationError, "no consignor code"):
 			product_class.before_insert(Doc(self.s, email_id="b@example.com", product_sku="RING01"))
 
+	def test_only_staff_imports_keep_their_sku(self):
+		product_class = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
+		).ConsignorProduct
+		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
+		for importing, role, asked, expected in (
+			(1, "Consignor Manager", 0, "RING"), (1, "Consignor", 0, "FS-RING"), (0, "Consignor Manager", 0, "FS-RING"),
+			(0, "Consignor Manager", 1, "RING"),
+		):
+			self.f.flags.in_import, self.f.user_roles = importing, [role]
+			doc = Doc(self.s, email_id="a@example.com", product_sku="RING")
+			doc.flags.keep_sku = asked
+			product_class.before_insert(doc)
+			self.assertEqual(doc.product_sku, expected)
+
 	def test_orders_accept_a_sku_with_or_without_the_code(self):
 		match_rows = importlib.import_module("retail_consignor_management.order_import").match_rows
 		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
@@ -1351,6 +1367,15 @@ class ProductImportTests(OfflineTest):
 		self.s.add("Consignor Product", name="FS-HAT", product_name="Hat", email_id="a@example.com", has_variants=1,
 		           variant_options=[{"option_name": "Size"}])
 		self.s.add("Consignor Product", name="FS-MUG", product_name="Mug", email_id="a@example.com", product_barcode="111")
+
+	def test_staff_file_keeps_its_skus(self):
+		module = importlib.import_module("retail_consignor_management.product_import")
+		products, errors = module.match_products([self.HEADER,
+			["Ring", "RING", 24, "x"], ["", "OLD-1", 24, "", "", "RING", "Size: S"],
+			["", "77", 24, "", "", "HAT", "Size: S"], ["Mug", "MUG", 5, "x"]], "a@example.com", keep_sku=True)
+		self.assertEqual(errors, [])
+		self.assertEqual([(p["sku"], [v["sku"] for v in p["variants"]]) for p in products],
+		                 [("RING", ["OLD-1"]), ("MUG", []), ("FS-HAT", ["77"])])
 
 	def match(self, *rows, header=None):
 		module = importlib.import_module("retail_consignor_management.product_import")
@@ -1440,6 +1465,12 @@ class ShopifyImportTests(OfflineTest):
 		self.assertEqual([v["sku"] for v in soap["variants"]], ["FS-SOAP-ROSE", "FS-SOAP-MINT"])
 		self.assertEqual([s["name"] for s in skipped], ["Here"])
 		self.assertEqual([v["values"] for v in boot["variants"]], [["44"], ["45"]])
+
+	def test_staff_upload_keeps_its_skus(self):
+		rows = [self.NEW, ["Mug", "mug", "x", "Title", "Default Title", "M 1", "8", "", "", "Active"],
+		        ["Cup", "cup", "x", "Title", "Default Title", "", "8", "", "", "Active"]]
+		products, _skipped = self.shopify.read_shopify(rows, "a@example.com", keep_sku=True)
+		self.assertEqual([p["sku"] for p in products], ["M 1", "FS-CUP"])
 
 	def test_only_shopify_pictures_are_opened(self):
 		for url in ("http://cdn.shopify.com/a.jpg", "https://cdn.shopify.com.evil.test/a.jpg", "https://localhost/a.jpg",

@@ -153,6 +153,13 @@ def create_product(
 	barcode=None, options=None, variants=None, sell_online=0,
 ):
 	"""Create a product, with its variants if it has options. Everything waits for approval."""
+	return _create_product(product_name, product_sku, sale_price, retail_price, description, barcode, options, variants, sell_online)
+
+
+def _create_product(
+	product_name, product_sku=None, sale_price=None, retail_price=None, description=None,
+	barcode=None, options=None, variants=None, sell_online=0, keep_sku=False,
+):
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -161,7 +168,8 @@ def create_product(
 	sku = (product_sku or "").strip()
 	if not sku:
 		frappe.throw(_("SKU is required."))
-	sku = with_consignor_code(sku, consignor)
+	if not keep_sku:
+		sku = with_consignor_code(sku, consignor)
 	if frappe.db.exists("Consignor Product", sku):
 		frappe.throw(_("SKU {0} is already used.").format(sku))
 	desc = (description or "").strip()
@@ -205,20 +213,22 @@ def create_product(
 		"has_variants": 1 if options else 0,
 		"variant_options": [{"option_name": name} for name in options],
 	})
+	doc.flags.keep_sku = keep_sku
 	doc.insert()
 	for row in variants if options else []:
-		_add_variant(doc, row)
+		_add_variant(doc, row, keep_sku)
 	return {"name": doc.name, "approval_status": doc.approval_status}
 
 
 MAX_VARIANTS = 100
 
 
-def _add_variant(main, row):
+def _add_variant(main, row, keep_sku=False):
 	sku, barcode = (row.get("sku") or "").strip(), (row.get("barcode") or "").strip()
 	if not sku:
 		frappe.throw(_("Each variant needs its own SKU."))
-	sku = with_consignor_code(sku, main.email_id)
+	if not keep_sku:
+		sku = with_consignor_code(sku, main.email_id)
 	if frappe.db.exists("Consignor Product", sku):
 		frappe.throw(_("SKU {0} is already used.").format(sku))
 	if flt(row.get("price")) <= 0:
@@ -228,7 +238,7 @@ def _add_variant(main, row):
 		or frappe.db.exists("Item Barcode", {"barcode": barcode})
 	):
 		frappe.throw(_("Barcode {0} is already used.").format(barcode))
-	return create_variant(main, row.get("values"), sku, flt(row.get("price"), 2), barcode)
+	return create_variant(main, row.get("values"), sku, flt(row.get("price"), 2), barcode, keep_sku)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -732,32 +742,34 @@ def import_products(create=0, only=None, sell_online=0):
 	if not upload:
 		frappe.throw(_("Choose a file first."))
 	rows, error = read_rows(upload.filename, upload.stream, max_bytes=15 * 1024 * 1024, max_rows=20000)
+	# Staff bring in products that already have labels, so their SKUs stay as they are.
+	keep_sku = is_manager()
 	if not error and is_shopify_file(rows):
-		products, skipped = read_shopify(rows, consignor)
+		products, skipped = read_shopify(rows, consignor, keep_sku)
 		if cint(create):
 			wanted = set(frappe.parse_json(only) or [])
 			products = [p for p in products if p["sku"] in wanted]
-			_create_products([{**p, "sell_online": cint(sell_online)} for p in products])
+			_create_products([{**p, "sell_online": cint(sell_online)} for p in products], keep_sku)
 		return {"shopify": 1, "products": products, "skipped": skipped, "errors": [], "created": cint(create)}
-	products, errors = ([], [error]) if error else match_products(rows, consignor)
+	products, errors = ([], [error]) if error else match_products(rows, consignor, keep_sku)
 	if errors:
 		return {"products": [], "errors": errors}
 	if cint(create):
-		_create_products(products)
+		_create_products(products, keep_sku)
 	return {"products": products, "errors": [], "created": cint(create)}
 
 
-def _create_products(products):
+def _create_products(products, keep_sku=False):
 	for product in products:
 		if product["existing"]:
 			main = _get_product(product["sku"])
 			for variant in product["variants"]:
-				_add_variant(main, variant)
+				_add_variant(main, variant, keep_sku)
 		else:
-			create_product(
+			_create_product(
 				product["name"], product["sku"], retail_price=product["price"], description=product["description"],
 				barcode=product["barcode"], options=product["options"], variants=product["variants"],
-				sell_online=product.get("sell_online"),
+				sell_online=product.get("sell_online"), keep_sku=keep_sku,
 			)
 
 

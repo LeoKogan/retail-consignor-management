@@ -66,8 +66,11 @@ class _Skip(Exception):
 	pass
 
 
-def read_shopify(rows, consignor):
-	"""Return (products, skipped). Each product is ready for create_product; pictures are web links."""
+def read_shopify(rows, consignor, keep_sku=False):
+	"""Return (products, skipped). Each product is ready to create; pictures are web links.
+
+	`keep_sku` leaves the SKUs of the file as written. SKUs that are made here always get the code.
+	"""
 	header = [_text(cell).lower() for cell in rows[0]]
 	columns = {f: next((header.index(h) for h in names if h in header), None) for f, names in COLUMNS.items()}
 	groups = {}
@@ -81,13 +84,13 @@ def read_shopify(rows, consignor):
 	for lines in groups.values():
 		title = next((line["title"] for line in lines if line["title"]), lines[0]["handle"])
 		try:
-			products.append(_read_product(title, lines, consignor, known, used))
+			products.append(_read_product(title, lines, consignor, known, used, keep_sku))
 		except _Skip as reason:
 			skipped.append({"name": title, "reason": str(reason)})
 	return products, skipped
 
 
-def _read_product(title, lines, consignor, known, used):
+def _read_product(title, lines, consignor, known, used, keep_sku):
 	first = lines[0]
 	status = next((line["status"].lower() for line in lines if line["status"]), "active")
 	if status != "active":
@@ -112,8 +115,12 @@ def _read_product(title, lines, consignor, known, used):
 	own_skus = [line["sku"].lstrip("'") for line in sold]
 	taken = set()
 
-	def take_sku(sku):
-		sku = with_consignor_code(re.sub(r'[<>"\s]+', " ", sku).strip(), consignor)
+	def write_sku(sku, own):
+		sku = re.sub(r'[<>"\s]+', " ", sku).strip()
+		return sku[:140] if own and keep_sku else with_consignor_code(sku, consignor)
+
+	def take_sku(sku, own=False):
+		sku = write_sku(sku, own)
 		if sku.lower() in used["skus"] or sku.lower() in taken:
 			raise _Skip(_("SKU {0} is in the file more than once.").format(sku))
 		if frappe.db.exists("Consignor Product", sku):
@@ -121,26 +128,28 @@ def _read_product(title, lines, consignor, known, used):
 		taken.add(sku.lower())
 		return sku
 
-	def read_line(line, sku):
+	def read_line(line, sku, own):
 		price = _price(line["price"])
 		if price is None:
 			raise _Skip(_("the price '{0}' is not a number above zero.").format(line["price"]))
-		return {"sku": take_sku(sku), "price": price, "barcode": _barcode(line["barcode"], used, product["notes"])}
+		return {"sku": take_sku(sku, own), "price": price, "barcode": _barcode(line["barcode"], used, product["notes"])}
 
 	if not names:
 		sku = own_skus[0]
 		if not sku:
 			sku = base
 			product["notes"].append(_("had no SKU, so we made one"))
-		product.update(read_line(sold[0], sku))
+		product.update(read_line(sold[0], sku, own=bool(own_skus[0])))
 	else:
 		product["sku"] = take_sku(base)
 		made = False
 		for line, sku, values in zip(sold, own_skus, variants, strict=True):
+			own = True
 			# Shopify allows the same SKU, or none, on several variants.
-			if not sku or own_skus.count(sku) > 1 or with_consignor_code(sku, consignor).lower() in taken:
-				made, sku = True, "-".join([sku or base, *map(_sku_part, values)])
-			variant = {**read_line(line, sku), "values": values}
+			if not sku or own_skus.count(sku) > 1 or write_sku(sku, True).lower() in taken:
+				own, sku = False, "-".join([sku or base, *map(_sku_part, values)])
+			made = made or not own
+			variant = {**read_line(line, sku, own), "values": values}
 			if line["variant_image"] and line["variant_image"] != (pictures or [None])[0]:
 				variant["pictures"] = [line["variant_image"]]
 			product["variants"].append(variant)
