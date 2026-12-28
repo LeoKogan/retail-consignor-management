@@ -1,7 +1,24 @@
 {
  "app": "consignor",
- "charts": [],
- "content": "[{\"id\": \"c_hdr_portal\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\">Website portal</span>\", \"col\": 12}}, {\"id\": \"c_sc_home\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Portal Home\", \"col\": 3}}, {\"id\": \"c_sc_prod\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Portal Products\", \"col\": 3}}, {\"id\": \"c_sc_drop\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Portal Drop-off\", \"col\": 3}}, {\"id\": \"c_sc_led\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Portal Ledger\", \"col\": 3}}, {\"id\": \"c_hdr1\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\">Desk masters</span>\", \"col\": 12}}, {\"id\": \"c_sc1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Store Consignor\", \"col\": 3}}, {\"id\": \"c_sc2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Consignor Product\", \"col\": 3}}]",
+ "charts": [
+  {
+   "chart_name": "Applications by Status",
+   "label": "Applications by Status"
+  },
+  {
+   "chart_name": "Consignors by Status",
+   "label": "Consignors by Status"
+  },
+  {
+   "chart_name": "Dropoffs by Status",
+   "label": "Dropoffs by Status"
+  },
+  {
+   "chart_name": "Monthly Sales Trend",
+   "label": "Monthly Sales Trend"
+  }
+ ],
+ "content": "[{\"id\":\"hdr_metrics\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Key Metrics</b></span>\",\"col\":12}},{\"id\":\"nc_applicants\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Total Applicants\",\"col\":3}},{\"id\":\"nc_consignors\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Active Consignors\",\"col\":3}},{\"id\":\"nc_products\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Total Products\",\"col\":3}},{\"id\":\"nc_dropoffs\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Pending Dropoffs\",\"col\":3}},{\"id\":\"hdr_charts\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Analytics</b></span>\",\"col\":12}},{\"id\":\"ch_apps\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Applications by Status\",\"col\":6}},{\"id\":\"ch_cons\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Consignors by Status\",\"col\":6}},{\"id\":\"ch_drop\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Dropoffs by Status\",\"col\":6}},{\"id\":\"ch_sales\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Monthly Sales Trend\",\"col\":6}},{\"id\":\"hdr_portal\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Website Portal</b></span>\",\"col\":12}},{\"id\":\"sc_home\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Portal Home\",\"col\":3}},{\"id\":\"sc_prod\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Portal Products\",\"col\":3}},{\"id\":\"sc_drop\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Portal Drop-off\",\"col\":3}},{\"id\":\"sc_led\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Portal Ledger\",\"col\":3}},{\"id\":\"hdr_desk\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Desk Masters</b></span>\",\"col\":12}},{\"id\":\"sc_consignor\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Store Consignor\",\"col\":3}},{\"id\":\"sc_product\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Consignor Product\",\"col\":3}}]",
  "creation": "2025-12-26 00:00:00",
  "custom_blocks": [],
  "docstatus": 0,
@@ -16,11 +33,21 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Desk masters",
-   "link_count": 5,
+   "label": "Masters",
+   "link_count": 6,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Consignor Applicant",
+   "link_count": 0,
+   "link_to": "Consignor Applicant",
+   "link_type": "DocType",
+   "onboard": 1,
+   "type": "Link"
   },
   {
    "hidden": 0,
@@ -29,7 +56,7 @@
    "link_count": 0,
    "link_to": "Store Consignor",
    "link_type": "DocType",
-   "onboard": 0,
+   "onboard": 1,
    "type": "Link"
   },
   {
@@ -39,7 +66,7 @@
    "link_count": 0,
    "link_to": "Consignor Product",
    "link_type": "DocType",
-   "onboard": 0,
+   "onboard": 1,
    "type": "Link"
   },
   {
@@ -71,13 +98,78 @@
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Reports",
+   "link_count": 2,
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Applicant Pipeline",
+   "link_count": 0,
+   "link_to": "Applicant Pipeline",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Consignor Sales",
+   "link_count": 0,
+   "link_to": "Consignor Sales",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Settings",
+   "link_count": 1,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Consignor Settings",
+   "link_count": 0,
+   "link_to": "Consignor Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
   }
  ],
- "modified": "2026-09-10 09:26:58.213462",
+ "modified": "2026-12-28 04:30:00.000000",
  "modified_by": "Administrator",
  "module": "Consignor",
  "name": "Consignor",
- "number_cards": [],
+ "number_cards": [
+  {
+   "number_card_name": "Total Applicants",
+   "label": "Total Applicants"
+  },
+  {
+   "number_card_name": "Active Consignors",
+   "label": "Active Consignors"
+  },
+  {
+   "number_card_name": "Total Products",
+   "label": "Total Products"
+  },
+  {
+   "number_card_name": "Pending Dropoffs",
+   "label": "Pending Dropoffs"
+  }
+ ],
  "owner": "Administrator",
  "parent_page": "",
  "public": 1,

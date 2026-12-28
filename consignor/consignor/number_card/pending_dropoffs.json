@@ -1,0 +1,14 @@
+{
+ "doctype": "Number Card",
+ "name": "Pending Dropoffs",
+ "label": "Pending Dropoffs",
+ "document_type": "Consignor Dropoff",
+ "filters_json": "[[\"Consignor Dropoff\", \"status\", \"=\", \"Pending\"]]",
+ "function": "Count",
+ "is_public": 1,
+ "module": "Consignor",
+ "show_percentage_stats": 1,
+ "stats_time_interval": "Weekly",
+ "color": "#FF6B6B",
+ "type": "Document Type"
+}
