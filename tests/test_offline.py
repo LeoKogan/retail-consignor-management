@@ -730,6 +730,24 @@ class ActivityLedgerTests(OfflineTest):
 		self.assertEqual(self.entries(), [("Payout", 0, -30), ("Payout", 0, 30)])
 		self.assertEqual(self.s.find("Consignor Ledger Entry")[0].posting_date, "2026-12-01")
 
+	def test_batch_payout_uses_payment_methods_that_payouts_know(self):
+		folder = ROOT / "retail_consignor_management/retail_consignor_management/doctype"
+		def options(doctype):
+			fields = json.loads((folder / doctype / f"{doctype}.json").read_text())["fields"]
+			return next(f["options"] for f in fields if f["fieldname"] == "payment_method").split("\n")
+		batch = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_batch_payout.consignor_batch_payout"
+		)
+		for method in options("store_consignor"):
+			self.s.add("Store Consignor", name=method, payment_method=method)
+			doc = Doc(self.s, consignors=[D(consignor=method), D(consignor=method, payment_method=method)])
+			batch.ConsignorBatchPayout.set_payment_methods(doc)
+			for row in doc.consignors:
+				self.assertIn(row.payment_method, options("consignor_batch_payout_item"))
+				self.assertIn(row.payment_method, options("consignor_payout"))
+				self.assertEqual(bool(row.payout_as_store_credit), method == "Store Credit")
+		self.assertEqual(batch.get_payout_method("EFT"), "Direct Deposit")
+
 	def test_sale_is_owed_to_the_consignor_until_cancelled(self):
 		self.consignment(stock=5)
 		invoice = Doc(self.s, doctype="POS Invoice", name="POS-1", docstatus=1, posting_date="2026-12-01",
