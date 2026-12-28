@@ -22,7 +22,7 @@
   <div class="cx-toolbar">
     <div>
       <h2>Return orders</h2>
-      <p class="cx-muted">Each return is one order with multiple products. Only consignor managers create and approve returns. Stock decreases on approval.</p>
+      <p class="cx-muted">One order can hold several products. Only consignor managers create and approve returns. Stock goes down when the return is approved.</p>
     </div>
     {% if can_create_return and consignor_name %}<button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import from a file</button>{% endif %}
   </div>
@@ -31,6 +31,8 @@
   <summary><strong>+ New return order</strong></summary>
   <form id="new-return" class="cx-order-body">
     <p class="cx-muted">Add one or more products, then submit the order for approval.</p>
+    {% set outlet_label = "Outlet the products leave" %}
+    {% include "templates/includes/outlet_select.html" %}
     {% set import_type = "Return" %}
     {% include "templates/includes/order_import.html" %}
     <div class="cx-table-wrap"><table class="cx-table" id="return-lines">
@@ -67,7 +69,7 @@
     try { products=JSON.parse(el.textContent||"[]"); } catch(e) { products=[]; }
     var opts='<option value="">— select product —</option>';
     products.forEach(function(p){
-      var hold=p.qty_on_hand||0;
+      var hold=cxHeld(p);
       var label=(p.product_sku||"")+" — "+(p.product_name||p.name)+" (hold "+hold+")";
       opts+='<option value="'+esc(p.name)+'">'+esc(label)+'</option>';
     });
@@ -96,6 +98,7 @@
     if(addBtn){
       addBtn.addEventListener("click", function(){ addLine(); });
       addLine();
+      cxRefreshOnOutlet("#return-lines", productOptionsHtml);
       cxSetupImport(function(items){
         document.querySelector("#return-lines tbody").innerHTML="";
         items.forEach(addLine);
@@ -118,7 +121,7 @@
         }
         frappe.call({
           method:"retail_consignor_management.portal.create_return",
-          args:{ items:items, remarks:form.remarks.value },
+          args:{ items:items, remarks:form.remarks.value, outlet:cxOutlet() },
           callback:function(){ location.reload(); }
         });
       });

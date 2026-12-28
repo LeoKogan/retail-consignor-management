@@ -169,6 +169,10 @@ doc_events = {
 		"on_submit": "retail_consignor_management.consignment_dropoff.post_dropoff_stock",
 		"on_cancel": "retail_consignor_management.consignment_dropoff.reverse_dropoff_stock",
 	},
+	"Stock Entry": {
+		"on_submit": "retail_consignor_management.outlets.record_transfer",
+		"on_cancel": "retail_consignor_management.outlets.record_transfer",
+	},
 	"Consignor Adjustment": {
 		"before_validate": "retail_consignor_management.consignment_dropoff.set_default_adjustment_warehouse",
 		"on_submit": "retail_consignor_management.consignment_dropoff.post_adjustment_stock",

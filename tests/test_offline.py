@@ -60,6 +60,11 @@ class Store:
 		self.rows.setdefault(doctype, []).append(doc)
 		return doc
 
+	def move_stock(self, item, warehouse, qty):
+		bins = self.find("Bin", {"item_code": item, "warehouse": warehouse})
+		stock = bins[0] if bins else self.add("Bin", item_code=item, warehouse=warehouse, actual_qty=0)
+		stock.actual_qty += qty
+
 	def find(self, doctype, filters=None):
 		rows = self.rows.get(doctype, [])
 		if filters is None:
@@ -141,6 +146,11 @@ class Doc(D):
 
 	def submit(self):
 		self.docstatus = 1
+		if self.doctype == "Stock Entry":
+			for line in self["items"]:
+				for field, sign in (("t_warehouse", 1), ("s_warehouse", -1)):
+					if line.get(field):
+						self._store.move_stock(line.item_code, line[field], sign * line.qty)
 		if self.doctype == "Consignor Adjustment":
 			from retail_consignor_management.retail_consignor_management.doctype.consignor_adjustment.consignor_adjustment import ConsignorAdjustment
 			from retail_consignor_management.consignment_dropoff import post_adjustment_stock
@@ -164,7 +174,7 @@ class DB:
 	def get_single_value(self, doctype, field):
 		return self.s.singles.get((doctype, field))
 
-	def get_value(self, doctype, filters, field="name", as_dict=False, for_update=False, order_by=None):
+	def get_value(self, doctype, filters, field="name", as_dict=False, for_update=False, order_by=None, cache=False):
 		rows = self.s.find(doctype, filters)
 		if not rows:
 			return None
@@ -383,6 +393,8 @@ class OfflineTest(unittest.TestCase):
 			quantity_in_stock=stock,
 		)
 		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 1
+		if stock:
+			self.s.move_stock("SKU-1", wh, stock)
 		return wh
 
 	def dropoff(self, wh, state="Approved"):
@@ -906,6 +918,76 @@ class WarehouseStockTests(OfflineTest):
 				self.assertEqual(result["received"], received)
 		self.assertEqual(result["higher_in_warehouses"], [{"product": "SKU-1", "difference": -1}])
 		self.assertEqual(self.entries(), [("Material Receipt", 3, self.wh, 1)])
+
+
+class OutletTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.wh = self.consignment(stock=5)
+		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0)
+		self.outlets = importlib.import_module("retail_consignor_management.outlets")
+		self.portal = importlib.import_module("retail_consignor_management.portal")
+		self.product = self.s.find("Consignor Product", "SKU-1")[0]
+		patch = mock.patch.object(self.portal, "require_consignor_user", lambda: "artist@example.com")
+		patch.start()
+		self.addCleanup(patch.stop)
+
+	def held(self):
+		return self.outlets.get_holdings(["SKU-1"])["SKU-1"]
+
+	def test_each_outlet_has_its_own_count(self):
+		self.portal.create_inventory_adjustment([{"product": "SKU-1", "qty_delta": 4}], "Found", warehouse="South - TST")
+		self.assertEqual((self.held(), self.product.qty_on_hand), ({self.wh: 5, "South - TST": 4}, 9))
+		self.portal.create_inventory_count([{"product": "SKU-1", "counted": 1}], warehouse="South - TST")
+		self.assertEqual((self.held(), self.product.qty_on_hand), ({self.wh: 5, "South - TST": 1}, 6))
+		self.assertEqual([e.outlet for e in self.s.find("Consignor Ledger Entry")], ["South - TST"] * 2)
+		lines = self.outlets.describe(self.held(), 8)
+		self.assertEqual([(line["label"], line["qty"]) for line in lines], [("South", 1), ("Stores", 5), ("No outlet yet", 2)])
+
+	def test_an_outlet_must_be_chosen_and_hold_enough(self):
+		with self.assertRaisesRegex(ValidationError, "Choose the outlet"):
+			self.portal.create_return([{"product": "SKU-1", "qty": 1}])
+		with self.assertRaisesRegex(ValidationError, "not one of the outlets"):
+			self.portal.create_return([{"product": "SKU-1", "qty": 1}], outlet="Elsewhere")
+		for call in (
+			lambda: self.portal.create_return([{"product": "SKU-1", "qty": 1}], outlet="South - TST"),
+			lambda: self.portal.create_return([{"product": "SKU-1", "qty": 3}] * 2, outlet=self.wh),
+		):
+			with self.assertRaisesRegex(ValidationError, "can't be taken out"):
+				call()
+		name = self.portal.create_return([{"product": "SKU-1", "qty": 5}], outlet=self.wh)["name"]
+		self.assertEqual(self.s.find("Consignor Return", name)[0].return_warehouse, self.wh)
+
+	def test_transfer_keeps_the_total(self):
+		move = lambda qty, to="South - TST": self.portal.transfer_stock(
+			json.dumps([{"product": "SKU-1", "qty": qty}]), self.wh, to)["stock_entry"]
+		entry = self.s.find("Stock Entry", move("2"))[0]
+		self.outlets.record_transfer(entry)
+		self.assertEqual((self.held(), self.product.qty_on_hand), ({self.wh: 3, "South - TST": 2}, 5))
+		entry.docstatus = 2
+		self.outlets.record_transfer(entry)
+		ledger = [(e.entry_type, e.qty, e.outlet) for e in self.s.find("Consignor Ledger Entry")]
+		self.assertEqual(ledger, [("Transfer", -2, self.wh), ("Transfer", 2, "South - TST"),
+		                          ("Transfer", 2, self.wh), ("Transfer", -2, "South - TST")])
+		for qty, to in (("9", "South - TST"), ("1.5", "South - TST"), ("0", "South - TST"), ("1", self.wh)):
+			with self.assertRaises(ValidationError):
+				move(qty, to)
+		self.f.user_roles = ["Consignor"]
+		with self.assertRaises(PermissionError_):
+			move("1")
+
+	def test_open_till_sales_count_as_gone(self):
+		self.s.add("POS Invoice", name="POS-1", docstatus=1)
+		self.s.add("POS Invoice", name="POS-2", docstatus=1, consolidated_invoice="SINV-1")
+		for parent in ("POS-1", "POS-2"):
+			self.s.add("POS Invoice Item", parent=parent, item_code="SKU-1", warehouse=self.wh, qty=2, stock_qty=2)
+		self.assertEqual(self.held(), {self.wh: 3})
+
+	def test_without_stock_posting_there_is_only_a_total(self):
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 0
+		self.assertEqual((self.outlets.get_outlets(), self.held(), self.outlets.describe({}, 5)), ([], {}, []))
+		self.portal.create_inventory_count([{"product": "SKU-1", "counted": 3}])
+		self.assertEqual(self.product.qty_on_hand, 3)
 
 
 class DeskAccessTests(OfflineTest):

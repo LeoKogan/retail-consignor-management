@@ -60,6 +60,7 @@ def on_pos_invoice_submit(doc, method=None):
 			remarks=f"Sale of {item.item_code} x {qty}",
 			posting_date=posting_date,
 			consignor_rate=consignor_rate,
+			outlet=item.get("warehouse") or doc.get("set_warehouse"),
 		)
 
 		change_account_balance(consignor, consignor_share)
@@ -77,7 +78,7 @@ def on_pos_invoice_cancel(doc, method=None):
 		"Consignor Ledger Entry",
 		# Sales Invoice entries were once saved with POS Invoice as their reference type.
 		filters={"reference_doctype": ["in", ["POS Invoice", doc.doctype]], "reference_name": doc.name},
-		fields=["consignor", "qty", "amount", "consignor_rate", "remarks"],
+		fields=["consignor", "qty", "amount", "consignor_rate", "outlet", "remarks"],
 	)
 	# Nothing was posted (for example a consolidated invoice), or already reversed.
 	if not entries or any((e.remarks or "").startswith("Cancelled:") for e in entries):
@@ -94,6 +95,7 @@ def on_pos_invoice_cancel(doc, method=None):
 			remarks=f"Cancelled: {entry.remarks}",
 			posting_date=nowdate(),
 			consignor_rate=entry.consignor_rate,
+			outlet=entry.get("outlet"),
 		)
 		change_account_balance(entry.consignor, -flt(entry.amount))
 

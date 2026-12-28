@@ -8,6 +8,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint
 
+from retail_consignor_management.outlets import get_holdings
 from retail_consignor_management.sku import add_code, get_consignor_code
 
 MAX_BYTES = 2 * 1024 * 1024
@@ -62,8 +63,8 @@ def _whole_number(value):
 	return int(number) if 0 < number < 1_000_000 and number.is_integer() else None
 
 
-def match_rows(rows, consignor, order_type):
-	"""Return (items, errors). Repeated SKUs are added together."""
+def match_rows(rows, consignor, order_type, outlet=None):
+	"""Return (items, errors). Repeated SKUs are added together. A return is checked against the outlet's stock."""
 	header = [_text(cell).lower() for cell in (rows[0] if rows else [])]
 	qty_header = next((h for h in header if h in QTY_HEADERS), None)
 	if "sku" not in header or not qty_header:
@@ -117,8 +118,11 @@ def match_rows(rows, consignor, order_type):
 		quantities[product.name] = quantities.get(product.name, 0) + qty
 
 	if order_type == "Return":
+		holdings = get_holdings(quantities) if outlet else {}
 		for product in products.values():
 			wanted, held = quantities.get(product.name, 0), cint(product.qty_on_hand)
+			if outlet:
+				held = holdings.get(product.name, {}).get(outlet, 0)
 			if wanted > held:
 				errors.append(
 					_("SKU {0}: {1} to return, but only {2} on hand.").format(product.product_sku, wanted, held)

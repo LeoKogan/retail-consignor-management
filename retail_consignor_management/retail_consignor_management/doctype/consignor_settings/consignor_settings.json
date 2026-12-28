@@ -21,7 +21,7 @@
   },
   {
    "fieldname": "default_warehouse",
-   "label": "Default Consignment Warehouse",
+   "label": "Default Outlet",
    "fieldtype": "Link",
    "options": "Warehouse"
   },
@@ -34,10 +34,10 @@
   },
   {
    "fieldname": "allowed_warehouses",
-   "label": "Allowed Warehouses",
+   "label": "Outlets",
    "fieldtype": "Table",
    "options": "Consignor Settings Warehouse",
-   "description": "Optional. If empty, every enabled non-group warehouse of the company can be used."
+   "description": "The stores that hold consignment products. Each outlet is an ERPNext warehouse. If empty, every enabled warehouse of the company is an outlet."
   },
   {
    "fieldname": "pricing_section",
@@ -203,6 +203,6 @@
   "minimum_payout_amount",
   "auto_payout_threshold"
  ],
- "modified": "2026-12-28 00:00:00.000000",
+ "modified": "2026-12-28 22:30:00.000000",
  "icon": "fa fa-cog"
 }

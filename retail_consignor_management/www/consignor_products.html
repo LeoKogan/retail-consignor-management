@@ -40,7 +40,7 @@
       </p>
       {% endif %}
       <p>Consignor rate: <strong>{{ "%g" | format(rate) }}%</strong>{% if view.consignor_rate %} <span class="cx-muted">set for this {{ "variant" if view.variant_of else "product" }} (otherwise {{ "%g" | format(overall_rate) }}%)</span>{% endif %}</p>
-      {% if not view.has_variants %}<p>Holding: {{ view.qty_on_hand or view.quantity_in_stock or 0 }}</p>{% endif %}
+      <p>Holding: <strong>{{ holding | int }}</strong>{% for line in outlet_lines %}{{ " · " }}{{ line.label | e }}: {{ line.qty }}{% endfor %}</p>
       {% if view.expiry_date %}<p>Expiry: {{ frappe.utils.formatdate(view.expiry_date, "medium") }}{% if view.expiry_status %} <span class="cx-badge cx-badge-pending">{{ view.expiry_status }}</span>{% endif %}</p>{% endif %}
       <div>{{ view.description or view.product_description or "" }}</div>
     </div>
@@ -94,7 +94,7 @@
           <td>{{ (p.product_name) | e }}{% if p.has_variants %}<br><span class="cx-muted">{{ p.variant_count }} variant{% if p.variant_count != 1 %}s{% endif %}</span>{% endif %}</td>
           <td class="cx-num">{% if p.has_variants %}{% if p.variant_count %}${{ "%.2f"|format(p.lowest) }}{% if p.highest != p.lowest %} – ${{ "%.2f"|format(p.highest) }}{% endif %}{% else %}—{% endif %}{% else %}{% if p.discount_percent and p.original_price %}<s class="cx-muted">${{ "%.2f"|format(p.original_price) }}</s> {% endif %}${{ "%.2f"|format(retail or 0) }}{% endif %}</td>
           <td class="cx-num">{% if p.variant_count and p.lowest_rate != p.highest_rate %}{{ "%g" | format(p.lowest_rate) }}–{{ "%g" | format(p.highest_rate) }}%{% elif p.variant_count %}{{ "%g" | format(p.lowest_rate) }}%{% else %}{{ "%g" | format(p.rate) }}%{% endif %}</td>
-          <td class="cx-num">{{ (p.qty_on_hand or p.quantity_in_stock or 0) | int }}</td>
+          <td class="cx-num">{{ (p.qty_on_hand or 0) | int }}{% for line in p.outlet_lines or [] %}<br><span class="cx-muted cx-nowrap">{{ line.label | e }}: {{ line.qty }}</span>{% endfor %}</td>
           <td>{{ badge(st) }}{% if p.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(p.discount_request) }}% discount requested</span>{% endif %}{% if p.variants_waiting and st == "Approved" %} <span class="cx-badge cx-badge-pending">{{ p.variants_waiting }} variant{% if p.variants_waiting != 1 %}s{% endif %} in review</span>{% endif %}</td>
         </tr>
       {% else %}

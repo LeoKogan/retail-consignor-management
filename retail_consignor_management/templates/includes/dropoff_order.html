@@ -3,7 +3,7 @@
 <details class="cx-order"{% if detail_mode %} open{% endif %}>
   <summary>
     <strong>{{ d.name }}</strong>
-    <span class="cx-muted">{{ d.dropoff_date }}</span>
+    <span class="cx-muted">{{ d.dropoff_date }}{% if d.outlet %} · {{ d.outlet | e }}{% endif %}</span>
     {{ badge(d.status) }}
     <span class="cx-muted cx-order-count">{{ d.line_items|length }} product{% if d.line_items|length != 1 %}s{% endif %}</span>
   </summary>

@@ -24,6 +24,12 @@
         var data=new FormData();
         data.append("file", input.files[0]);
         data.append("order_type", "{{ import_type }}");
+        if(document.getElementById("cx-outlet") && !cxOutlet()){
+          result.textContent="Choose the outlet above first, then choose the file.";
+          input.value="";
+          return;
+        }
+        data.append("outlet", cxOutlet());
         result.textContent="Reading file…";
         fetch("/api/method/retail_consignor_management.portal.read_order_file", {
           method:"POST", body:data, credentials:"same-origin",

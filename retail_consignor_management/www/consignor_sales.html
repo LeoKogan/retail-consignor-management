@@ -20,10 +20,10 @@
       </select>
     </label>
     {% endif %}
-    <label>Store
+    <label>Outlet
       <select name="outlet">
-        <option value="">All stores</option>
-        {% for s in stores %}<option value="{{ s | e }}"{% if filters.outlet == s %} selected{% endif %}>{{ s | e }}</option>{% endfor %}
+        <option value="">All outlets</option>
+        {% for s in stores %}<option value="{{ s | e }}"{% if filters.outlet == s %} selected{% endif %}>{{ store_labels.get(s, s) | e }}</option>{% endfor %}
       </select>
     </label>
     <label>Product
@@ -46,9 +46,9 @@
   </div>
   {% endif %}
   <div class="cx-table-wrap"><table class="cx-table">
-    <thead><tr><th>Date</th>{% if is_staff_view %}<th>Consignor</th>{% endif %}<th>SKU</th><th>Product</th><th class="cx-num">Qty</th><th class="cx-num">Retail</th><th class="cx-num">{% if is_staff_view %}Consignor share{% else %}Your share{% endif %}</th><th>Store</th></tr></thead>
+    <thead><tr><th>Date</th>{% if is_staff_view %}<th>Consignor</th>{% endif %}<th>SKU</th><th>Product</th><th class="cx-num">Qty</th><th class="cx-num">Retail</th><th class="cx-num">{% if is_staff_view %}Consignor share{% else %}Your share{% endif %}</th><th>Outlet</th></tr></thead>
     <tbody>
-    {% for r in rows %}<tr><td class="cx-nowrap">{{ r.sale_date }}</td>{% if is_staff_view %}<td>{{ (r.consignor or "") | e }}</td>{% endif %}<td>{{ (r.sku or "") | e }}</td><td>{{ (r.product_name or "") | e }}</td><td class="cx-num">{{ r.quantity | int }}</td><td class="cx-num">{{ frappe.format(r.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="cx-num">{{ frappe.format(r.consignor_share, {"fieldtype":"Currency"}) }}</td><td>{{ (r.outlet or "") | e }}</td></tr>
+    {% for r in rows %}<tr><td class="cx-nowrap">{{ r.sale_date }}</td>{% if is_staff_view %}<td>{{ (r.consignor or "") | e }}</td>{% endif %}<td>{{ (r.sku or "") | e }}</td><td>{{ (r.product_name or "") | e }}</td><td class="cx-num">{{ r.quantity | int }}</td><td class="cx-num">{{ frappe.format(r.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="cx-num">{{ frappe.format(r.consignor_share, {"fieldtype":"Currency"}) }}</td><td>{{ store_labels.get(r.outlet, r.outlet or "") | e }}</td></tr>
     {% else %}<tr><td colspan="8" class="cx-muted">No sales match these filters.</td></tr>{% endfor %}
     </tbody>
     <tfoot><tr><td>Total</td>{% if is_staff_view %}<td></td>{% endif %}<td></td><td></td><td class="cx-num">{{ totals.quantity }}</td><td class="cx-num">{{ frappe.format(totals.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="cx-num">{{ frappe.format(totals.consignor_share, {"fieldtype":"Currency"}) }}</td><td></td></tr></tfoot>

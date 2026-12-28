@@ -3,6 +3,7 @@
 import frappe
 from frappe.utils import cint, getdate, date_diff, today
 
+from retail_consignor_management.outlets import get_holdings
 from retail_consignor_management.pricing import MANUAL, end_expired_manual_prices, sync_item_price
 
 
@@ -198,19 +199,23 @@ def create_auto_return(product):
 	qty = cint(product.qty_on_hand)
 	if qty <= 0:
 		return None
-	frappe.get_doc({
-		"doctype": "Consignor Return",
-		"naming_series": "RET-.YYYY.-",
-		"consignor": product.email_id,
-		"return_date": today(),
-		"status": "Pending Approval",
-		"items": [{
-			"product": product.name,
-			"product_name": product.product_name,
-			"qty": qty,
-			"reason": "Consignment Period Expired",
-		}],
-	}).insert(ignore_permissions=True)
+	# One return for each outlet that holds the product.
+	held = {outlet: at for outlet, at in get_holdings([product.name])[product.name].items() if at > 0}
+	for outlet, at_outlet in (held or {None: qty}).items():
+		frappe.get_doc({
+			"doctype": "Consignor Return",
+			"naming_series": "RET-.YYYY.-",
+			"consignor": product.email_id,
+			"return_date": today(),
+			"return_warehouse": outlet,
+			"status": "Pending Approval",
+			"items": [{
+				"product": product.name,
+				"product_name": product.product_name,
+				"qty": at_outlet,
+				"reason": "Consignment Period Expired",
+			}],
+		}).insert(ignore_permissions=True)
 	return "Returned"
 
 

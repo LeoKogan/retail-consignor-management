@@ -38,6 +38,7 @@ class ConsignorAdjustment(Document):
 			reference_name=self.name,
 			remarks="Return to consignor approved",
 			posting_date=self.date,
+			outlet=self.get("custom_source_warehouse"),
 		)
 
 	def on_cancel(self):

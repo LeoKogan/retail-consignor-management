@@ -9,6 +9,8 @@ from frappe.utils import nowdate, flt, cint, getdate
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_consignment_manager, is_associate
 from retail_consignor_management.sku import get_consignor_code, with_consignor_code
+from retail_consignor_management.consignment_dropoff import get_default_store_warehouse
+from retail_consignor_management.outlets import check_available, choose_outlet, get_holdings, transfer
 from retail_consignor_management.stock import assert_no_pending_returns, has_pending_returns, adjust_product_stock, create_ledger_entry
 from retail_consignor_management.variants import create_variant, get_variants
 
@@ -393,7 +395,7 @@ def set_product_rate(product, rate=None):
 
 
 @frappe.whitelist()
-def create_dropoff(items, dropoff_date=None, notes=None, location_name=None):
+def create_dropoff(items, dropoff_date=None, notes=None, location_name=None, outlet=None):
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -427,6 +429,7 @@ def create_dropoff(items, dropoff_date=None, notes=None, location_name=None):
 		"status": "Pending",
 		"notes": notes,
 		"location_name": location_name,
+		"custom_target_warehouse": choose_outlet(outlet),
 		"items_section": rows,
 	})
 	doc.insert()
@@ -461,7 +464,7 @@ def approve_dropoff(dropoff, status="Accepted"):
 
 
 @frappe.whitelist()
-def create_return(items, return_date=None, remarks=None):
+def create_return(items, return_date=None, remarks=None, outlet=None):
 	"""A consignor manager creates a return; status becomes Pending Approval."""
 	if not is_consignment_manager():
 		frappe.throw(_("Only consignor managers can create returns."), frappe.PermissionError)
@@ -487,14 +490,18 @@ def create_return(items, return_date=None, remarks=None):
 			"qty": row.get("qty") or 1,
 			"reason": row.get("reason"),
 		})
-	from retail_consignor_management.consignment_dropoff import get_default_store_warehouse
+	outlet = choose_outlet(outlet)
+	wanted = {}
+	for row in rows:
+		wanted[row["product"]] = wanted.get(row["product"], 0) + cint(row["qty"])
+	check_available(wanted, outlet)
 
 	doc = frappe.get_doc({
 		"doctype": "Consignor Return",
 		"naming_series": "RET-.YYYY.-",
 		"consignor": consignor,
 		"return_date": return_date or nowdate(),
-		"return_warehouse": get_default_store_warehouse(),
+		"return_warehouse": outlet or get_default_store_warehouse(),
 		"status": "Pending Approval",
 		"remarks": remarks,
 		"items": rows,
@@ -541,7 +548,8 @@ def create_inventory_adjustment(items, notes=None, posting_date=None, warehouse=
 	if not items:
 		frappe.throw(_("Add at least one product line."))
 
-	posted, changes = [], []
+	outlet = choose_outlet(warehouse)
+	posted, changes, removed = [], [], {}
 	for row in items:
 		product = row.get("product")
 		qty_delta = cint(row.get("qty_delta") or 0)
@@ -552,6 +560,8 @@ def create_inventory_adjustment(items, notes=None, posting_date=None, warehouse=
 		prod = frappe.get_doc("Consignor Product", product)
 		if prod.email_id != consignor:
 			frappe.throw(_("Product {0} does not belong to this consignor.").format(product), frappe.PermissionError)
+		if qty_delta < 0:
+			removed[product] = removed.get(product, 0) - qty_delta
 		adjust_product_stock(product, qty_delta)
 		changes.append((prod, qty_delta))
 		label = prod.product_name or product
@@ -573,18 +583,23 @@ def create_inventory_adjustment(items, notes=None, posting_date=None, warehouse=
 			reference_name=product,
 			remarks=notes + " · " + label,
 			posting_date=posting_date or nowdate(),
+			outlet=outlet,
 		)
 		posted.append({"product": product, "qty_delta": qty_delta, "ledger": entry})
 
 	if not posted:
 		frappe.throw(_("Add at least one product with a non-zero qty change."))
-	stock_entries = post_quantity_changes(changes, warehouse, _("Consignment adjustment: {0}").format(notes))
+	check_available(removed, outlet)
+	stock_entries = post_quantity_changes(changes, outlet, _("Consignment adjustment: {0}").format(notes))
 	return {"count": len(posted), "entries": posted, "stock_entries": stock_entries}
 
 
 @frappe.whitelist(methods=["POST"])
 def create_inventory_count(items, notes=None, warehouse=None):
-	"""Set stock to the counted quantities and record every count in the ledger, even without a difference."""
+	"""Set stock to the counted quantities and record every count in the ledger, even without a difference.
+
+	With outlets, a count is of one outlet and leaves the others as they are.
+	"""
 	from retail_consignor_management.consignment_dropoff import post_quantity_changes
 
 	if not is_consignment_manager():
@@ -598,6 +613,8 @@ def create_inventory_count(items, notes=None, warehouse=None):
 		frappe.throw(_("Add at least one product line."))
 
 	notes = (notes or "").strip()
+	outlet = choose_outlet(warehouse)
+	holdings = get_holdings([row.get("product") for row in items]) if outlet else {}
 	seen, changes = set(), []
 	for row in items:
 		product, counted = row.get("product"), str(row.get("counted") or "0").strip()
@@ -609,7 +626,7 @@ def create_inventory_count(items, notes=None, warehouse=None):
 		prod = frappe.get_doc("Consignor Product", product)
 		if prod.email_id != consignor:
 			frappe.throw(_("Product {0} does not belong to this consignor.").format(product), frappe.PermissionError)
-		counted, expected = cint(counted), cint(prod.qty_on_hand)
+		counted, expected = cint(counted), holdings[product].get(outlet, 0) if outlet else cint(prod.qty_on_hand)
 		if counted != expected:
 			adjust_product_stock(product, counted - expected)
 			changes.append((prod, counted - expected))
@@ -621,9 +638,34 @@ def create_inventory_count(items, notes=None, warehouse=None):
 			reference_doctype="Consignor Product",
 			reference_name=product,
 			remarks=f"{remarks} · {notes}" if notes else remarks,
+			outlet=outlet,
 		)
-	stock_entries = post_quantity_changes(changes, warehouse, _("Consignment inventory count"))
+	stock_entries = post_quantity_changes(changes, outlet, _("Consignment inventory count"))
 	return {"count": len(items), "stock_entries": stock_entries}
+
+
+@frappe.whitelist(methods=["POST"])
+def transfer_stock(items, from_outlet, to_outlet, notes=None):
+	"""Move a consignor's products from one outlet to another."""
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can transfer stock."), frappe.PermissionError)
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	source, target = choose_outlet(from_outlet), choose_outlet(to_outlet)
+	if not source:
+		frappe.throw(_("Turn on stock posting in Consignor Settings to use outlets."))
+	quantities = {}
+	for row in frappe.parse_json(items) or []:
+		product, qty = row.get("product"), str(row.get("qty") or "").strip()
+		if not qty.isdecimal() or not cint(qty):
+			frappe.throw(_("Enter a whole number above zero for each product."))
+		if frappe.db.get_value("Consignor Product", product, "email_id") != consignor:
+			frappe.throw(_("Product {0} does not belong to this consignor.").format(product), frappe.PermissionError)
+		quantities[product] = quantities.get(product, 0) + cint(qty)
+	if not quantities:
+		frappe.throw(_("Add at least one product line."))
+	return {"stock_entry": transfer(quantities, source, target, (notes or "").strip())}
 
 
 def update_website_context(context):
@@ -712,7 +754,7 @@ def copy_shopify_picture(product, url):
 
 
 @frappe.whitelist(methods=["POST"])
-def read_order_file(order_type):
+def read_order_file(order_type, outlet=None):
 	"""Read an uploaded SKU and Qty file into order lines. Nothing is saved."""
 	from retail_consignor_management.order_import import match_rows, read_rows
 
@@ -729,5 +771,5 @@ def read_order_file(order_type):
 	rows, error = read_rows(upload.filename, upload.stream)
 	if error:
 		return {"items": [], "errors": [error]}
-	items, errors = match_rows(rows, consignor, order_type)
+	items, errors = match_rows(rows, consignor, order_type, choose_outlet(outlet) if order_type == "Return" else None)
 	return {"items": [] if errors else items, "errors": errors}

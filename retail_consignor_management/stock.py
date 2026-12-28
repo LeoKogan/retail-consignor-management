@@ -43,6 +43,7 @@ ACTIVITY_LABELS = {
 	"Lost": "Adjustment: lost",
 	"Damage": "Adjustment: damaged",
 	"Inventory Count": "Inventory count",
+	"Transfer": "Transfer between outlets",
 }
 
 
@@ -71,7 +72,7 @@ def change_account_balance(consignor, amount):
 	frappe.db.set_value("Store Consignor", consignor, "account_balance", flt(flt(balance) + flt(amount), 2))
 
 
-def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None, consignor_rate=None):
+def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None, consignor_rate=None, outlet=None):
 	if entry_type not in ACTIVITY_LABELS:
 		frappe.throw(f"Invalid ledger type: {entry_type}")
 	doc = frappe.get_doc(
@@ -84,6 +85,7 @@ def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctyp
 			"qty": flt(qty),
 			"amount": flt(amount),
 			"consignor_rate": consignor_rate,
+			"outlet": outlet,
 			"reference_doctype": reference_doctype,
 			"reference_name": reference_name,
 			"remarks": remarks,
@@ -125,6 +127,7 @@ def apply_dropoff_stock(dropoff_doc):
 		reference_doctype="Consignor Dropoff",
 		reference_name=dropoff_doc.name,
 		remarks="Dropoff approved",
+		outlet=dropoff_doc.get("custom_target_warehouse"),
 		posting_date=(dropoff_doc.dropoff_date.date() if hasattr(dropoff_doc.dropoff_date, "date") else dropoff_doc.dropoff_date),
 	)
 
@@ -186,5 +189,6 @@ def reverse_portal_stock(doc):
 		reference_doctype=doc.doctype,
 		reference_name=doc.name,
 		remarks=remark,
+		outlet=doc.get("custom_target_warehouse") or doc.get("custom_source_warehouse"),
 		posting_date=nowdate(),
 	)

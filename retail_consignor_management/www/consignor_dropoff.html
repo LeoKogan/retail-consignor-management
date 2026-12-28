@@ -37,6 +37,8 @@
   <summary><strong>+ New drop-off order</strong></summary>
   <form id="new-dropoff" class="cx-order-body">
     <p class="cx-muted">Add the products you are bringing in. Only approved products can be dropped off.</p>
+    {% set outlet_label = "Which outlet are you bringing them to?" %}
+    {% include "templates/includes/outlet_select.html" %}
     {% set import_type = "Dropoff" %}
     {% include "templates/includes/order_import.html" %}
     <div class="cx-table-wrap"><table class="cx-table" id="dropoff-lines">
@@ -144,7 +146,7 @@
         }
         frappe.call({
           method:"retail_consignor_management.portal.create_dropoff",
-          args:{ items:items, notes:form.notes.value },
+          args:{ items:items, notes:form.notes.value, outlet:cxOutlet() },
           callback:function(){ location.reload(); }
         });
       });

@@ -13,7 +13,7 @@
   <div class="cx-toolbar">
     <div>
       <h2>Ledger</h2>
-      <p class="cx-muted">All activity: sales, payouts, drop-offs, returns, adjustments and inventory counts. Current holding: <strong>{{ totals.qty_holding }}</strong></p>
+      <p class="cx-muted">All activity: sales, payouts, drop-offs, returns, adjustments, transfers and inventory counts. Current holding: <strong>{{ totals.qty_holding }}</strong></p>
     </div>
   </div>
   <div class="cx-table-wrap">
@@ -22,6 +22,7 @@
       <tr>
         <th>Date</th>
         <th>Activity</th>
+        <th>Outlet</th>
         <th class="cx-num">Qty change</th>
         <th class="cx-num">Qty holding</th>
         <th class="cx-num">Amount</th>
@@ -36,6 +37,7 @@
         <td>
           <span class="cx-badge {% if e.entry_type in ['Drop-off', 'Add'] %}cx-badge-approved{% elif e.entry_type in ['Sale', 'Lost', 'Return', 'Damage'] %}cx-badge-rejected{% else %}cx-badge-other{% endif %}">{{ e.activity }}{% if e.is_cancellation %} (cancelled){% endif %}</span>
         </td>
+        <td>{{ e.outlet_name | e if e.outlet_name else "—" }}</td>
         <td class="cx-num {% if e.qty and e.qty > 0 %}cx-qty-pos{% elif e.qty and e.qty < 0 %}cx-qty-neg{% endif %}">
           {% if e.qty %}{% if e.qty > 0 %}+{% endif %}{{ e.qty | int }}{% elif e.entry_type == "Inventory Count" %}0{% else %}—{% endif %}
         </td>
@@ -56,7 +58,7 @@
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="6" class="cx-muted">No activity yet.</td></tr>
+      <tr><td colspan="7" class="cx-muted">No activity yet.</td></tr>
     {% endfor %}
     </tbody>
   </table>

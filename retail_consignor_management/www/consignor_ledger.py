@@ -2,6 +2,7 @@
 import frappe
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 from retail_consignor_management.stock import ACTIVITY_LABELS, get_activity_link
+from retail_consignor_management.outlets import get_label
 
 MAX_ENTRIES = 500
 MONEY_TYPES = ("Sale", "Payout", "Store Credit")
@@ -25,12 +26,14 @@ def get_context(context):
                 "reference_doctype",
                 "reference_name",
                 "remarks",
+                "outlet",
             ],
             order_by="posting_date desc, creation desc",
             limit_page_length=MAX_ENTRIES,
         )
         context.is_truncated = len(context.entries) == MAX_ENTRIES
         for entry in context.entries:
+            entry.outlet_name = get_label(entry.outlet)
             entry.activity = ACTIVITY_LABELS.get(entry.entry_type, entry.entry_type)
             entry.is_cancellation = (entry.remarks or "").startswith("Cancelled:")
             entry.link = get_activity_link(entry, consignor if context.is_staff else None)

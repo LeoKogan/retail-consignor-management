@@ -2,6 +2,7 @@
 import frappe
 from frappe.utils import flt
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
+from retail_consignor_management.outlets import add_outlets, get_label
 
 
 def get_context(context):
@@ -15,6 +16,7 @@ def get_context(context):
 
     if not consignor:
         return
+    add_outlets(context)
 
     filters = {"consignor": consignor}
     if context.focus_name:
@@ -24,11 +26,12 @@ def get_context(context):
     context.dropoffs = frappe.get_all(
         "Consignor Dropoff",
         filters=filters,
-        fields=["name", "docstatus", "dropoff_date", "status", "total_items", "estimated_value", "notes", "modified"],
+        fields=["name", "docstatus", "dropoff_date", "status", "total_items", "estimated_value", "notes", "modified", "custom_target_warehouse"],
         order_by="modified desc",
         limit_page_length=1 if context.detail_mode else 100,
     )
     for d in context.dropoffs:
+        d["outlet"] = get_label(d.custom_target_warehouse)
         d["line_items"] = frappe.get_all(
             "Consignor Dropoff Item",
             filters={"parent": d.name},

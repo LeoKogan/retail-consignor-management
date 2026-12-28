@@ -12,7 +12,7 @@
       <td><a href="/consignor-products?name={{ v.name | urlencode }}">{{ (v.product_sku or v.name) | e }}</a></td>
       <td class="cx-num">{% if v.discount_percent and v.original_price %}<s class="cx-muted">${{ "%.2f" | format(v.original_price) }}</s> {% endif %}${{ "%.2f" | format(v.product_sell_price or 0) }}</td>
       <td class="cx-num">{{ "%g" | format(v.rate) }}%</td>
-      <td class="cx-num">{{ (v.qty_on_hand or 0) | int }}</td>
+      <td class="cx-num">{{ (v.qty_on_hand or 0) | int }}{% for line in v.outlet_lines or [] %}<br><span class="cx-muted cx-nowrap">{{ line.label | e }}: {{ line.qty }}</span>{% endfor %}</td>
       <td>{{ badge(st) }}{% if v.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(v.discount_request) }}% discount requested</span>{% endif %}
         {% if can_approve and st != "Approved" and view.approval_status == "Approved" %}<button class="cx-btn cx-btn-secondary" type="button" data-approve-variant="{{ v.name | e }}">Approve</button>{% endif %}</td>
     </tr>
