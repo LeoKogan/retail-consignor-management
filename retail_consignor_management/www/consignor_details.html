@@ -1,6 +1,23 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
 {% include "includes/portal_style.html" ignore missing %}
+<style>
+  .cx-details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; margin-top: 1rem; }
+  .cx-details-section { background: var(--card-bg); border-radius: 8px; padding: 1.25rem; }
+  .cx-details-section h3 { font-size: 0.9rem; font-weight: 600; color: var(--text-muted); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .cx-details-section dl { margin: 0; }
+  .cx-details-section dt { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.75rem; }
+  .cx-details-section dt:first-child { margin-top: 0; }
+  .cx-details-section dd { margin: 0.25rem 0 0 0; font-size: 1rem; }
+  .cx-balance { font-size: 1.5rem; font-weight: 600; color: var(--primary); }
+  .cx-balance.credit { color: #28a745; }
+  .cx-stat-row { display: flex; gap: 2rem; flex-wrap: wrap; margin-top: 0.5rem; }
+  .cx-stat { text-align: center; }
+  .cx-stat-value { font-size: 1.25rem; font-weight: 600; }
+  .cx-stat-label { font-size: 0.75rem; color: var(--text-muted); }
+  .cx-link { color: var(--primary); text-decoration: none; }
+  .cx-link:hover { text-decoration: underline; }
+</style>
 <div class="cx-wrap">
   <div class="cx-nav">
     <a href="/consignor/home">Home</a>
@@ -14,23 +31,145 @@
   </div>
   {% include "includes/consignor_picker.html" ignore missing %}
 
-  <h2>Consignor details</h2>
+  <h2>Consignor Details</h2>
   {% if not consignor_name %}
     <p class="cx-muted">Select a consignor.</p>
   {% else %}
-  <div class="cx-card">
-    <dl>
-      <dt class="cx-muted">Name</dt><dd><strong>{{ doc.first_name or '' }} {{ doc.last_name or '' }}</strong></dd>
-      <dt class="cx-muted">Code</dt><dd>{{ doc.prefix or '' }}</dd>
-      <dt class="cx-muted">Brand</dt><dd>{{ doc.brand_name }}</dd>
-      <dt class="cx-muted">Email</dt><dd>{{ doc.email_id or '' }}</dd>
-      <dt class="cx-muted">Phone</dt><dd>{{ doc.phone_number or '' }}</dd>
-      <dt class="cx-muted">Rate</dt><dd>{{ doc.consignor_rate }}%</dd>
-      <dt class="cx-muted">Payment</dt><dd>{{ doc.payment_method }}</dd>
-      <dt class="cx-muted">Status</dt><dd>{{ doc.contract_status or '' }}</dd>
-      <dt class="cx-muted">City</dt><dd>{{ doc.city or '' }}, {{ doc.province or '' }}</dd>
-    </dl>
+
+  <!-- Account Summary -->
+  <div class="cx-card" style="margin-bottom: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+      <div>
+        <div class="cx-muted" style="font-size: 0.8rem;">Account Balance</div>
+        <div class="cx-balance">${{ "{:,.2f}".format(doc.account_balance or 0) }}</div>
+      </div>
+      {% if doc.store_credit %}
+      <div>
+        <div class="cx-muted" style="font-size: 0.8rem;">Store Credit</div>
+        <div class="cx-balance credit">${{ "{:,.2f}".format(doc.store_credit or 0) }}</div>
+      </div>
+      {% endif %}
+      <div class="cx-stat-row">
+        <div class="cx-stat">
+          <div class="cx-stat-value">{{ doc.consignor_total_products_in_stock or 0 }}</div>
+          <div class="cx-stat-label">Products in Stock</div>
+        </div>
+        <div class="cx-stat">
+          <div class="cx-stat-value">${{ "{:,.2f}".format(doc.consignor_stock_value or 0) }}</div>
+          <div class="cx-stat-label">Stock Value</div>
+        </div>
+      </div>
+    </div>
   </div>
+
+  <div class="cx-details-grid">
+    <!-- Personal Info -->
+    <div class="cx-details-section">
+      <h3>Personal Information</h3>
+      <dl>
+        <dt>Name</dt>
+        <dd><strong>{{ doc.first_name or '' }} {{ doc.last_name or '' }}</strong></dd>
+        <dt>Email</dt>
+        <dd>{{ doc.email_id or '-' }}</dd>
+        <dt>Phone</dt>
+        <dd>{{ doc.phone_number or doc.mobile_number or '-' }}</dd>
+        {% if doc.company_name %}
+        <dt>Company</dt>
+        <dd>{{ doc.company_name }}</dd>
+        {% endif %}
+      </dl>
+    </div>
+
+    <!-- Brand Info -->
+    <div class="cx-details-section">
+      <h3>Brand</h3>
+      <dl>
+        <dt>Brand Name</dt>
+        <dd><strong>{{ doc.brand_name or '-' }}</strong></dd>
+        <dt>Consignor Code</dt>
+        <dd>{{ doc.prefix or '-' }}</dd>
+        {% if doc.consignor_category %}
+        <dt>Category</dt>
+        <dd>{{ doc.consignor_category }}</dd>
+        {% endif %}
+        {% if doc.brand_description %}
+        <dt>Description</dt>
+        <dd>{{ doc.brand_description|truncate(150) }}</dd>
+        {% endif %}
+      </dl>
+    </div>
+
+    <!-- Address -->
+    <div class="cx-details-section">
+      <h3>Address</h3>
+      <dl>
+        {% if doc.address %}
+        <dt>Street</dt>
+        <dd>{{ doc.address }}</dd>
+        {% endif %}
+        <dt>City</dt>
+        <dd>{{ doc.city or '-' }}{% if doc.province %}, {{ doc.province }}{% endif %}</dd>
+        {% if doc.postal_code %}
+        <dt>Postal Code</dt>
+        <dd>{{ doc.postal_code }}</dd>
+        {% endif %}
+      </dl>
+    </div>
+
+    <!-- Contract & Rates -->
+    <div class="cx-details-section">
+      <h3>Contract & Rates</h3>
+      <dl>
+        <dt>Commission Rate</dt>
+        <dd><strong>{{ doc.consignor_rate or 50 }}%</strong></dd>
+        <dt>Contract Status</dt>
+        <dd>{{ doc.contract_status or 'Active' }}</dd>
+        {% if doc.contract_start_date %}
+        <dt>Contract Start</dt>
+        <dd>{{ frappe.utils.formatdate(doc.contract_start_date, "medium") }}</dd>
+        {% endif %}
+        {% if doc.contract_end_date %}
+        <dt>Contract End</dt>
+        <dd>{{ frappe.utils.formatdate(doc.contract_end_date, "medium") }}</dd>
+        {% endif %}
+      </dl>
+    </div>
+
+    <!-- Payment Info -->
+    <div class="cx-details-section">
+      <h3>Payment Details</h3>
+      <dl>
+        <dt>Payment Method</dt>
+        <dd>{{ doc.payment_method or '-' }}</dd>
+        {% if doc.e_transfer_email %}
+        <dt>E-Transfer Email</dt>
+        <dd>{{ doc.e_transfer_email }}</dd>
+        {% endif %}
+        {% if doc.gst %}
+        <dt>Collects GST</dt>
+        <dd>Yes{% if doc.gst_number %} ({{ doc.gst_number }}){% endif %}</dd>
+        {% endif %}
+      </dl>
+    </div>
+
+    <!-- Online Presence -->
+    {% if doc.website or doc.instagram %}
+    <div class="cx-details-section">
+      <h3>Online</h3>
+      <dl>
+        {% if doc.website %}
+        <dt>Website</dt>
+        <dd><a href="{{ doc.website }}" target="_blank" class="cx-link">{{ doc.website|replace('https://','')|replace('http://','') }}</a></dd>
+        {% endif %}
+        {% if doc.instagram %}
+        <dt>Instagram</dt>
+        <dd><a href="https://instagram.com/{{ doc.instagram|replace('@','') }}" target="_blank" class="cx-link">@{{ doc.instagram|replace('@','') }}</a></dd>
+        {% endif %}
+      </dl>
+    </div>
+    {% endif %}
+  </div>
+
   {% endif %}
 </div>
 {% endblock %}
