@@ -24,7 +24,7 @@
     <div id="single-barcode"><label>Barcode (optional)</label><input name="barcode" maxlength="140"></div>
     <label class="cx-check"><input type="checkbox" id="has-variants"> This product has variants ({{ option_list | map(attribute="name") | join(", ") | lower | e }})</label>
     <div id="variants" class="cx-import" hidden>
-      <p class="cx-muted">Choose up to {{ max_options }} options. Some start with common values: remove the ones you don't have, or type your own. Every combination becomes a variant with its own SKU, price, barcode and stock. {% if can_set_rate %}<a href="/desk/consignor-variant-option">Change the options and their usual values</a>{% endif %}</p>
+      <p class="cx-muted">Choose up to {{ max_options }} options. Some start with common values: remove the ones you don't have, or type your own, separated by commas. Every combination becomes a variant with its own SKU, price, barcode and stock. {% if can_set_rate %}<a href="/desk/consignor-variant-option">Change the options and their usual values</a>{% endif %}</p>
       <div id="option-rows"></div>
       <p><button type="button" class="cx-btn cx-btn-secondary" id="add-option">+ Add option</button></p>
       <div class="cx-table-wrap" id="variant-table" hidden><table class="cx-table">
@@ -141,9 +141,10 @@
     box.innerHTML="";
     if(!option) return;
     var label=document.createElement("label"), input=document.createElement("input");
-    label.textContent="Values, separated by commas ";
+    label.textContent="Values: value1, value2, value3 ";
     input.className="option-values";
     input.value=option.values.join(", ");
+    input.placeholder=[1, 2, 3].map(function(n){ return name+n; }).join(", ");
     input.addEventListener("change", drawVariants);
     label.appendChild(input);
     box.appendChild(label);
