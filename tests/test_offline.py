@@ -427,7 +427,7 @@ class InstallTests(OfflineTest):
 		roles = [r.name for r in self.s.find("Role")]
 		self.assertEqual(sorted(roles), sorted(self.install.ROLES))
 		self.assertEqual(len(self.s.find("Workflow")), 2)
-		self.assertEqual(len(self.s.find("Custom DocPerm")), 7)
+		self.assertEqual(len(self.s.find("Custom DocPerm")), 9)
 		for dt in ("Company", "User", "Store Consignor", "Consignor Product", "Account", "Has Role"):
 			self.assertEqual(self.s.find(dt), [], dt)
 		self.assertEqual(self.s.find("Role", "Consignor")[0].desk_access, 0)
