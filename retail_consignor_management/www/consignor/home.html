@@ -120,8 +120,8 @@
         {% for sale in recent_sales %}
         <div class="cx-recent-item">
           <div class="cx-recent-date">{{ sale.posting_date }}</div>
-          <div class="cx-recent-desc">{{ sale.description|truncate(50) }}</div>
-          <div class="cx-recent-amount">${{ "{:,.2f}".format(sale.credit) }}</div>
+          <div class="cx-recent-desc">{{ sale.remarks|truncate(50) if sale.remarks else "Sale" }}</div>
+          <div class="cx-recent-amount">${{ "{:,.2f}".format(sale.amount) }}</div>
         </div>
         {% endfor %}
       </div>

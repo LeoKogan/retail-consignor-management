@@ -62,7 +62,7 @@ def get_context(context):
     this_month_start = get_first_day(today())
     this_month_end = get_last_day(today())
 
-    # Get sales from ledger entries (credits)
+    # Get sales from ledger entries
     sales_this_month = frappe.get_all(
         "Consignor Ledger Entry",
         filters={
@@ -70,9 +70,9 @@ def get_context(context):
             "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
             "posting_date": ["between", [this_month_start, this_month_end]],
         },
-        fields=["credit"],
+        fields=["amount"],
     )
-    context.sales_this_month = sum(flt(s.credit) for s in sales_this_month)
+    context.sales_this_month = sum(flt(s.amount) for s in sales_this_month)
 
     # Last month comparison
     last_month_start = get_first_day(add_months(today(), -1))
@@ -84,9 +84,9 @@ def get_context(context):
             "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
             "posting_date": ["between", [last_month_start, last_month_end]],
         },
-        fields=["credit"],
+        fields=["amount"],
     )
-    context.sales_last_month = sum(flt(s.credit) for s in sales_last_month)
+    context.sales_last_month = sum(flt(s.amount) for s in sales_last_month)
 
     # Sales trend (last 6 months for chart)
     context.sales_trend = get_sales_trend(consignor, 6)
@@ -98,7 +98,7 @@ def get_context(context):
             "consignor": consignor,
             "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
         },
-        fields=["posting_date", "description", "credit"],
+        fields=["posting_date", "remarks", "amount"],
         order_by="posting_date desc, creation desc",
         limit=5,
     )
@@ -132,9 +132,9 @@ def get_sales_trend(consignor, months):
                 "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
                 "posting_date": ["between", [month_start, month_end]],
             },
-            fields=["credit"],
+            fields=["amount"],
         )
-        total = sum(flt(s.credit) for s in sales)
+        total = sum(flt(s.amount) for s in sales)
 
         trend.append({
             "month": getdate(month_start).strftime("%b"),
