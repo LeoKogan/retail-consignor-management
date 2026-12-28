@@ -95,6 +95,16 @@ def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctyp
 	return doc.name
 
 
+HISTORY_PREFIX = "HIST-"
+
+
+def is_historical(doc):
+	"""Drop-offs, returns and adjustments copied from the old system, or being copied now.
+
+	Today's stock already includes them, so approving or cancelling one must not move stock."""
+	return bool(frappe.flags.get("consignor_backfill")) or (doc.name or "").startswith(HISTORY_PREFIX)
+
+
 def adjust_product_stock(product, qty_delta):
 	"""Increase or decrease qty_on_hand and quantity_in_stock."""
 	if not product:
@@ -111,6 +121,8 @@ def adjust_product_stock(product, qty_delta):
 
 def apply_dropoff_stock(dropoff_doc):
 	"""On staff approve: increase stock and write ledger."""
+	if is_historical(dropoff_doc):
+		return
 	total_qty = 0
 	total_amount = 0
 	for row in dropoff_doc.get("items_section") or []:
@@ -159,6 +171,8 @@ def apply_return_stock(return_doc):
 
 def reverse_portal_stock(doc):
 	"""Reverse the portal quantities and ledger movement of a cancelled document."""
+	if is_historical(doc):
+		return
 	remark = "Cancelled: " + doc.doctype + " " + doc.name
 	if frappe.db.exists(
 		"Consignor Ledger Entry",

@@ -73,6 +73,7 @@ bench --site your-site execute retail_consignor_management.consignment_dropoff.s
 - Approving a portal **Consignor Return** creates and submits a **Consignor Adjustment**. Staff can also create a Consignor Adjustment directly. When stock posting is enabled, an approved adjustment creates a Material Issue.
 - Cancelling an approved drop-off or adjustment reverses its stock movements.
 - After turning on stock posting on a site where consignors already have stock, run `retail_consignor_management.consignment_dropoff.post_opening_stock` once. Don't also repost earlier documents, or their stock is received twice.
+- Drop-offs, returns and adjustments copied from an older system must have a name that starts with `HIST-`. Approving, cancelling or reposting them never moves stock or changes the ledger, because today's quantities already include them.
 - Documents approved while stock posting was disabled can be posted later with `retail_consignor_management.consignment_dropoff.repost_dropoff_stock` or `retail_consignor_management.consignment_dropoff.repost_adjustment_stock`.
 
 ## Portal

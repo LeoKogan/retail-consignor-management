@@ -3,7 +3,12 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint
 
-from retail_consignor_management.stock import adjust_product_stock, create_ledger_entry, reverse_portal_stock
+from retail_consignor_management.stock import (
+	adjust_product_stock,
+	create_ledger_entry,
+	is_historical,
+	reverse_portal_stock,
+)
 
 
 class ConsignorAdjustment(Document):
@@ -24,6 +29,8 @@ class ConsignorAdjustment(Document):
 		self.status = "Approved"
 
 	def on_submit(self):
+		if is_historical(self):
+			return
 		total = 0
 		for row in self.products or []:
 			qty = cint(row.quantity)

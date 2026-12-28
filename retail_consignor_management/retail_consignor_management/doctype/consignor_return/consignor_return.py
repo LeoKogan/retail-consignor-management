@@ -6,7 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint
 
-from retail_consignor_management.stock import apply_return_stock
+from retail_consignor_management.stock import is_historical
 from retail_consignor_management.permissions import is_staff
 
 
@@ -28,7 +28,7 @@ class ConsignorReturn(Document):
 		prev = self.get_doc_before_save()
 		prev_status = prev.status if prev else None
 		if self.status == "Approved" and prev_status != "Approved":
-			if not self.flags.get("stock_applied"):
+			if not self.flags.get("stock_applied") and not is_historical(self):
 				self.flags.stock_applied = True
 				self._create_adjustment()
 

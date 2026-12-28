@@ -17,6 +17,8 @@ from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import cint, flt, nowtime
 
+from retail_consignor_management.stock import is_historical
+
 CLEARING_ACCOUNT_NAME = "Consignment Stock Clearing"
 CLEARING_PREFERRED_NUMBER = "2220"
 DEFAULT_CONSIGNOR_RATE = 50.0
@@ -777,7 +779,7 @@ def post_dropoff_stock(doc, method=None):
 	if doc.get("workflow_state") != "Approved":
 		return  # Rejected drop-offs are submitted too, but must not post stock
 	# Historical documents are archived without creating ERPNext stock movements.
-	if frappe.flags.get("consignor_backfill"):
+	if is_historical(doc):
 		return
 	if not posting_enabled():
 		return
@@ -890,7 +892,7 @@ def post_adjustment_stock(doc, method=None):
 	if doc.get("workflow_state") != "Approved":
 		return
 	# Historical documents are archived without creating ERPNext stock movements.
-	if frappe.flags.get("consignor_backfill"):
+	if is_historical(doc):
 		return
 	if not posting_enabled():
 		return

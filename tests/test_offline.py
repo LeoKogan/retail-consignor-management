@@ -1820,6 +1820,27 @@ class DropoffReturnTests(OfflineTest):
 		self.assertEqual(product.qty_on_hand, 0)
 		self.assertEqual(sum(e.qty for e in self.s.find("Consignor Ledger Entry")), 0)
 
+	def test_historical_documents_never_move_stock(self):
+		wh = self.consignment(stock=5)
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		self.stock.create_ledger_entry(
+			consignor="artist@example.com", entry_type="Drop-off", qty=3,
+			reference_doctype="Consignor Dropoff", reference_name="HIST-old-1",
+		)
+		doc = self.dropoff(wh)
+		doc.name = "HIST-old-1"
+		self.dropoffs.ConsignorDropoff.on_submit(doc)
+		self.assertIsNone(self.drop.post_dropoff_stock(doc))
+		self.dropoffs.ConsignorDropoff.on_cancel(doc)
+		adj = self.adjustment(wh)
+		adj.name = "HIST-old-2"
+		adj.submit()
+		self.assertIsNone(self.drop.post_adjustment_stock(adj))
+		self.stock.reverse_portal_stock(adj)
+		self.assertEqual(product.qty_on_hand, 5)
+		self.assertEqual(self.s.find("Stock Entry"), [])
+		self.assertEqual(len(self.s.find("Consignor Ledger Entry")), 1)
+
 	def test_rejected_dropoff_does_not_post(self):
 		wh = self.consignment()
 		doc = self.dropoff(wh, state="Rejected")
