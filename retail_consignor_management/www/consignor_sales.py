@@ -51,6 +51,7 @@ def get_context(context):
 	_columns, data, _msg, chart, _summary = execute(filters)
 	context.filters = frappe._dict(filters)
 	context.rows = data[::-1][:MAX_ROWS]  # newest first
+	context.invoice_number = (data[0].invoice_number if filters["invoice"] and data else None) or filters["invoice"]
 	context.is_truncated = len(data) > MAX_ROWS
 	context.sale_count = len(data)
 	context.is_cancelled = bool(filters["invoice"] and data and data[0].docstatus == 2)

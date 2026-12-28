@@ -6,7 +6,22 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 
+INVOICES = ("POS Invoice", "Sales Invoice")
+
+
+def get_invoice_number(doctype, name):
+	"""The number on the customer's receipt. Closing a till merges its POS Invoices, but each keeps its own."""
+	if doctype in INVOICES:
+		return name
+	if doctype == "Consignor Product Sale" and name:
+		return frappe.db.get_value(doctype, name, "sale_receipt_number")
+	return None
+
+
 class ConsignorLedgerEntry(Document):
+	def before_insert(self):
+		self.invoice_number = get_invoice_number(self.reference_doctype, self.reference_name)
+
 	def after_insert(self):
 		# Bulk backfill recalculates running quantities once per consignor at the end,
 		# instead of rereading the whole ledger after every inserted entry.

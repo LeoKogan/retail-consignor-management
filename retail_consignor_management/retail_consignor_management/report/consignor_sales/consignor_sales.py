@@ -54,10 +54,21 @@ def execute(filters=None):
 	if invoice:
 		conditions[0] = "cps.name = %(invoice)s"
 		values["invoice"] = invoice
+		# A sale from the old till has one record for each line of the receipt.
+		sale = frappe.db.get_value(
+			"Consignor Product Sale", invoice, ["sale_receipt_number", "sale_date", "outlet_vend_id"], as_dict=True
+		)
+		if sale and sale.sale_receipt_number and sale.sale_date:
+			conditions[0] = """cps.sale_receipt_number = %(receipt)s and cps.sale_date = %(receipt_date)s
+				and ifnull(cps.outlet_vend_id, '') = %(receipt_outlet)s"""
+			values.update(
+				receipt=sale.sale_receipt_number, receipt_date=sale.sale_date, receipt_outlet=sale.outlet_vend_id or ""
+			)
 	rows = frappe.db.sql(
 		f"""
 		select cps.sale_date, cps.sku, cps.product_name, cps.quantity, cps.unit_price,
 			cps.outlet_vend_id as outlet, cps.consignor_vend_id as consignor,
+			cps.sale_receipt_number as invoice_number,
 			ifnull(sc.consignor_rate, 0) as consignor_rate
 		from `tabConsignor Product Sale` cps
 		left join `tabStore Consignor` sc on sc.name = cps.consignor_vend_id
@@ -89,7 +100,7 @@ def execute(filters=None):
 			select si.posting_date as sale_date, si.docstatus, cp.product_sku as sku, cp.product_name,
 				sii.qty as quantity, sii.net_rate as unit_price,
 				sii.warehouse as outlet, cp.email_id as consignor,
-				si.name as invoice, sii.item_code,
+				si.name as invoice, si.name as invoice_number, sii.item_code,
 				coalesce(nullif(cp.consignor_rate, 0), nullif(main.consignor_rate, 0), sc.consignor_rate, 0)
 					as consignor_rate
 			from `tab{doctype} Item` sii
@@ -120,6 +131,7 @@ def execute(filters=None):
 
 	columns = [
 		{"label": _("Date"), "fieldname": "sale_date", "fieldtype": "Date", "width": 100},
+		{"label": _("Invoice Number"), "fieldname": "invoice_number", "fieldtype": "Data", "width": 150},
 		{"label": _("SKU"), "fieldname": "sku", "fieldtype": "Data", "width": 130},
 		{"label": _("Product"), "fieldname": "product_name", "fieldtype": "Data", "width": 220},
 		{"label": _("Qty"), "fieldname": "quantity", "fieldtype": "Int", "width": 60},

@@ -25,6 +25,7 @@ def get_context(context):
                 "amount",
                 "reference_doctype",
                 "reference_name",
+                "invoice_number",
                 "remarks",
                 "outlet",
             ],

@@ -718,6 +718,19 @@ class ActivityLedgerTests(OfflineTest):
 		options = next(f["options"] for f in fields if f["fieldname"] == "entry_type").split("\n")
 		self.assertEqual(set(options), set(self.stock.ACTIVITY_LABELS))
 
+	def test_sales_keep_the_number_on_the_receipt(self):
+		ledger = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry"
+		)
+		self.s.add("Consignor Product Sale", name="abc123", sale_receipt_number="10457")
+		for doctype, name, number in (
+			("POS Invoice", "ACC-PSINV-1", "ACC-PSINV-1"), ("Sales Invoice", "ACC-SINV-1", "ACC-SINV-1"),
+			("Consignor Product Sale", "abc123", "10457"), ("Consignor Dropoff", "DROP-1", None),
+		):
+			entry = Doc(self.s, reference_doctype=doctype, reference_name=name)
+			ledger.ConsignorLedgerEntry.before_insert(entry)
+			self.assertEqual(entry.invoice_number, number)
+
 	def test_payout_and_its_cancellation_are_recorded(self):
 		self.consignment()
 		payouts = importlib.import_module(

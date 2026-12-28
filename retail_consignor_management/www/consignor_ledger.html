@@ -47,7 +47,7 @@
           {% if e.link and e.reference_doctype == "Consignor Product" %}
             <a href="{{ e.link | e }}">{{ (e.remarks or e.reference_name) | e }}</a>
           {% elif e.link %}
-            <a href="{{ e.link | e }}">{{ link_labels[e.reference_doctype] }} {{ e.reference_name | e }}</a>{% if e.is_cancellation %}<br><span class="cx-muted">Cancelled</span>{% endif %}
+            <a href="{{ e.link | e }}">{{ link_labels[e.reference_doctype] }} {{ (e.invoice_number or e.reference_name) | e }}</a>{% if e.is_cancellation %}<br><span class="cx-muted">Cancelled</span>{% endif %}
           {% elif e.reference_name and e.reference_doctype %}
             {{ e.reference_doctype | e }} {{ e.reference_name | e }}{% if e.remarks %}<br><span class="cx-muted">{{ e.remarks | e }}</span>{% endif %}
           {% elif e.remarks %}

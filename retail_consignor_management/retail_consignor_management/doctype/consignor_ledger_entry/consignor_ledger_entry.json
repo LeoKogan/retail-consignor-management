@@ -19,6 +19,7 @@
   "column_break_ref",
   "reference_doctype",
   "reference_name",
+  "invoice_number",
   "remarks"
  ],
  "fields": [
@@ -105,8 +106,17 @@
   {
    "fieldname": "reference_name",
    "fieldtype": "Data",
-   "in_list_view": 1,
    "label": "Reference Name"
+  },
+  {
+   "fieldname": "invoice_number",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Invoice Number",
+   "description": "Of a sale: the POS or Sales Invoice, or the receipt number of the old till.",
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "remarks",
@@ -116,7 +126,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-28 22:30:00.000000",
+ "modified": "2026-12-29 00:10:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Ledger Entry",
