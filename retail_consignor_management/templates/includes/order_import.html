@@ -12,6 +12,13 @@
       var input=document.getElementById("cx-import-file");
       var result=document.getElementById("cx-import-result");
       if(!input) return;
+      document.querySelectorAll("[data-open-import]").forEach(function(button){
+        button.addEventListener("click", function(){
+          input.closest("details").open=true;
+          input.closest(".cx-import").scrollIntoView({block:"center"});
+          input.focus();
+        });
+      });
       input.addEventListener("change", function(){
         if(!input.files.length) return;
         var data=new FormData();

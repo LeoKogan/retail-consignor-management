@@ -8,6 +8,8 @@ import frappe
 from frappe import _
 from frappe.utils import cint
 
+from retail_consignor_management.sku import add_code, get_consignor_code
+
 MAX_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 2000
 QTY_HEADERS = ("qty", "quantity")
@@ -74,6 +76,15 @@ def match_rows(rows, consignor, order_type):
 			limit_page_length=0,
 		)
 	}
+	code = get_consignor_code(consignor)
+
+	def find(sku):
+		"""The SKU as written, else with the consignor's code added, else without it."""
+		found = products.get(sku.lower()) or products.get(add_code(sku, code).lower())
+		if not found and code and sku.lower().startswith(code.lower() + "-"):
+			found = products.get(sku[len(code) + 1 :].lower())
+		return found
+
 	quantities, errors = {}, []
 	for number, row in enumerate(rows[1:], start=2):
 		cells = [_text(cell) for cell in row]
@@ -84,7 +95,7 @@ def match_rows(rows, consignor, order_type):
 		if not sku:
 			errors.append(_("Row {0}: the SKU is missing.").format(number))
 			continue
-		product = products.get(sku.lower())
+		product = find(sku)
 		if not product:
 			errors.append(_("Row {0}: SKU {1} is not one of this consignor's products.").format(number, sku))
 			continue

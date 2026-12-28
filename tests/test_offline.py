@@ -1073,7 +1073,7 @@ class VariantTests(OfflineTest):
 		)
 		self.consignment()
 		self.s.add("Brand", name="Artist")
-		self.s.find("Store Consignor", self.ME)[0].brand_name = "Artist"
+		self.s.find("Store Consignor", self.ME)[0].update(brand_name="Artist", prefix="ART")
 		self.f.msgprint = lambda *args, **kwargs: None
 		insert = Doc.insert
 
@@ -1107,13 +1107,13 @@ class VariantTests(OfflineTest):
 	def ring(self):
 		self.f.user_roles = ["Consignor"]
 		self.portal.create_product(
-			"Ring", "RING", retail_price=20, description="A ring", options='["Size", "Colour"]',
+			"Ring", "ART-RING", retail_price=20, description="A ring", options='["Size", "Colour"]',
 			variants=json.dumps([
-				{"values": ["S", "Red"], "sku": "RING-S", "price": "20", "barcode": "4006381333931"},
-				{"values": ["Medium", "Red"], "sku": "RING-M", "price": "25", "barcode": "ABC-1"},
+				{"values": ["S", "Red"], "sku": "ART-RING-S", "price": "20", "barcode": "4006381333931"},
+				{"values": ["Medium", "Red"], "sku": "ART-RING-M", "price": "25", "barcode": "ABC-1"},
 			]),
 		)
-		return self.product("RING")
+		return self.product("ART-RING")
 
 	def product(self, name):
 		return self.s.find("Consignor Product", name)[0]
@@ -1127,60 +1127,60 @@ class VariantTests(OfflineTest):
 		                  item_attribute_values=[{"attribute_value": "Small", "abbr": "S"}])
 		self.s.singles[("Selling Settings", "selling_price_list")] = "Standard Selling"
 		self.ring()
-		self.approve("RING")
-		items = {i.name: i for i in self.s.find("Item") if i.name.startswith("RING")}
-		self.assertEqual((items["RING"].has_variants, items["RING-S"].variant_of), (1, "RING"))
-		self.assertEqual([a.attribute for a in items["RING"].attributes], ["Size", "Colour"])
-		self.assertEqual([a.attribute_value for a in items["RING-S"].attributes], ["Small", "Red"])
+		self.approve("ART-RING")
+		items = {i.name: i for i in self.s.find("Item") if i.name.startswith("ART-RING")}
+		self.assertEqual((items["ART-RING"].has_variants, items["ART-RING-S"].variant_of), (1, "ART-RING"))
+		self.assertEqual([a.attribute for a in items["ART-RING"].attributes], ["Size", "Colour"])
+		self.assertEqual([a.attribute_value for a in items["ART-RING-S"].attributes], ["Small", "Red"])
 		self.assertEqual([v.attribute_value for v in size.item_attribute_values], ["Small", "Medium"])
-		self.assertEqual([(b.barcode, b.barcode_type) for i in ("RING-S", "RING-M") for b in items[i].barcodes],
+		self.assertEqual([(b.barcode, b.barcode_type) for i in ("ART-RING-S", "ART-RING-M") for b in items[i].barcodes],
 		                 [("4006381333931", "EAN"), ("ABC-1", "")])
-		self.assertEqual({p.item_code: p.price_list_rate for p in self.s.find("Item Price")}, {"RING-S": 20, "RING-M": 25})
+		self.assertEqual({p.item_code: p.price_list_rate for p in self.s.find("Item Price")}, {"ART-RING-S": 20, "ART-RING-M": 25})
 		self.assertEqual({self.product(n).approval_status for n in items}, {"Approved"})
 
 	def test_variant_sale_credits_the_consignor_at_the_right_rate(self):
 		self.ring()
-		self.approve("RING")
-		self.product("RING").consignor_rate = 60
-		self.product("RING-M").consignor_rate = 70
-		self.stock.adjust_product_stock("RING-S", 3)
-		self.stock.adjust_product_stock("RING-M", 3)
+		self.approve("ART-RING")
+		self.product("ART-RING").consignor_rate = 60
+		self.product("ART-RING-M").consignor_rate = 70
+		self.stock.adjust_product_stock("ART-RING-S", 3)
+		self.stock.adjust_product_stock("ART-RING-M", 3)
 		self.pos.on_pos_invoice_submit(Doc(self.s, doctype="POS Invoice", name="POS-1", docstatus=1,
-			posting_date="2027-02-01", items=[D(item_code="RING-S", qty=1, amount=20), D(item_code="RING-M", qty=1, amount=25)]))
+			posting_date="2027-02-01", items=[D(item_code="ART-RING-S", qty=1, amount=20), D(item_code="ART-RING-M", qty=1, amount=25)]))
 		self.assertEqual([e.amount for e in self.s.find("Consignor Ledger Entry")], [12, 17.5])
-		self.assertEqual((self.product("RING-S").qty_on_hand, self.product("RING-M").qty_on_hand), (2, 2))
+		self.assertEqual((self.product("ART-RING-S").qty_on_hand, self.product("ART-RING-M").qty_on_hand), (2, 2))
 
 	def test_only_variants_hold_stock(self):
 		self.ring()
 		with self.assertRaisesRegex(ValidationError, "has variants"):
-			self.stock.adjust_product_stock("RING", 1)
+			self.stock.adjust_product_stock("ART-RING", 1)
 		match_rows = importlib.import_module("retail_consignor_management.order_import").match_rows
-		self.approve("RING")
-		self.assertIn("SKU of the variant", match_rows([["SKU", "Qty"], ["RING", "1"]], self.ME, "Dropoff")[1][0])
+		self.approve("ART-RING")
+		self.assertIn("SKU of the variant", match_rows([["SKU", "Qty"], ["ART-RING", "1"]], self.ME, "Dropoff")[1][0])
 		self.assertEqual(match_rows([["SKU", "Qty"], ["ring-s", "2"]], self.ME, "Dropoff"),
-		                 ([{"product": "RING-S", "qty": 2}], []))
+		                 ([{"product": "ART-RING-S", "qty": 2}], []))
 
 	def test_added_variant_waits_and_must_be_new(self):
 		self.ring()
 		with self.assertRaisesRegex(ValidationError, "before its variants"):
-			self.approve("RING-S")
-		self.approve("RING")
+			self.approve("ART-RING-S")
+		self.approve("ART-RING")
 		self.f.user_roles = ["Consignor"]
 		add = self.portal.add_variant
-		self.assertEqual(add("RING", '["L", "Red"]', "RING-L", 30)["approval_status"], "Pending Manager Approval")
+		self.assertEqual(add("ART-RING", '["L", "Red"]', "ART-RING-L", 30)["approval_status"], "Pending Manager Approval")
 		for values, sku, price, barcode in (
-			('["l", "RED"]', "RING-L2", 30, None), ('["XL"]', "RING-XL", 30, None), ('["XL", ""]', "RING-XL", 30, None),
-			('["XL", "Red"]', "RING-L", 30, None), ('["XL", "Red"]', "RING-XL", 0, None),
-			('["XL", "Red"]', "RING-XL", 30, "ABC-1"),
+			('["l", "RED"]', "ART-RING-L2", 30, None), ('["XL"]', "ART-RING-XL", 30, None), ('["XL", ""]', "ART-RING-XL", 30, None),
+			('["XL", "Red"]', "ART-RING-L", 30, None), ('["XL", "Red"]', "ART-RING-XL", 0, None),
+			('["XL", "Red"]', "ART-RING-XL", 30, "ABC-1"),
 		):
 			with self.assertRaises(ValidationError):
-				add("RING", values, sku, price, barcode)
-		self.approve("RING-L")
-		self.assertTrue(self.s.find("Item", "RING-L"))
+				add("ART-RING", values, sku, price, barcode)
+		self.approve("ART-RING-L")
+		self.assertTrue(self.s.find("Item", "ART-RING-L"))
 
 	def test_options_and_parent_are_fixed(self):
 		main = self.ring()
-		variant = self.product("RING-S")
+		variant = self.product("ART-RING-S")
 		check = self.variants.validate_variants
 		with self.assertRaises(ValidationError):
 			check(Doc(self.s, **{**variant, "variant_of": "OTHER", "_before": variant}))
@@ -1194,19 +1194,89 @@ class VariantTests(OfflineTest):
 
 	def test_discount_on_the_product_reaches_every_variant(self):
 		self.ring()
-		self.portal.set_product_discount("RING", 10)
-		self.assertEqual([self.product(n).discount_request for n in ("RING", "RING-S", "RING-M")], [10, 10, 10])
+		self.portal.set_product_discount("ART-RING", 10)
+		self.assertEqual([self.product(n).discount_request for n in ("ART-RING", "ART-RING-S", "ART-RING-M")], [10, 10, 10])
 		self.f.user_roles = ["Consignor Manager"]
-		self.portal.respond_to_discount("RING", "approve")
-		self.assertEqual([self.product(n).manual_discount_percent for n in ("RING-S", "RING-M")], [10, 10])
-		self.portal.end_product_discount("RING")
-		self.assertEqual([self.product(n).use_manual_pricing for n in ("RING-S", "RING-M")], [0, 0])
+		self.portal.respond_to_discount("ART-RING", "approve")
+		self.assertEqual([self.product(n).manual_discount_percent for n in ("ART-RING-S", "ART-RING-M")], [10, 10])
+		self.portal.end_product_discount("ART-RING")
+		self.assertEqual([self.product(n).use_manual_pricing for n in ("ART-RING-S", "ART-RING-M")], [0, 0])
 
 	def test_barcode_saved_by_desk(self):
 		drawing = '<svg data-barcode-value="4006381333931"></svg>'
 		self.assertEqual(self.variants.get_barcode(D(product_barcode=drawing)), "4006381333931")
 		self.assertEqual([self.variants.is_ean(c) for c in ("4006381333931", "4006381333932", "96385074", "12")],
 		                 [True, False, True, False])
+
+
+class SkuCodeTests(OfflineTest):
+	def test_code_is_added_once(self):
+		add_code = importlib.import_module("retail_consignor_management.sku").add_code
+		for sku, expected in (("RING01", "FS-RING01"), ("FS-RING01", "FS-RING01"), ("fs-ring01", "FS-ring01"),
+		                      ("FS_RING01", "FS-RING01"), ("FS RING01", "FS-RING01"), ("FSRING", "FS-FSRING"),
+		                      ("FS", "FS-FS"), (" 7 ", "FS-7")):
+			self.assertEqual(add_code(sku, "FS"), expected)
+
+	def test_every_new_product_gets_the_code(self):
+		product_class = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
+		).ConsignorProduct
+		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
+		self.s.add("Store Consignor", name="b@example.com")
+		doc = Doc(self.s, email_id="a@example.com", product_sku="RING01")
+		product_class.before_insert(doc)
+		self.assertEqual(doc.product_sku, "FS-RING01")
+		with self.assertRaisesRegex(ValidationError, "no consignor code"):
+			product_class.before_insert(Doc(self.s, email_id="b@example.com", product_sku="RING01"))
+
+	def test_orders_accept_a_sku_with_or_without_the_code(self):
+		match_rows = importlib.import_module("retail_consignor_management.order_import").match_rows
+		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
+		for sku in ("FS-NEW", "OLD"):
+			self.s.add("Consignor Product", name=sku, product_sku=sku, email_id="a@example.com", approval_status="Approved")
+		rows = [["SKU", "Qty"], ["new", 1], ["FS-NEW", 1], ["old", 1], ["fs-old", 1]]
+		self.assertEqual(match_rows(rows, "a@example.com", "Dropoff"),
+		                 ([{"product": "FS-NEW", "qty": 2}, {"product": "OLD", "qty": 2}], []))
+
+
+class ProductImportTests(OfflineTest):
+	HEADER = ["Name", "SKU", "Price", "Description", "Barcode", "Variant Of", "Options"]
+
+	def setUp(self):
+		super().setUp()
+		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
+		self.s.add("Consignor Product", name="FS-HAT", product_name="Hat", email_id="a@example.com", has_variants=1,
+		           variant_options=[{"option_name": "Size"}])
+		self.s.add("Consignor Product", name="FS-MUG", product_name="Mug", email_id="a@example.com", product_barcode="111")
+
+	def match(self, *rows, header=None):
+		module = importlib.import_module("retail_consignor_management.product_import")
+		return module.match_products([header or self.HEADER, *rows], "a@example.com")
+
+	def test_products_and_variants(self):
+		products, errors = self.match(
+			["Candle", 1001.0, "$1,032.50", "Soy", "222"],
+			["", "RING-S", 24, "", "", "RING", "Metal: Gold; Size: S"],
+			["Ring", "FS-RING", 24, "Stamped"],
+			["", "RING-M", 26, "", "", "fs-ring", "size: M; metal: Gold"],
+			["", "HAT-S", 26, "", "", "HAT", "Size: S"],
+			[],
+		)
+		self.assertEqual(errors, [])
+		candle, ring, hat = products
+		self.assertEqual((candle["sku"], candle["price"], candle["variants"]), ("FS-1001", 1032.5, []))
+		self.assertEqual((ring["options"], [v["values"] for v in ring["variants"]]), (["Metal", "Size"], [["Gold", "S"], ["Gold", "M"]]))
+		self.assertEqual((hat["existing"], hat["variants"][0]["sku"]), (True, "FS-HAT-S"))
+
+	def test_each_bad_row_is_reported(self):
+		_products, errors = self.match(
+			["A", "", 1, "x"], ["A", "MUG", 1, "x"], ["A", "B1", "free", "x"], ["A", "B2", 0, "x"], ["", "B3", 1, "x"],
+			["A", "B4", 1, "x", "111"], ["A", "b4", 1, "x"], ["", "B5", 1, "", "", "NOPE", "Size: S"],
+			["", "B6", 1, "", "", "HAT", "S"], ["", "B7", 1, "", "", "HAT", "Colour: Red"],
+		)
+		self.assertEqual(sorted(int(e.split(":")[0].split()[1]) for e in errors), list(range(2, 12)))
+		self.assertIn("column names", self.match(header=["SKU", "Qty"])[1][0])
+		self.assertIn("no products", self.match()[1][0])
 
 
 class ContractTests(OfflineTest):

@@ -24,6 +24,7 @@
       <h2>Return orders</h2>
       <p class="cx-muted">Each return is one order with multiple products. Only consignor managers create and approve returns. Stock decreases on approval.</p>
     </div>
+    {% if can_create_return and consignor_name %}<button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import from a file</button>{% endif %}
   </div>
   {% if can_create_return and consignor_name %}
   <details class="cx-order cx-order-new">

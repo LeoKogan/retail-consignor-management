@@ -65,8 +65,15 @@
       <div>
         <h2>Products</h2>
       </div>
-      {% if can_create_product %}<a class="cx-btn" href="/consignor-products-create">Create product</a>{% endif %}
+      {% if can_create_product and consignor_name %}
+      <div class="cx-actions">
+        <button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import products</button>
+        <a class="cx-btn" href="/consignor-products-create">Create product</a>
+      </div>
+      {% endif %}
     </div>
+    {% if not consignor_name %}<div class="cx-empty">Pick a consignor above to see, create or import products.</div>
+    {% elif can_create_product %}{% include "templates/includes/product_import.html" %}{% endif %}
     <div class="cx-table-wrap"><table class="cx-table">
       <thead><tr><th style="width:64px"></th><th>SKU</th><th>Name</th><th class="cx-num">Retail price</th><th class="cx-num">Rate</th><th class="cx-num">Holding</th><th>Status</th></tr></thead>
       <tbody>

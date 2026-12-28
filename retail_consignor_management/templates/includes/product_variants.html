@@ -32,7 +32,7 @@
       <label>Barcode (optional) <input name="barcode" maxlength="140"></label>
       <button class="cx-btn" type="submit">Add variant</button>
     </div>
-    <p class="cx-muted">A new variant waits for manager approval.</p>
+    <p class="cx-muted">{% if sku_code %}The SKU starts with {{ sku_code | e }}-, which is added if you leave it out. {% endif %}A new variant waits for manager approval.</p>
   </form>
 </details>
 {% endif %}

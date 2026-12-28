@@ -1,0 +1,103 @@
+{# Create products from a file, on the Products page. #}
+<details class="cx-order" id="product-import">
+  <summary><strong>Import products from a file</strong></summary>
+  <div class="cx-order-body">
+    <p class="cx-muted">Use a CSV or Excel file with the columns Name, SKU, Price and Description. Barcode is optional.{% if sku_code %} Every SKU starts with {{ sku_code | e }}-, which is added if you leave it out.{% endif %} New products wait for manager approval.</p>
+    <p class="cx-muted">For a product with variants, add one row for the product and one for each variant. On the variant rows, put the product's SKU under Variant Of, and write the Options as Size: S; Colour: Red.</p>
+    <div class="cx-import">
+      <label for="product-file">File</label>
+      <div class="cx-actions">
+        <input id="product-file" type="file" accept=".csv,.xlsx">
+        <a class="cx-btn cx-btn-secondary" download="products-template.csv" href="data:text/csv;charset=utf-8,Name%2CSKU%2CPrice%2CDescription%2CBarcode%2CVariant%20Of%2COptions%0D%0A">Download template</a>
+        <a class="cx-btn cx-btn-secondary" download="products-example.csv" href="data:text/csv;charset=utf-8,Name%2CSKU%2CPrice%2CDescription%2CBarcode%2CVariant%20Of%2COptions%0D%0ALavender%20candle%2CCANDLE01%2C32.00%2CSoy%20candle%20250%20g%2C%2C%2C%0D%0AStamped%20ring%2CRING%2C24.00%2CHand-stamped%20ring%2C%2C%2C%0D%0A%2CRING-S%2C24.00%2C%2C%2CRING%2CSize%3A%20S%3B%20Metal%3A%20Silver%0D%0A%2CRING-M%2C26.00%2C%2C%2CRING%2CSize%3A%20M%3B%20Metal%3A%20Silver%0D%0A">Download example</a>
+      </div>
+      <div id="product-import-result" role="status" class="cx-import-result cx-muted"></div>
+    </div>
+    <div id="product-import-preview" hidden>
+      <div class="cx-table-wrap"><table class="cx-table">
+        <thead><tr><th>SKU</th><th>Name</th><th class="cx-num">Price</th><th>Barcode</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p class="cx-form-actions"><button class="cx-btn" type="button" id="product-import-create"></button></p>
+    </div>
+  </div>
+</details>
+<script>
+frappe.ready(function(){
+  var input=document.getElementById("product-file"), result=document.getElementById("product-import-result");
+  var preview=document.getElementById("product-import-preview"), button=document.getElementById("product-import-create"), file=null;
+  function send(create){
+    var data=new FormData();
+    data.append("file", file, file.name);
+    data.append("create", create ? "1" : "0");
+    return fetch("/api/method/retail_consignor_management.portal.import_products", {
+      method:"POST", body:data, credentials:"same-origin",
+      headers:{"X-Frappe-CSRF-Token":frappe.csrf_token, "Accept":"application/json"}
+    }).then(function(r){
+      return r.json().then(function(body){
+        if(r.ok) return body.message;
+        var text="";
+        try { text=JSON.parse(JSON.parse(body._server_messages)[0]).message; } catch(e) {}
+        var error=new Error("refused");
+        error.shown=text.replace(/<[^>]*>/g, "");
+        throw error;
+      });
+    }).then(function(r){
+      if(!r.errors.length) return r;
+      result.textContent="Nothing was imported. Fix these and choose the file again:\n"+r.errors.join("\n");
+      preview.hidden=true;
+      return null;
+    }).catch(function(e){
+      result.textContent=e.shown || "The file could not be imported. Reload the page and try again.";
+      preview.hidden=true;
+      return null;
+    });
+  }
+  function addRow(tbody, cells){
+    var tr=document.createElement("tr");
+    cells.forEach(function(text, i){
+      var td=document.createElement("td");
+      td.textContent=text;
+      if(i===2) td.className="cx-num";
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  }
+  input.addEventListener("change", function(){
+    if(!input.files.length) return;
+    file=input.files[0];
+    result.textContent="Checking file…";
+    preview.hidden=true;
+    send(false).then(function(r){
+      input.value="";
+      if(!r) return;
+      var tbody=preview.querySelector("tbody"), products=0, variants=0;
+      tbody.innerHTML="";
+      r.products.forEach(function(p){
+        if(!p.existing) products++;
+        variants+=p.variants.length;
+        addRow(tbody, [p.sku, p.name+(p.existing ? " (already here)" : ""), p.variants.length ? "" : "$"+p.price.toFixed(2), p.barcode||""]);
+        p.variants.forEach(function(v){ addRow(tbody, [v.sku, "↳ "+v.values.join(" / "), "$"+v.price.toFixed(2), v.barcode||""]); });
+      });
+      var total=products+" product"+(products===1 ? "" : "s")+(variants ? " and "+variants+" variant"+(variants===1 ? "" : "s") : "");
+      result.textContent=file.name+": "+total+" ready. Nothing is saved until you create them.";
+      button.textContent="Create "+total;
+      button.disabled=false;
+      preview.hidden=false;
+    });
+  });
+  button.addEventListener("click", function(){
+    button.disabled=true;
+    result.textContent="Creating products…";
+    send(true).then(function(r){ if(r) location.href="/consignor-products"; });
+  });
+  document.querySelectorAll("[data-open-import]").forEach(function(link){
+    link.addEventListener("click", function(){
+      var box=document.getElementById("product-import");
+      box.open=true;
+      box.scrollIntoView({block:"start"});
+      input.focus();
+    });
+  });
+});
+</script>

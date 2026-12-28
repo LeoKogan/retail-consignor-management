@@ -8,6 +8,7 @@ from frappe.utils import nowdate, flt, cint, getdate
 
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_consignment_manager, is_associate
+from retail_consignor_management.sku import get_consignor_code, with_consignor_code
 from retail_consignor_management.stock import assert_no_pending_returns, has_pending_returns, adjust_product_stock, create_ledger_entry
 from retail_consignor_management.variants import create_variant, get_variants
 
@@ -59,6 +60,7 @@ def apply_portal_context(context, consignor):
 	context.no_cache = 1
 	context.show_sidebar = False
 	context.consignor_name = consignor
+	context.sku_code = get_consignor_code(consignor) if consignor else None
 	context.is_staff = is_staff()
 	context.is_manager = is_manager()
 	context.is_associate = is_associate()
@@ -157,6 +159,9 @@ def create_product(
 	sku = (product_sku or "").strip()
 	if not sku:
 		frappe.throw(_("SKU is required."))
+	sku = with_consignor_code(sku, consignor)
+	if frappe.db.exists("Consignor Product", sku):
+		frappe.throw(_("SKU {0} is already used.").format(sku))
 	desc = (description or "").strip()
 	if not desc:
 		frappe.throw(_("Description is required."))
@@ -210,6 +215,7 @@ def _add_variant(main, row):
 	sku, barcode = (row.get("sku") or "").strip(), (row.get("barcode") or "").strip()
 	if not sku:
 		frappe.throw(_("Each variant needs its own SKU."))
+	sku = with_consignor_code(sku, main.email_id)
 	if frappe.db.exists("Consignor Product", sku):
 		frappe.throw(_("SKU {0} is already used.").format(sku))
 	if flt(row.get("price")) <= 0:
@@ -635,6 +641,38 @@ def update_website_context(context):
 		i for i in (context.get("top_bar_items") or [])
 		if (getattr(i, "label", None) or (i.get("label") if isinstance(i, dict) else None)) != "Products"
 	]
+
+
+@frappe.whitelist(methods=["POST"])
+def import_products(create=0):
+	"""Check an uploaded product file, or create its products. One bad row stops the whole file."""
+	from retail_consignor_management.order_import import read_rows
+	from retail_consignor_management.product_import import match_products
+
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only consignors and managers can create products."), frappe.PermissionError)
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	upload = frappe.request.files.get("file")
+	if not upload:
+		frappe.throw(_("Choose a file first."))
+	rows, error = read_rows(upload.filename, upload.stream)
+	products, errors = ([], [error]) if error else match_products(rows, consignor)
+	if errors:
+		return {"products": [], "errors": errors}
+	if cint(create):
+		for product in products:
+			if product["existing"]:
+				main = _get_product(product["sku"])
+				for variant in product["variants"]:
+					_add_variant(main, variant)
+			else:
+				create_product(
+					product["name"], product["sku"], retail_price=product["price"], description=product["description"],
+					barcode=product["barcode"], options=product["options"], variants=product["variants"],
+				)
+	return {"products": products, "errors": [], "created": cint(create)}
 
 
 @frappe.whitelist(methods=["POST"])

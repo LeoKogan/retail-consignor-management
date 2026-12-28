@@ -8,6 +8,7 @@ from frappe.utils import flt
 
 from retail_consignor_management.permissions import is_consignment_manager, is_manager
 from retail_consignor_management.pricing import apply_manual_price, sync_item_price
+from retail_consignor_management.sku import with_consignor_code
 from retail_consignor_management.variants import (
 	decide_waiting_variants,
 	get_barcode,
@@ -33,6 +34,9 @@ PRICE_FIELDS = ("sale_price", "product_sell_price", "original_price")
 
 class ConsignorProduct(Document):
 	def before_insert(self):
+		# Before the product is named after its SKU. Products made before this rule keep their SKU.
+		if self.product_sku and self.email_id:
+			self.product_sku = with_consignor_code(self.product_sku, self.email_id)
 		if not self.approval_status:
 			self.approval_status = "Pending Manager Approval"
 		if not self.status:
@@ -42,6 +46,8 @@ class ConsignorProduct(Document):
 		check_rate_change(self)
 		check_manager_changes(self)
 		validate_variants(self)
+		if not self.is_new() and self.email_id and self.product_sku and self.has_value_changed("product_sku"):
+			self.product_sku = with_consignor_code(self.product_sku, self.email_id)
 		if not 0 <= flt(self.discount_request) < 100:
 			frappe.throw(_("The discount must be more than 0% and less than 100%."))
 		# Default units come from ERPNext's setup wizard; drop them if the site lacks them.

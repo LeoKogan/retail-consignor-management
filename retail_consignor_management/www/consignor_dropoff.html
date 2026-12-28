@@ -24,6 +24,7 @@
       <h2>Drop-off orders</h2>
       <p class="cx-muted">Each drop-off is one order with multiple products. Retail price comes from product info only.</p>
     </div>
+    {% if consignor_name and not has_pending_returns %}<button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import from a file</button>{% endif %}
   </div>
   {% if has_pending_returns %}
     <div class="cx-alert">
