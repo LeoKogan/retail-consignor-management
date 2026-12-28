@@ -6,12 +6,12 @@
 
   {% if not product %}
   <div class="cx-toolbar"><h2>Edit product</h2></div>
-  <div class="cx-empty">Product not found or you don't have permission to edit it.</div>
+  <div class="cx-empty">We couldn't find this product in your list.</div>
   {% else %}
 <div class="cx-toolbar">
     <div>
       <h2>Edit {{ product.product_name | e }}</h2>
-      <p class="cx-muted">Changes will be set to <strong>Pending Manager Approval</strong> before going live.</p>
+      <p class="cx-muted">{% if is_staff %}The product goes back to review after a change.{% else %}Our staff will review your changes. The product shows as in review until then.{% endif %}</p>
     </div>
   </div>
 
@@ -19,7 +19,7 @@
     <input type="hidden" name="product_name_original" value="{{ product.name }}">
     <label>Name</label><input name="product_name" value="{{ (product.product_name or '') | e }}" required>
     <label>SKU</label><input name="product_sku" value="{{ (product.product_sku or '') | e }}" disabled>
-    <p class="cx-muted">SKU cannot be changed after creation.</p>
+    <p class="cx-muted">The SKU can't be changed.</p>
     <label>{{ "Starting price for new variants" if product.has_variants else "Retail price" }}</label><input name="retail_price" type="number" step="0.01" min="0" value="{{ product.sale_price or product.product_sell_price or 0 }}" required>
     <label>Description</label><textarea name="description" rows="4" required>{{ (product.description or product.product_description or '') | e }}</textarea>
 

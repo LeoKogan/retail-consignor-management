@@ -9,7 +9,7 @@
   {% endif %}
   {% if view.discount_request %}
   <div class="cx-alert">
-    <strong>{{ "%g" | format(view.discount_request) }}% discount waiting for approval</strong>{% if not view.has_variants %}: ${{ "%.2f" | format(full_price * (1 - view.discount_request / 100)) }}{% endif %}{% if view.discount_request_expiry %} until {{ frappe.utils.formatdate(view.discount_request_expiry, "medium") }}{% endif %}. Until it is approved, {% if view.has_variants %}prices stay as they are{% else %}the product sells at ${{ "%.2f" | format(view.product_sell_price or 0) }}{% endif %}.
+    <strong>{{ "%g" | format(view.discount_request) }}% discount in review</strong>{% if not view.has_variants %}: ${{ "%.2f" | format(full_price * (1 - view.discount_request / 100)) }}{% endif %}{% if view.discount_request_expiry %} until {{ frappe.utils.formatdate(view.discount_request_expiry, "medium") }}{% endif %}. Until it is approved, {% if view.has_variants %}prices stay as they are{% else %}the product sells at ${{ "%.2f" | format(view.product_sell_price or 0) }}{% endif %}.
     <div class="cx-actions">
       {% if is_manager %}
       <button class="cx-btn" type="button" data-discount="approve">Approve discount</button>
@@ -28,7 +28,7 @@
       {% if is_manager and view.use_manual_pricing %}<button class="cx-btn cx-btn-secondary" type="button" data-discount="end">End discount</button>{% endif %}
     </div>
     <p id="discount-preview" aria-live="polite"></p>
-    {% if not is_manager %}<p class="cx-muted">The store approves the discount before the price changes.</p>{% endif %}
+    {% if not is_manager %}<p class="cx-muted">Our staff will review the discount before the price changes.</p>{% endif %}
   </form>
 </div>
 {% endif %}

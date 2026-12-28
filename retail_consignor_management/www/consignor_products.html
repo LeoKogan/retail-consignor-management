@@ -1,5 +1,6 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
+{% from "templates/includes/status.html" import badge %}
 <div class="cx-wrap">
 {% include "templates/includes/portal_nav.html" %}
 {% include "templates/includes/consignor_picker.html" %}
@@ -11,7 +12,7 @@
         <p class="cx-muted"><a href="/consignor-products">All products</a>{% if view.variant_of %} · Variant of <a href="/consignor-products?name={{ view.variant_of | urlencode }}">{{ (main_name or view.variant_of) | e }}</a>{% endif %}</p>
       </div>
       {% set st = view.approval_status or "Pending Manager Approval" %}
-      <span class="cx-badge {% if st=='Approved' %}cx-badge-approved{% elif st=='Rejected' %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ st }}</span>
+      {{ badge(st) }}
     </div>
 
     {% if photos %}
@@ -49,7 +50,7 @@
       {% if can_create_product %}<a href="/consignor-products-edit?name={{ view.name | urlencode }}" class="cx-btn cx-btn-secondary">Edit product</a>{% endif %}
       {% if can_approve and (view.approval_status or "") != "Approved" %}
       <button class="cx-btn" onclick="approveProd('Approved')">Approve</button>
-      <button class="cx-btn cx-btn-secondary" onclick="approveProd('Rejected')">Reject</button>
+      <button class="cx-btn cx-btn-secondary" onclick="approveProd('Rejected')">Don't accept</button>
       {% endif %}
     </div>
     {% if can_approve %}
@@ -64,6 +65,7 @@
     <div class="cx-toolbar">
       <div>
         <h2>Products</h2>
+        {% if can_create_product and consignor_name and not is_staff %}<p class="cx-muted">Create your products and our staff will review and approve them. Approved products sell in our stores and online.</p>{% endif %}
       </div>
       {% if can_create_product and consignor_name %}
       <div class="cx-actions">
@@ -83,20 +85,20 @@
         <tr>
           <td>
             {% if p.product_image %}
-              <a href="/consignor-products?name={{ p.name }}"><img src="{{ p.product_image }}" alt="" class="cx-thumb"></a>
+              <a href="/consignor-products?name={{ p.name | urlencode }}"><img src="{{ p.product_image }}" alt="" class="cx-thumb"></a>
             {% else %}
               <div class="cx-thumb"></div>
             {% endif %}
           </td>
-          <td><a href="/consignor-products?name={{ p.name }}">{{ (p.product_sku or p.name) | e }}</a></td>
+          <td><a href="/consignor-products?name={{ p.name | urlencode }}">{{ (p.product_sku or p.name) | e }}</a></td>
           <td>{{ (p.product_name) | e }}{% if p.has_variants %}<br><span class="cx-muted">{{ p.variant_count }} variant{% if p.variant_count != 1 %}s{% endif %}</span>{% endif %}</td>
           <td class="cx-num">{% if p.has_variants %}{% if p.variant_count %}${{ "%.2f"|format(p.lowest) }}{% if p.highest != p.lowest %} – ${{ "%.2f"|format(p.highest) }}{% endif %}{% else %}—{% endif %}{% else %}{% if p.discount_percent and p.original_price %}<s class="cx-muted">${{ "%.2f"|format(p.original_price) }}</s> {% endif %}${{ "%.2f"|format(retail or 0) }}{% endif %}</td>
           <td class="cx-num">{% if p.variant_count and p.lowest_rate != p.highest_rate %}{{ "%g" | format(p.lowest_rate) }}–{{ "%g" | format(p.highest_rate) }}%{% elif p.variant_count %}{{ "%g" | format(p.lowest_rate) }}%{% else %}{{ "%g" | format(p.rate) }}%{% endif %}</td>
           <td class="cx-num">{{ (p.qty_on_hand or p.quantity_in_stock or 0) | int }}</td>
-          <td><span class="cx-badge {% if st=='Approved' %}cx-badge-approved{% elif st=='Rejected' %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ st }}</span>{% if p.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(p.discount_request) }}% discount requested</span>{% endif %}{% if p.variants_waiting and st == "Approved" %} <span class="cx-badge cx-badge-pending">{{ p.variants_waiting }} variant{% if p.variants_waiting != 1 %}s{% endif %} waiting</span>{% endif %}</td>
+          <td>{{ badge(st) }}{% if p.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(p.discount_request) }}% discount requested</span>{% endif %}{% if p.variants_waiting and st == "Approved" %} <span class="cx-badge cx-badge-pending">{{ p.variants_waiting }} variant{% if p.variants_waiting != 1 %}s{% endif %} in review</span>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="cx-muted">No products yet.</td></tr>
+        <tr><td colspan="7" class="cx-muted">No products yet. Create your first one, or import them from a file.</td></tr>
       {% endfor %}
       </tbody>
     </table></div>

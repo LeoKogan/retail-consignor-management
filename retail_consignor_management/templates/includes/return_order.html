@@ -1,9 +1,10 @@
 {# One order as an expandable row. Expects `r` and `detail_mode`. #}
+{% from "templates/includes/status.html" import badge %}
 <details class="cx-order"{% if detail_mode %} open{% endif %}>
   <summary>
     <strong>{{ r.name }}</strong>
     <span class="cx-muted">{{ r.return_date }}</span>
-    <span class="cx-badge {% if r.status in ('Approved', 'Accepted', 'Completed') %}cx-badge-approved{% elif r.status in ('Rejected', 'Cancelled') %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ r.status }}</span>
+    {{ badge(r.status) }}
     <span class="cx-muted cx-order-count">{{ r.line_items|length }} product{% if r.line_items|length != 1 %}s{% endif %}</span>
   </summary>
   <div class="cx-order-body">
@@ -25,7 +26,7 @@
     {% if can_create_return and r.status == "Pending Approval" %}
     <div class="cx-actions">
       <button class="cx-btn" onclick="respondReturn('{{ r.name }}','approve')">Approve order</button>
-      <button class="cx-btn cx-btn-secondary" onclick="respondReturn('{{ r.name }}','reject')">Reject</button>
+      <button class="cx-btn cx-btn-secondary" onclick="respondReturn('{{ r.name }}','reject')">Don't accept</button>
     </div>
     {% endif %}
   </div>

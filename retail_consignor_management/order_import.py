@@ -15,11 +15,11 @@ MAX_ROWS = 2000
 QTY_HEADERS = ("qty", "quantity")
 
 
-def read_rows(filename, stream):
+def read_rows(filename, stream, max_bytes=MAX_BYTES, max_rows=MAX_ROWS):
 	"""Return (rows, error). Each row is a list of cell values."""
-	content = stream.read(MAX_BYTES + 1)
-	if len(content) > MAX_BYTES:
-		return [], _("The file is larger than 2 MB.")
+	content = stream.read(max_bytes + 1)
+	if len(content) > max_bytes:
+		return [], _("The file is larger than {0} MB.").format(max_bytes // (1024 * 1024))
 	extension = (filename or "").rsplit(".", 1)[-1].lower()
 	if extension == "xlsx":
 		from frappe.utils.xlsxutils import read_xlsx_file_from_attached_file
@@ -35,11 +35,14 @@ def read_rows(filename, stream):
 			text = content.decode("cp1252", errors="replace")
 		header = text.split("\n", 1)[0]
 		delimiter = max(",;\t", key=header.count)
-		rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+		try:
+			rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+		except csv.Error:
+			return [], _("The CSV file could not be read. Export or save it again.")
 	else:
 		return [], _("Use a CSV or Excel (.xlsx) file.")
-	if len(rows or []) > MAX_ROWS + 1:
-		return [], _("The file has more than {0} rows.").format(MAX_ROWS)
+	if len(rows or []) > max_rows + 1:
+		return [], _("The file has more than {0} rows.").format(max_rows)
 	return rows or [], None
 
 

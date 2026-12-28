@@ -1,4 +1,5 @@
 {# Variants of a main product. Expects `view`, `options` and `variants`. #}
+{% from "templates/includes/status.html" import badge %}
 <h3>Variants</h3>
 <p class="cx-muted">Each variant has its own SKU, price and stock. Use the variant's SKU for drop-offs, returns and sales. Open a variant to change its price, rate or discount.</p>
 <div class="cx-table-wrap"><table class="cx-table">
@@ -12,7 +13,7 @@
       <td class="cx-num">{% if v.discount_percent and v.original_price %}<s class="cx-muted">${{ "%.2f" | format(v.original_price) }}</s> {% endif %}${{ "%.2f" | format(v.product_sell_price or 0) }}</td>
       <td class="cx-num">{{ "%g" | format(v.rate) }}%</td>
       <td class="cx-num">{{ (v.qty_on_hand or 0) | int }}</td>
-      <td><span class="cx-badge {% if st == 'Approved' %}cx-badge-approved{% elif st == 'Rejected' %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ st }}</span>{% if v.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(v.discount_request) }}% discount requested</span>{% endif %}
+      <td>{{ badge(st) }}{% if v.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(v.discount_request) }}% discount requested</span>{% endif %}
         {% if can_approve and st != "Approved" and view.approval_status == "Approved" %}<button class="cx-btn cx-btn-secondary" type="button" data-approve-variant="{{ v.name | e }}">Approve</button>{% endif %}</td>
     </tr>
   {% else %}
@@ -20,7 +21,7 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% if can_approve and view.approval_status != "Approved" %}<p class="cx-muted">Approving this product also approves its waiting variants.</p>{% endif %}
+{% if can_approve and view.approval_status != "Approved" %}<p class="cx-muted">Approving this product also approves its variants in review.</p>{% endif %}
 {% if can_create_product %}
 <details class="cx-order">
   <summary><strong>+ Add a variant</strong></summary>
@@ -32,7 +33,7 @@
       <label>Barcode (optional) <input name="barcode" maxlength="140"></label>
       <button class="cx-btn" type="submit">Add variant</button>
     </div>
-    <p class="cx-muted">{% if sku_code %}The SKU starts with {{ sku_code | e }}-, which is added if you leave it out. {% endif %}A new variant waits for manager approval.</p>
+    <p class="cx-muted">{% if sku_code %}The SKU starts with {{ sku_code | e }}-, which is added if you leave it out. {% endif %}Our staff will review each new variant before it goes on sale.</p>
   </form>
 </details>
 {% endif %}

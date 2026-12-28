@@ -1,9 +1,10 @@
 {# One order as an expandable row. Expects `d` and `detail_mode`. #}
+{% from "templates/includes/status.html" import badge %}
 <details class="cx-order"{% if detail_mode %} open{% endif %}>
   <summary>
     <strong>{{ d.name }}</strong>
     <span class="cx-muted">{{ d.dropoff_date }}</span>
-    <span class="cx-badge {% if d.status in ('Approved', 'Accepted', 'Completed') %}cx-badge-approved{% elif d.status in ('Rejected', 'Cancelled') %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ d.status }}</span>
+    {{ badge(d.status) }}
     <span class="cx-muted cx-order-count">{{ d.line_items|length }} product{% if d.line_items|length != 1 %}s{% endif %}</span>
   </summary>
   <div class="cx-order-body">

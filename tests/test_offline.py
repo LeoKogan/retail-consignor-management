@@ -1300,6 +1300,68 @@ class ProductImportTests(OfflineTest):
 		self.assertIn("no products", self.match()[1][0])
 
 
+class ShopifyImportTests(OfflineTest):
+	OLD = ["Handle", "Title", "Body (HTML)", "Option1 Name", "Option1 Value", "Option2 Name", "Option2 Value",
+	       "Variant SKU", "Variant Price", "Variant Barcode", "Image Src", "Variant Image", "Status", "Variant Inventory Qty"]
+	NEW = ["Title", "URL handle", "Description", "Option1 name", "Option1 value", "SKU", "Price", "Barcodes", "Product image URL", "Status"]
+
+	def setUp(self):
+		super().setUp()
+		importlib.import_module("retail_consignor_management.variants").ensure_variant_options()
+		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
+		self.shopify = importlib.import_module("retail_consignor_management.shopify_import")
+
+	def read(self, header, *rows):
+		self.assertTrue(self.shopify.is_shopify_file([header, *rows]))
+		return self.shopify.read_shopify([header, *rows], "a@example.com")
+
+	def test_older_export(self):
+		products, skipped = self.read(
+			self.OLD,
+			["mug", "Mug", "<p>Hand <b>made</b></p><script>x()</script><p>&lt;i&gt;Blue</p>", "Title", "Default Title", "", "", "M1", "12.50", "'111", "https://cdn.shopify.com/a.jpg", "", "active", "9"],
+			["mug", "", "", "", "", "", "", "", "", "", "https://cdn.shopify.com/b.jpg", "", "", ""],
+			["tee", "Tee", "", "Size", "Small", "Colour", "gray", "T1", "20", "", "https://cdn.shopify.com/t.jpg", "https://cdn.shopify.com/t.jpg", "active", ""],
+			["tee", "", "", "", "Medium", "", "Red", "T1", "22", "111", "", "https://cdn.shopify.com/r.jpg", "", ""],
+			["old", "Old", "", "Title", "Default Title", "", "", "O1", "5", "", "", "", "draft", ""],
+			["ring", "Ring", "", "Metal", "Gold", "", "", "R1", "5", "", "", "", "active", ""],
+			["ring", "", "", "", "Silver", "", "", "R2", "5", "", "", "", "", ""],
+			["free", "Free", "", "Title", "Default Title", "", "", "F1", "0", "", "", "", "active", ""],
+			["again", "Again", "", "Title", "Default Title", "", "", "m1", "5", "", "", "", "active", ""],
+		)
+		mug, tee = products
+		self.assertEqual((mug["sku"], mug["price"], mug["barcode"], len(mug["pictures"])), ("FS-M1", 12.5, "111", 2))
+		self.assertEqual(mug["description"], "Hand made\niBlue")
+		self.assertEqual((tee["sku"], tee["options"], tee["price"]), ("FS-TEE", ["Size", "Color"], 20))
+		self.assertEqual([(v["sku"], v["values"], v["barcode"], v.get("pictures")) for v in tee["variants"]],
+		                 [("FS-T1-S-GREY", ["S", "Grey"], "", None), ("FS-T1-M-RED", ["M", "Red"], "", ["https://cdn.shopify.com/r.jpg"])])
+		self.assertEqual([s["name"] for s in skipped], ["Old", "Ring", "Free", "Again"])
+		self.assertIn("Metal is not an option", skipped[1]["reason"])
+
+	def test_newer_export(self):
+		self.s.add("Consignor Product", name="FS-HERE")
+		products, skipped = self.read(
+			self.NEW,
+			["Candle", "candle", "", "Material", "Soy", "", "18", "222; 333", "", "Active"],
+			["Here", "here", "", "Title", "Default Title", "HERE", "18", "", "", "Active"],
+			["Soap", "soap", "x", "Scent", "Rose", "", "8", "", "", "Active"],
+			["", "soap", "", "", "Mint", "", "8", "", "", ""],
+			["Boot", "boot", "x", "Size", "44", "B1", "80", "", "", "Active"],
+			["", "boot", "", "", "45", "B2", "80", "", "", ""],
+		)
+		candle, soap = products
+		self.assertEqual((candle["sku"], candle["barcode"], candle["options"]), ("FS-CANDLE", "222", []))
+		self.assertEqual(candle["description"], "Candle\nMaterial: Soy")
+		self.assertEqual([v["sku"] for v in soap["variants"]], ["FS-SOAP-ROSE", "FS-SOAP-MINT"])
+		self.assertEqual([s["name"] for s in skipped], ["Here", "Boot"])
+
+	def test_only_shopify_pictures_are_opened(self):
+		for url in ("http://cdn.shopify.com/a.jpg", "https://cdn.shopify.com.evil.test/a.jpg", "https://localhost/a.jpg",
+		            "https://x@cdn.shopify.com/a.jpg", "https://cdn.shopify.com:8000/a.jpg", ""):
+			with mock.patch.dict(sys.modules, {"requests": mock.Mock(), "PIL": mock.Mock()}):
+				with self.assertRaisesRegex(ValidationError, "stored by Shopify"):
+					self.shopify.download_picture(url)
+
+
 class ContractTests(OfflineTest):
 	def setUp(self):
 		super().setUp()

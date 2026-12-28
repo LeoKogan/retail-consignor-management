@@ -6,12 +6,12 @@
 
   {% if not can_create_product %}
   <div class="cx-toolbar"><h2>Create product</h2></div>
-  <div class="cx-empty">Your role cannot create products. Ask a store manager or use a consignor login.</div>
+  <div class="cx-empty">Your sign-in can't create products. Ask a store manager for help.</div>
 {% else %}
 <div class="cx-toolbar">
     <div>
       <h2>Create product</h2>
-      <p class="cx-muted">New products start as <strong>Pending Manager Approval</strong>. Name, SKU, description, and retail price are required. Add one or more pictures — the first becomes the main image.</p>
+      <p class="cx-muted">{% if is_staff %}New products are in review until a manager approves them.{% else %}Create your products and our staff will review and approve them. Approved products sell in our stores and online.{% endif %}</p>
     </div>
   </div>
 
@@ -36,7 +36,7 @@
     <label>Description</label><textarea name="description" rows="4" required></textarea>
     <label>Pictures</label>
     <input id="product-photos" name="photos" type="file" accept="image/*" multiple>
-    <p class="cx-muted">You can select multiple images at once.</p>
+    <p class="cx-muted">You can add several pictures. The first becomes the main picture.</p>
     <div id="photo-preview" class="cx-grid"></div>
     <p id="upload-status" class="cx-muted" style="display:none"></p>
     <p class="cx-form-actions"><button class="cx-btn" type="submit" id="save-product">Save</button></p>

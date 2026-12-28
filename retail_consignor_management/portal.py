@@ -644,10 +644,15 @@ def update_website_context(context):
 
 
 @frappe.whitelist(methods=["POST"])
-def import_products(create=0):
-	"""Check an uploaded product file, or create its products. One bad row stops the whole file."""
+def import_products(create=0, only=None):
+	"""Check an uploaded product file, or create its products.
+
+	In our own template one bad row stops the whole file. A Shopify export is taken as it is: products that
+	don't fit are skipped with a reason, and `only` lists the SKUs to create.
+	"""
 	from retail_consignor_management.order_import import read_rows
 	from retail_consignor_management.product_import import match_products
+	from retail_consignor_management.shopify_import import is_shopify_file, read_shopify
 
 	if is_staff() and not is_manager():
 		frappe.throw(_("Only consignors and managers can create products."), frappe.PermissionError)
@@ -657,22 +662,53 @@ def import_products(create=0):
 	upload = frappe.request.files.get("file")
 	if not upload:
 		frappe.throw(_("Choose a file first."))
-	rows, error = read_rows(upload.filename, upload.stream)
+	rows, error = read_rows(upload.filename, upload.stream, max_bytes=15 * 1024 * 1024, max_rows=20000)
+	if not error and is_shopify_file(rows):
+		products, skipped = read_shopify(rows, consignor)
+		if cint(create):
+			wanted = set(frappe.parse_json(only) or [])
+			products = [p for p in products if p["sku"] in wanted]
+			_create_products(products)
+		return {"shopify": 1, "products": products, "skipped": skipped, "errors": [], "created": cint(create)}
 	products, errors = ([], [error]) if error else match_products(rows, consignor)
 	if errors:
 		return {"products": [], "errors": errors}
 	if cint(create):
-		for product in products:
-			if product["existing"]:
-				main = _get_product(product["sku"])
-				for variant in product["variants"]:
-					_add_variant(main, variant)
-			else:
-				create_product(
-					product["name"], product["sku"], retail_price=product["price"], description=product["description"],
-					barcode=product["barcode"], options=product["options"], variants=product["variants"],
-				)
+		_create_products(products)
 	return {"products": products, "errors": [], "created": cint(create)}
+
+
+def _create_products(products):
+	for product in products:
+		if product["existing"]:
+			main = _get_product(product["sku"])
+			for variant in product["variants"]:
+				_add_variant(main, variant)
+		else:
+			create_product(
+				product["name"], product["sku"], retail_price=product["price"], description=product["description"],
+				barcode=product["barcode"], options=product["options"], variants=product["variants"],
+			)
+
+
+@frappe.whitelist(methods=["POST"])
+def copy_shopify_picture(product, url):
+	"""Copy one picture of an imported product from Shopify's server."""
+	from retail_consignor_management.shopify_import import download_picture
+
+	doc = _get_product(product)
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only consignors and managers can add pictures."), frappe.PermissionError)
+	filename, content = download_picture(url)
+	picture = frappe.get_doc({
+		"doctype": "File",
+		"file_name": filename,
+		"attached_to_doctype": "Consignor Product",
+		"attached_to_name": doc.name,
+		"is_private": 0,
+		"content": content,
+	}).insert(ignore_permissions=True)
+	return attach_product_photo(doc.name, picture.file_url)
 
 
 @frappe.whitelist(methods=["POST"])

@@ -259,3 +259,6 @@ a.cx-tile:hover { background: var(--cx-fill-soft); text-decoration: none; }
   .cx-nav .cx-nav-role { display: none; }
   .cx-wrap input, .cx-wrap select, .cx-wrap textarea { font-size: 16px; }
 }
+.cx-wrap .cx-table input[type="checkbox"] { width: 16px; height: 16px; min-width: 0; padding: 0; margin: 0; vertical-align: middle; }
+.cx-wrap #product-import-skipped { margin-top: 12px; }
+.cx-wrap #product-import-skipped ul { margin: 6px 0 0; padding-left: 20px; }

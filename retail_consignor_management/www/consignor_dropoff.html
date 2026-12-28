@@ -22,21 +22,21 @@
   <div class="cx-toolbar">
     <div>
       <h2>Drop-off orders</h2>
-      <p class="cx-muted">Each drop-off is one order with multiple products. Retail price comes from product info only.</p>
+      <p class="cx-muted">Tell us which products you are bringing in and how many. One order can hold several products.</p>
     </div>
     {% if consignor_name and not has_pending_returns %}<button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import from a file</button>{% endif %}
   </div>
   {% if has_pending_returns %}
     <div class="cx-alert">
-      <strong>Pending returns</strong>
-      <p class="cx-muted">New drop-offs are blocked until pending returns are approved or rejected.</p>
+      <strong>There is a return in review</strong>
+      <p class="cx-muted">New drop-offs can be added once the return is settled.</p>
     </div>
   {% endif %}
   {% if consignor_name and not has_pending_returns %}
   <details class="cx-order cx-order-new">
   <summary><strong>+ New drop-off order</strong></summary>
   <form id="new-dropoff" class="cx-order-body">
-    <p class="cx-muted">Add one or more approved products, then submit the order.</p>
+    <p class="cx-muted">Add the products you are bringing in. Only approved products can be dropped off.</p>
     {% set import_type = "Dropoff" %}
     {% include "templates/includes/order_import.html" %}
     <div class="cx-table-wrap"><table class="cx-table" id="dropoff-lines">
