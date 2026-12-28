@@ -32,6 +32,7 @@ MANAGER_FIELDS = (
 	"consignor_rate",
 	"online_url",
 )
+STOCK_FIELDS = ("qty_on_hand", "quantity_in_stock")
 PRICE_FIELDS = ("sale_price", "product_sell_price", "original_price")
 
 
@@ -232,9 +233,20 @@ def check_rate_change(doc):
 		frappe.throw(_("The rate must be more than 1% and at most 100%, or 0 to use the consignor's overall rate."))
 
 
+def check_stock_change(doc):
+	"""Drop-offs, returns, sales, adjustments and counts write stock directly, with a ledger entry.
+	A quantity that arrives with the product itself has none, so only a consignor manager may send one."""
+	if is_consignment_manager():
+		return
+	before = doc.get_doc_before_save() or {}
+	if any(flt(doc.get(f)) != flt(before.get(f)) for f in STOCK_FIELDS):
+		frappe.throw(_("Only consignor managers can change stock. Use an adjustment."), frappe.PermissionError)
+
+
 def check_manager_changes(doc):
 	"""Only managers approve products, or change stock. Others' price changes need approval."""
 	if is_manager():
+		check_stock_change(doc)
 		return
 	if doc.is_new():
 		doc.approval_status = doc.status = PENDING

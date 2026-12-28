@@ -1135,6 +1135,18 @@ class DiscountAndRateTests(OfflineTest):
 			with self.assertRaises(ValidationError):
 				self.controller.check_rate_change(Doc(self.s, consignor_rate=rate))
 
+	def test_only_consignor_managers_set_stock_on_the_product(self):
+		check = self.controller.check_manager_changes
+		held = lambda qty, before=4, **kw: Doc(self.s, qty_on_hand=qty, _before=D(qty_on_hand=before), **kw)
+		self.as_role("Store Manager")
+		check(held(4, product_name="New name"))
+		for doc in (held(77), Doc(self.s, qty_on_hand=50), Doc(self.s, quantity_in_stock=50)):
+			with self.assertRaises(PermissionError_):
+				check(doc)
+		check(Doc(self.s, product_name="Ring"))
+		self.as_role("Consignor Manager")
+		check(held(77))
+
 	def test_rate_change_leaves_past_sales_alone(self):
 		report = importlib.import_module(
 			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
