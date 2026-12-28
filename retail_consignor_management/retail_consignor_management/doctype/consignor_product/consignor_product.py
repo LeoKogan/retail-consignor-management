@@ -173,6 +173,9 @@ def check_manager_changes(doc):
 		return
 	if doc.is_new():
 		doc.approval_status = doc.status = PENDING
+		for fieldname in MANAGER_FIELDS:
+			if fieldname != "email_id":  # has_permission limits new products to the user's own
+				doc.set(fieldname, None if fieldname == "manual_discount_expiry" else 0)
 		return
 	if doc.has_value_changed("approval_status") and doc.approval_status != PENDING:
 		frappe.throw(_("Only managers can approve products."), frappe.PermissionError)

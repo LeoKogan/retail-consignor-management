@@ -775,6 +775,13 @@ class ProductApprovalTests(OfflineTest):
 		repriced = self.product_with(["sale_price"])
 		check(repriced)
 		self.assertEqual(repriced.approval_status, "Pending Manager Approval")
+		new = self.product_with([], qty_on_hand=50, use_manual_pricing=1, email_id="artist@example.com")
+		new.is_new = lambda: True
+		check(new)
+		self.assertEqual(
+			(new.approval_status, new.qty_on_hand, new.use_manual_pricing, new.email_id),
+			("Pending Manager Approval", 0, 0, "artist@example.com"),
+		)
 		self.f.user_roles = ["Consignor Manager"]
 		check(self.product_with(["approval_status", "qty_on_hand"]))
 
@@ -844,6 +851,20 @@ class WarehouseStockTests(OfflineTest):
 				self.assertEqual(result["received"], received)
 		self.assertEqual(result["higher_in_warehouses"], [{"product": "SKU-1", "difference": -1}])
 		self.assertEqual(self.entries(), [("Material Receipt", 3, self.wh, 1)])
+
+
+class DeskAccessTests(OfflineTest):
+	def test_consignor_roles_lose_desk_access(self):
+		self.s.add("Role", name="Consignor", desk_access=1)
+		self.s.add("Role", name="Consignor Manager", desk_access=1)
+		with mock.patch.object(Doc, "save", lambda doc, ignore_permissions=False: None, create=True), \
+			mock.patch.object(self.f, "get_doc", self.get_role(self.f.get_doc)):
+			self.install.ensure_roles()
+		access = {r.name: r.desk_access for r in self.s.find("Role")}
+		self.assertEqual((access["Consignor"], access["Consignor User"], access["Consignor Manager"]), (0, 0, 1))
+
+	def get_role(self, original):
+		return lambda *args: self.s.find("Role", args[1])[0] if args[0] == "Role" else original(*args)
 
 
 class PricingTests(OfflineTest):
