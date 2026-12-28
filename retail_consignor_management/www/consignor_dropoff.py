@@ -24,7 +24,7 @@ def get_context(context):
     context.dropoffs = frappe.get_all(
         "Consignor Dropoff",
         filters=filters,
-        fields=["name", "dropoff_date", "status", "total_items", "estimated_value", "notes", "modified"],
+        fields=["name", "docstatus", "dropoff_date", "status", "total_items", "estimated_value", "notes", "modified"],
         order_by="modified desc",
         limit_page_length=1 if context.detail_mode else 100,
     )

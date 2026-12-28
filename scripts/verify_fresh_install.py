@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "retail_consignor_management"
+MODULE = "Retail Consignor Management"
 
 # DocTypes provided by Frappe and ERPNext that this app links to.
 CORE_DOCTYPES = {
@@ -23,7 +24,7 @@ CORE_DOCTYPES = {
 	"Cost Center", "Supplier", "Customer", "Mode of Payment", "Branch", "Employee",
 }
 STANDARD_ROLES = {"System Manager", "Administrator", "All", "Guest", "Desk User"}
-ALLOWED_FIXTURES = {"Custom Field", "Property Setter", "Notification", "Role"}
+ALLOWED_FIXTURES = {"Custom Field", "Property Setter", "Notification", "Role", "Workspace Link"}
 LAYOUT = {"Section Break", "Column Break", "Tab Break", "HTML", "Button", "Fold", "Heading"}
 
 
@@ -106,6 +107,8 @@ def main():
 			for flt in spec.get("filters", []):
 				if len(flt) == 3 and flt[0] == "name" and flt[1] == "in":
 					names.update(flt[2])
+				elif len(flt) == 3 and flt[0] == "name" and flt[1] == "=":
+					names.add(flt[2])
 		registered[dt] = names
 
 	fixtures = []
@@ -128,7 +131,7 @@ def main():
 	for r in fixtures:
 		if r["doctype"] == "Custom Field":
 			custom.setdefault(r["dt"], {})[r["fieldname"]] = r
-			check(r.get("module") == "Consignor", f"custom field {r['name']} module is not Consignor")
+			check(r.get("module") == MODULE, f"custom field {r['name']} module is not {MODULE}")
 			check(r["dt"] in docs or r["dt"] in CORE_DOCTYPES, f"custom field {r['name']} targets unknown DocType {r['dt']}")
 			if r.get("fieldtype") == "Link":
 				check(r.get("options") in docs or r.get("options") in CORE_DOCTYPES,
@@ -148,7 +151,7 @@ def main():
 			roles.update(ast.literal_eval(node.value))
 
 	for name, d in docs.items():
-		check(d.get("module") == "Consignor", f"{name}: module is {d.get('module')}")
+		check(d.get("module") == MODULE, f"{name}: module is {d.get('module')}")
 		fs = [f["fieldname"] for f in d.get("fields", [])]
 		check(len(fs) == len(set(fs)), f"{name}: duplicate fields")
 		if "field_order" in d:
@@ -180,7 +183,7 @@ def main():
 
 	for r in fixtures:
 		if r["doctype"] == "Property Setter":
-			check(r.get("module") == "Consignor", f"property setter {r['name']} module is not Consignor")
+			check(r.get("module") == MODULE, f"property setter {r['name']} module is not {MODULE}")
 			dt = r["doc_type"]
 			check(dt in docs or dt in CORE_DOCTYPES, f"property setter {r['name']}: unknown DocType {dt}")
 			if dt in docs and r.get("field_name"):
@@ -219,7 +222,8 @@ def main():
 				yield from walk_strings(v)
 
 	for key in ("before_install", "before_migrate", "after_install", "after_sync", "after_migrate",
-	            "doc_events", "permission_query_conditions", "has_permission", "update_website_context"):
+	            "doc_events", "permission_query_conditions", "has_permission", "update_website_context",
+	            "scheduler_events"):
 		for value in walk_strings(hooks.get(key)):
 			check(resolve(value), f"hooks.py {key}: cannot resolve {value}")
 

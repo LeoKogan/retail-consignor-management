@@ -191,7 +191,7 @@ doctype_js = {
 # Scheduled tasks for consignment management
 scheduler_events = {
 	"daily": [
-		"retail_consignor_management.scheduled_tasks.process_consignment_pricing",
+		"retail_consignor_management.retail_consignor_management.scheduled_tasks.process_consignment_pricing",
 	],
 }
 

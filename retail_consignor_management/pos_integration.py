@@ -4,6 +4,7 @@
 import frappe
 from frappe.utils import flt, nowdate
 
+from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.stock import create_ledger_entry, adjust_product_stock
 
 
@@ -22,6 +23,9 @@ def on_pos_invoice_submit(doc, method=None):
 	"""When a POS Invoice is submitted, post sales of consignment items to the ledger."""
 	if doc.docstatus != 1:
 		return
+	# Closing the till merges POS Invoices that were already posted one by one.
+	if doc.get("is_consolidated"):
+		return
 
 	posting_date = doc.posting_date or nowdate()
 
@@ -37,7 +41,7 @@ def on_pos_invoice_submit(doc, method=None):
 		# Calculate consignor's share
 		# Use the item's actual sold amount (after any discount)
 		sold_amount = flt(item.amount)
-		consignor_rate = flt(product.consignor_rate) or 50.0
+		consignor_rate = get_consignor_rate(product)
 		consignor_share = flt(sold_amount * consignor_rate / 100, 2)
 
 		qty = flt(item.qty)
@@ -48,7 +52,7 @@ def on_pos_invoice_submit(doc, method=None):
 			entry_type="Sale",
 			qty=-qty,  # Negative because stock decreases
 			amount=consignor_share,
-			reference_doctype="POS Invoice",
+			reference_doctype=doc.doctype,
 			reference_name=doc.name,
 			remarks=f"Sale of {item.item_code} x {qty}",
 			posting_date=posting_date,
@@ -59,54 +63,36 @@ def on_pos_invoice_submit(doc, method=None):
 
 
 def on_pos_invoice_cancel(doc, method=None):
-	"""Reverse ledger entries when a POS Invoice is cancelled."""
+	"""Reverse the ledger entries and stock of a cancelled invoice, once."""
 	if doc.docstatus != 2:
 		return
 
-	posting_date = nowdate()
+	entries = frappe.get_all(
+		"Consignor Ledger Entry",
+		# Sales Invoice entries were once saved with POS Invoice as their reference type.
+		filters={"reference_doctype": ["in", ["POS Invoice", doc.doctype]], "reference_name": doc.name},
+		fields=["consignor", "qty", "amount", "remarks"],
+	)
+	# Nothing was posted (for example a consolidated invoice), or already reversed.
+	if not entries or any((e.remarks or "").startswith("Cancelled:") for e in entries):
+		return
+
+	for entry in entries:
+		create_ledger_entry(
+			consignor=entry.consignor,
+			entry_type="Return",
+			qty=-flt(entry.qty),
+			amount=-flt(entry.amount),  # The amount credited, even if the rate changed since
+			reference_doctype=doc.doctype,
+			reference_name=doc.name,
+			remarks=f"Cancelled: {entry.remarks}",
+			posting_date=nowdate(),
+		)
 
 	for item in doc.items:
 		product = get_consignor_product_for_item(item.item_code)
-		if not product:
-			continue
-
-		consignor = product.email_id
-		if not consignor:
-			continue
-
-		# Check if we already reversed this
-		existing_reversal = frappe.db.exists(
-			"Consignor Ledger Entry",
-			{
-				"reference_doctype": "POS Invoice",
-				"reference_name": doc.name,
-				"remarks": ("like", "Cancelled:%"),
-			},
-		)
-		if existing_reversal:
-			continue
-
-		# Calculate the original consignor share to reverse
-		sold_amount = flt(item.amount)
-		consignor_rate = flt(product.consignor_rate) or 50.0
-		consignor_share = flt(sold_amount * consignor_rate / 100, 2)
-
-		qty = flt(item.qty)
-
-		# Create reversal ledger entry
-		create_ledger_entry(
-			consignor=consignor,
-			entry_type="Return",  # Use Return for cancelled sales
-			qty=qty,  # Positive because stock increases back
-			amount=-consignor_share,  # Negative to reverse the credit
-			reference_doctype="POS Invoice",
-			reference_name=doc.name,
-			remarks=f"Cancelled: Sale of {item.item_code} x {qty}",
-			posting_date=posting_date,
-		)
-
-		# Restore the consignor product stock
-		adjust_product_stock(product.name, qty)
+		if product and product.email_id:
+			adjust_product_stock(product.name, flt(item.qty))
 
 
 def on_sales_invoice_submit(doc, method=None):

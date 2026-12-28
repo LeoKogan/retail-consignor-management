@@ -21,6 +21,8 @@ CLEARING_ACCOUNT_NAME = "Consignment Stock Clearing"
 CLEARING_PREFERRED_NUMBER = "2220"
 DEFAULT_CONSIGNOR_RATE = 50.0
 STORE_STAFF_ROLE = "Store Associate"
+STORE_MANAGER_ROLE = "Store Manager"
+APPROVER_ROLES = ("Consignor Manager", STORE_MANAGER_ROLE, STORE_STAFF_ROLE, "System Manager")
 LEGACY_SCRIPTS = ("Quantity Increase", "Quantity Decrease")
 FLAG = "dropoff_posts_stock"
 
@@ -288,7 +290,7 @@ def ensure_custom_fields():
 
 
 def ensure_dropoff_permissions():
-	"""Give Store Associate read access to warehouses and products.
+	"""Give store staff read access to warehouses and products.
 
 	Permissions on Consignor Dropoff and Consignor Adjustment are defined in
 	their DocTypes. Existing custom permissions are preserved.
@@ -296,10 +298,11 @@ def ensure_dropoff_permissions():
 	from frappe.permissions import add_permission, update_permission_property
 
 	for dt in ("Warehouse", "Consignor Product"):
-		if not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": STORE_STAFF_ROLE, "permlevel": 0}):
-			add_permission(dt, STORE_STAFF_ROLE, 0)
-		update_permission_property(dt, STORE_STAFF_ROLE, 0, "read", 1)
-		update_permission_property(dt, STORE_STAFF_ROLE, 0, "select", 1)
+		for role in (STORE_STAFF_ROLE, STORE_MANAGER_ROLE):
+			if not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": role, "permlevel": 0}):
+				add_permission(dt, role, 0)
+			update_permission_property(dt, role, 0, "read", 1)
+			update_permission_property(dt, role, 0, "select", 1)
 
 
 WORKFLOWS = (
@@ -363,7 +366,7 @@ def ensure_workflows():
 
 		transitions = []
 		for action, state, nxt in spec["transitions"]:
-			for role in ("Consignor Manager", STORE_STAFF_ROLE, "System Manager"):
+			for role in APPROVER_ROLES:
 				transitions.append(
 					{
 						"state": state,
@@ -396,6 +399,37 @@ def ensure_workflows():
 				"transitions": transitions,
 			}
 		).insert(ignore_permissions=True)
+
+
+def add_store_manager_transitions():
+	"""Let Store Managers use the workflows this app created before they were included.
+
+	Copies the Consignor Manager transitions. Other workflows are left alone.
+	"""
+	for spec in WORKFLOWS:
+		if not frappe.db.exists("Workflow", spec["name"]):
+			continue
+		workflow = frappe.get_doc("Workflow", spec["name"])
+		existing = {(t.state, t.action, t.next_state) for t in workflow.transitions if t.allowed == STORE_MANAGER_ROLE}
+		missing = [
+			t
+			for t in workflow.transitions
+			if t.allowed == "Consignor Manager" and (t.state, t.action, t.next_state) not in existing
+		]
+		for t in missing:
+			workflow.append(
+				"transitions",
+				{
+					"state": t.state,
+					"action": t.action,
+					"next_state": t.next_state,
+					"allowed": STORE_MANAGER_ROLE,
+					"allow_self_approval": t.allow_self_approval,
+					"condition": t.condition,
+				},
+			)
+		if missing:
+			workflow.save(ignore_permissions=True)
 
 
 def ensure_store_staff_role(assign_users=False):
@@ -441,7 +475,7 @@ def install_consignment_setup():
 def setup_stage3(assign_users=0, disable_legacy_script=0):
 	"""Manual idempotent setup.
 
-	bench --site <site> execute consignor.consignment_dropoff.setup_stage3
+	bench --site <site> execute retail_consignor_management.consignment_dropoff.setup_stage3
 	"""
 	account, created, note = ensure_clearing_account()
 	ensure_custom_fields()

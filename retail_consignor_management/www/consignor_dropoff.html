@@ -22,7 +22,7 @@
         <strong>{{ d.name }}</strong>
         <span class="cx-muted"> · {{ d.dropoff_date }} · {{ d.status }} · {{ d.line_items|length }} line{% if d.line_items|length != 1 %}s{% endif %}</span>
       </div>
-      {% if can_approve and d.status=="Pending" %}
+      {% if can_approve and d.docstatus==0 %}
       <button class="cx-btn" onclick="approveDrop('{{ d.name }}')">Approve order</button>
       {% endif %}
     </div>
@@ -82,7 +82,7 @@
         <a href="/consignor-dropoff?name={{ d.name|urlencode }}"><strong>{{ d.name }}</strong></a>
         <span class="cx-muted"> · {{ d.dropoff_date }} · {{ d.status }} · {{ d.line_items|length }} line{% if d.line_items|length != 1 %}s{% endif %}</span>
       </div>
-      {% if can_approve and d.status=="Pending" %}
+      {% if can_approve and d.docstatus==0 %}
       <button class="cx-btn" onclick="approveDrop('{{ d.name }}')">Approve order</button>
       {% endif %}
     </div>

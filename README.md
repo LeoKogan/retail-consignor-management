@@ -9,12 +9,12 @@ Requirements: Frappe v16 and ERPNext v16. The `retail` app is optional. If both 
 On a bench that already has ERPNext:
 
 ```bash
-bench get-app https://github.com/LeoKogan/Consignor.git --branch version-16
-bench --site your-site install-app consignor
+bench get-app https://github.com/LeoKogan/retail-consignor-management.git --branch develop
+bench --site your-site install-app retail_consignor_management
 bench --site your-site migrate
 ```
 
-Use the branch or release that contains this version if it has not yet been merged into `version-16`. On Frappe Cloud, add the app to the bench, deploy, and install **Consignor** on the new site.
+Use `version-16` instead of `develop` once this version has been merged there. On Frappe Cloud, add the app to the bench, deploy, and install **Retail Consignor Management** on the new site.
 
 The app can be installed before the ERPNext setup wizard creates a Company. Installation creates only configuration:
 
@@ -49,7 +49,7 @@ Optional configuration:
 To rerun the idempotent setup manually:
 
 ```bash
-bench --site your-site execute consignor.consignment_dropoff.setup_stage3
+bench --site your-site execute retail_consignor_management.consignment_dropoff.setup_stage3
 ```
 
 ## Drop-offs and returns
@@ -57,7 +57,7 @@ bench --site your-site execute consignor.consignment_dropoff.setup_stage3
 - An approved **Consignor Dropoff** increases the consignor's stock and writes a ledger entry. When stock posting is enabled, it also creates a Material Receipt at the retail price multiplied by the consignor rate (default 50%).
 - Approving a portal **Consignor Return** creates and submits a **Consignor Adjustment**. Staff can also create a Consignor Adjustment directly. When stock posting is enabled, an approved adjustment creates a Material Issue.
 - Cancelling an approved drop-off or adjustment reverses its stock movements.
-- Documents approved while stock posting was disabled can be posted later with `consignor.consignment_dropoff.repost_dropoff_stock` or `consignor.consignment_dropoff.repost_adjustment_stock`.
+- Documents approved while stock posting was disabled can be posted later with `retail_consignor_management.consignment_dropoff.repost_dropoff_stock` or `retail_consignor_management.consignment_dropoff.repost_adjustment_stock`.
 
 ## Portal
 
@@ -73,11 +73,11 @@ Consignors sign in at `/login` and land on `/consignor/home`.
 | Sales | `/consignor-sales` |
 | Monthly reports | `/consignor-monthly-report` |
 
-Sales reports combine submitted ERPNext Sales Invoices for linked Items with **Consignor Product Sale** records. Do not record the same sale in both places. Managers generate monthly reports with `consignor.monthly_reports.generate_monthly_report` (POST, with `consignor` and `month` as `YYYY-MM`).
+Sales reports combine submitted ERPNext Sales Invoices for linked Items with **Consignor Product Sale** records. Do not record the same sale in both places. Managers generate monthly reports with `retail_consignor_management.monthly_reports.generate_monthly_report` (POST, with `consignor` and `month` as `YYYY-MM`).
 
 ## Fixtures
 
-`consignor/hooks.py` registers only the configuration fixtures shipped in `consignor/fixtures/`. The Item and Consignor Product Custom Fields and Property Setters moved here from the `retail` app and belong to the **Consignor** module.
+`retail_consignor_management/hooks.py` registers only the configuration fixtures shipped in `retail_consignor_management/fixtures/`. The Item and Consignor Product Custom Fields and Property Setters moved here from the `retail` app and belong to the **Retail Consignor Management** module.
 
 ## Local checks
 

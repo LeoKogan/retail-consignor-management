@@ -4,6 +4,7 @@ Frappe is replaced by a small in-memory fake; no site or database is needed.
 All records below exist only in memory during the tests.
 """
 
+import datetime
 import html
 import importlib
 import json
@@ -11,6 +12,7 @@ import sys
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -217,6 +219,8 @@ def make_frappe():
 	utils.nowdate = lambda: "2027-02-01"
 	utils.today = utils.nowdate
 	utils.escape_html = html.escape
+	utils.getdate = lambda value: datetime.date.fromisoformat(str(value))
+	utils.date_diff = lambda a, b: (utils.getdate(a) - utils.getdate(b)).days
 	f.utils = utils
 
 	modules = {"frappe": f, "frappe.utils": utils}
@@ -228,6 +232,7 @@ def make_frappe():
 		"frappe.permissions",
 		"frappe.model",
 		"frappe.model.document",
+		"frappe.model.workflow",
 	):
 		modules[name] = types.ModuleType(name)
 
@@ -239,6 +244,8 @@ def make_frappe():
 	)
 	modules["frappe.permissions"].update_permission_property = lambda *args: None
 	modules["frappe.model.document"].Document = Doc
+	modules["frappe.model.workflow"].get_workflow_name = lambda dt: f.db.exists("Workflow", {"document_type": dt})
+	modules["frappe.model.workflow"].get_workflow = lambda dt: f.store.find("Workflow", {"document_type": dt})[0]
 
 	def get_all(doctype, filters=None, fields=None, pluck=None, order_by=None, limit_page_length=None, **kwargs):
 		rows = f.store.find(doctype, filters)
@@ -302,6 +309,10 @@ class OfflineTest(unittest.TestCase):
 			"retail_consignor_management.retail_consignor_management.doctype.consignor_dropoff.consignor_dropoff"
 		)
 		cls.stock = importlib.import_module("retail_consignor_management.stock")
+		cls.pos = importlib.import_module("retail_consignor_management.pos_integration")
+		cls.tasks = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.scheduled_tasks"
+		)
 
 	@staticmethod
 	def _clear_app():
@@ -387,7 +398,7 @@ class InstallTests(OfflineTest):
 		roles = [r.name for r in self.s.find("Role")]
 		self.assertEqual(sorted(roles), sorted(self.install.ROLES))
 		self.assertEqual(len(self.s.find("Workflow")), 2)
-		self.assertEqual(len(self.s.find("Custom DocPerm")), 2)
+		self.assertEqual(len(self.s.find("Custom DocPerm")), 4)
 		for dt in ("Company", "User", "Store Consignor", "Consignor Product", "Account", "Has Role"):
 			self.assertEqual(self.s.find(dt), [], dt)
 		self.assertEqual(self.s.find("Role", "Consignor")[0].desk_access, 0)
@@ -475,6 +486,124 @@ class ResolutionTests(OfflineTest):
 		self.consignment()
 		self.f.session.user = "Guest"
 		self.assertIsNone(self.drop.get_default_store_warehouse())
+
+
+class DropoffFixTests(OfflineTest):
+	def new_dropoff(self):
+		self.consignment()
+		doc = self.dropoffs.ConsignorDropoff(
+			self.s,
+			doctype="Consignor Dropoff",
+			consignor="artist@example.com",
+			status="Pending",
+			items_section=[D(product="SKU-1", quantity=1)],
+		)
+		doc.get_doc_before_save = lambda: None
+		doc.is_new = lambda: True
+		return doc
+
+	def test_new_dropoff_status_matches_first_workflow_state(self):
+		doc = self.new_dropoff()
+		self.drop.ensure_workflows()
+		doc.validate()
+		self.assertEqual((doc.workflow_state, doc.status), ("Received", "Received"))
+
+	def test_new_dropoff_without_workflow_stays_pending(self):
+		doc = self.new_dropoff()
+		doc.validate()
+		self.assertEqual(doc.status, "Pending")
+
+	def test_store_manager_can_use_every_transition(self):
+		self.drop.ensure_workflows()
+		for workflow in self.s.find("Workflow"):
+			for role in ("Consignor Manager", "Store Manager"):
+				self.assertEqual(
+					{t.action for t in workflow.transitions if t.allowed == role},
+					{t.action for t in workflow.transitions},
+				)
+
+	def test_patch_adds_store_manager_to_existing_workflow_once(self):
+		self.drop.ensure_workflows()
+		workflow = self.s.find("Workflow", "Consignor Dropoff Workflow")[0]
+		total = len(workflow.transitions)
+		workflow.transitions = [t for t in workflow.transitions if t.allowed != "Store Manager"]
+		saves = []
+		save = lambda doc, ignore_permissions=False: saves.append(doc.name)
+		with mock.patch.object(Doc, "save", save, create=True):
+			self.drop.add_store_manager_transitions()
+			self.drop.add_store_manager_transitions()
+		self.assertEqual(len(workflow.transitions), total)
+		self.assertEqual(saves, ["Consignor Dropoff Workflow"])
+
+
+class PosTests(OfflineTest):
+	def invoice(self, doctype="POS Invoice", items=None, **values):
+		return self.s.add(
+			doctype,
+			docstatus=1,
+			posting_date="2027-02-01",
+			items=items or [D(item_code="SKU-1", qty=2, amount=80)],
+			**values,
+		)
+
+	def ledger(self):
+		return self.s.find("Consignor Ledger Entry")
+
+	def test_consolidated_invoice_is_not_posted_again(self):
+		self.consignment(stock=5)
+		self.pos.on_pos_invoice_submit(self.invoice())
+		merged = self.invoice("Sales Invoice", is_consolidated=1)
+		self.pos.on_sales_invoice_submit(merged)
+		merged.docstatus = 2
+		self.pos.on_sales_invoice_cancel(merged)
+		self.assertEqual(len(self.ledger()), 1)
+		self.assertEqual(self.s.find("Consignor Product", "SKU-1")[0].qty_on_hand, 3)
+
+	def test_sale_uses_the_consignor_rate(self):
+		for rate, share in ((60, 48), (0.6, 48), (0, 0)):
+			self.f.reset()
+			self.s = self.f.store
+			self.consignment(rate=rate, stock=5)
+			self.pos.on_sales_invoice_submit(self.invoice("Sales Invoice"))
+			self.assertEqual(self.ledger()[0].amount, share)
+			self.assertEqual(self.ledger()[0].reference_doctype, "Sales Invoice")
+
+	def test_cancel_reverses_every_line_once_at_the_original_amount(self):
+		self.consignment(rate=60, stock=5)
+		self.s.add("Item", name="SKU-2")
+		self.s.add(
+			"Consignor Product", name="SKU-2", item="SKU-2", email_id="artist@example.com",
+			approval_status="Approved", qty_on_hand=4, quantity_in_stock=4,
+		)
+		doc = self.invoice(items=[D(item_code="SKU-1", qty=2, amount=80), D(item_code="SKU-2", qty=1, amount=10)])
+		self.pos.on_pos_invoice_submit(doc)
+		self.s.find("Store Consignor")[0].consignor_rate = 40
+		doc.docstatus = 2
+		self.pos.on_pos_invoice_cancel(doc)
+		self.pos.on_pos_invoice_cancel(doc)
+		self.assertEqual(len(self.ledger()), 4)
+		self.assertEqual(sum(e.amount for e in self.ledger()), 0)
+		self.assertEqual([p.qty_on_hand for p in self.s.find("Consignor Product")], [5, 4])
+
+
+class DailyJobTests(OfflineTest):
+	def test_scheduled_method_exists(self):
+		hooks = importlib.import_module("retail_consignor_management.hooks")
+		for path in hooks.scheduler_events["daily"]:
+			module, method = path.rsplit(".", 1)
+			self.assertTrue(callable(getattr(importlib.import_module(module), method)))
+
+	def test_expired_product_creates_a_valid_return(self):
+		self.consignment(stock=3)
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		product.update(dropoff_date="2026-10-01", expiry_date="2027-01-01", expiry_status="Active", original_price=40)
+		self.f.db.set_value = lambda dt, name, values: self.s.find(dt, name)[0].update(values)
+		settings = D(expiry_action="Auto Return", expiry_warning_days=14)
+		tiers = [D(days_on_floor=30, discount_percent=25)]
+		self.tasks.update_product_pricing_and_expiry(product, settings, tiers, datetime.date(2027, 2, 1))
+		ret = self.s.find("Consignor Return")[0]
+		self.assertEqual((ret.status, ret["items"][0].qty), ("Pending Consignor Approval", 3))
+		self.assertEqual((product.expiry_status, product.product_sell_price), ("Returned", 40))
 
 
 class DropoffReturnTests(OfflineTest):
