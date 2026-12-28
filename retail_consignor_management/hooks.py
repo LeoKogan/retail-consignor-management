@@ -6,6 +6,7 @@ app_publisher = "Nardo"
 app_description = "Consignor Management System for ERPNext"
 app_email = "leo@nardo.ca"
 app_license = "MIT"
+app_logo_url = "/assets/retail_consignor_management/images/retail_consignor_management.svg"
 
 # koganyyc01 / 2026-08-22 — portal foundation hooks
 
