@@ -779,6 +779,29 @@ class ProductApprovalTests(OfflineTest):
 		check(self.product_with(["approval_status", "qty_on_hand"]))
 
 
+class StoreConsignorFieldTests(OfflineTest):
+	def test_consignor_can_change_contact_details_only(self):
+		path = "retail_consignor_management.retail_consignor_management.doctype.store_consignor.store_consignor"
+		module = importlib.import_module(path)
+		folder = ROOT / "retail_consignor_management/retail_consignor_management/doctype/store_consignor"
+		fields = [D(f) for f in json.loads((folder / "store_consignor.json").read_text())["fields"]]
+		self.assertFalse(module.CONSIGNOR_FIELDS - {f.fieldname for f in fields})
+
+		def check(changed):
+			doc = D(meta=D(fields=fields))
+			doc.is_new = lambda: False
+			doc.has_value_changed = lambda field: field == changed
+			module.check_manager_fields(doc)
+
+		self.f.user_roles = ["Consignor"]
+		check("phone_number")
+		for field in ("account_balance", "store_credit", "consignor_rate", "portal_user", "contract_status", "enabled"):
+			with self.assertRaises(PermissionError_):
+				check(field)
+		self.f.user_roles = ["Consignor Manager"]
+		check("account_balance")
+
+
 class PricingTests(OfflineTest):
 	def setUp(self):
 		super().setUp()
