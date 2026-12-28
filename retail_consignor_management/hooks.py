@@ -13,7 +13,8 @@ add_to_apps_screen = [
 		"name": "retail_consignor_management",
 		"logo": "/assets/retail_consignor_management/images/retail_consignor_management.svg",
 		"title": "Retail Consignor Management",
-		"route": "/app/consignor",
+		"route": "/desk/consignor",
+		"has_permission": "retail_consignor_management.permissions.check_app_permission",
 	}
 ]
 
@@ -29,10 +30,9 @@ update_website_context = "retail_consignor_management.portal.update_website_cont
 
 required_apps = ["frappe", "erpnext"]
 
-# Only the Consignor role lands here. Staff home pages belong to the retail app.
-role_home_page = {
-    "Consignor": "consignor/home"
-}
+# Only consignors' website logins land on the portal. role_home_page would also send
+# Administrator there, who holds every role. Staff home pages belong to the retail app.
+get_website_user_home_page = "retail_consignor_management.permissions.get_website_user_home_page"
 
 permission_query_conditions = {
     "Store Consignor": "retail_consignor_management.permissions.pqc_store_consignor",

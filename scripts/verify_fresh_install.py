@@ -223,7 +223,7 @@ def main():
 
 	for key in ("before_install", "before_migrate", "after_install", "after_sync", "after_migrate",
 	            "doc_events", "permission_query_conditions", "has_permission", "update_website_context",
-	            "scheduler_events"):
+	            "scheduler_events", "get_website_user_home_page"):
 		for value in walk_strings(hooks.get(key)):
 			check(resolve(value), f"hooks.py {key}: cannot resolve {value}")
 

@@ -564,6 +564,20 @@ class PackagingTests(OfflineTest):
 		self.assertEqual(sidebar.get_consignor_doctypes(), ["Consignor Dropoff"])
 
 
+class LandingPageTests(OfflineTest):
+	def test_only_consignor_website_users_land_on_the_portal(self):
+		perms = importlib.import_module("retail_consignor_management.permissions")
+		self.s.add("User", name="artist@example.com", user_type="Website User")
+		self.s.add("User", name="Administrator", user_type="System User")
+		for user, roles, home, desk in (
+			("artist@example.com", ["Consignor"], "consignor/home", False),
+			("Administrator", ["Consignor", "System Manager"], None, True),
+		):
+			self.f.session.user, self.f.user_roles = user, roles
+			self.assertEqual(perms.get_website_user_home_page(user), home)
+			self.assertEqual(perms.check_app_permission(), desk)
+
+
 class PosTests(OfflineTest):
 	def invoice(self, doctype="POS Invoice", items=None, **values):
 		return self.s.add(

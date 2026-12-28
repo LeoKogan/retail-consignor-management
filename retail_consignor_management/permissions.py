@@ -56,6 +56,18 @@ def is_staff(user=None):
     return bool(_roles(user).intersection(STAFF_ROLES))
 
 
+def check_app_permission():
+    """Show the Desk app to staff only, so consignors are not sent to Desk after login."""
+    user = frappe.session.user
+    return is_staff(user) and frappe.db.get_value("User", user, "user_type") == "System User"
+
+
+def get_website_user_home_page(user):
+    if "Consignor" in _roles(user) and frappe.db.get_value("User", user, "user_type") == "Website User":
+        return "consignor/home"
+    return None
+
+
 def get_store_consignor_for_user(user=None):
     user = user or frappe.session.user
     if not user or user == "Guest":
