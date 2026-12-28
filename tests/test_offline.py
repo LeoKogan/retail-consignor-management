@@ -1288,7 +1288,7 @@ class VariantTests(OfflineTest):
 	def test_options_come_from_the_list(self):
 		match, error = self.variants.match_options({"size": "xl", "DESIGN": "Bee"})
 		self.assertEqual((match, error), ({"Size": "XL", "Design": "Bee"}, None))
-		for options in ({"Metal": "Gold"}, {"Size": "Huge"}, {"Size": "S", "Color": "Red", "Design": "Bee"}):
+		for options in ({"Metal": "Gold"}, {"Size": "S", "Color": "Red", "Design": "Bee"}):
 			self.assertTrue(self.variants.match_options(options)[1])
 		self.variants.ensure_variant_options()
 		self.assertEqual(len(self.s.find("Consignor Variant Option")), len(self.variants.DEFAULT_OPTIONS))
@@ -1434,11 +1434,12 @@ class ShopifyImportTests(OfflineTest):
 			["Boot", "boot", "x", "Size", "44", "B1", "80", "", "", "Active"],
 			["", "boot", "", "", "45", "B2", "80", "", "", ""],
 		)
-		candle, soap = products
+		candle, soap, boot = products
 		self.assertEqual((candle["sku"], candle["barcode"], candle["options"]), ("FS-CANDLE", "222", []))
 		self.assertEqual(candle["description"], "Candle\nMaterial: Soy")
 		self.assertEqual([v["sku"] for v in soap["variants"]], ["FS-SOAP-ROSE", "FS-SOAP-MINT"])
-		self.assertEqual([s["name"] for s in skipped], ["Here", "Boot"])
+		self.assertEqual([s["name"] for s in skipped], ["Here"])
+		self.assertEqual([v["values"] for v in boot["variants"]], [["44"], ["45"]])
 
 	def test_only_shopify_pictures_are_opened(self):
 		for url in ("http://cdn.shopify.com/a.jpg", "https://cdn.shopify.com.evil.test/a.jpg", "https://localhost/a.jpg",

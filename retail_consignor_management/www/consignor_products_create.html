@@ -24,7 +24,7 @@
     <div id="single-barcode"><label>Barcode (optional)</label><input name="barcode" maxlength="140"></div>
     <label class="cx-check"><input type="checkbox" id="has-variants"> This product has variants ({{ option_list | map(attribute="name") | join(", ") | lower | e }})</label>
     <div id="variants" class="cx-import" hidden>
-      <p class="cx-muted">Choose up to {{ max_options }} options and their values. Every combination becomes a variant with its own SKU, price, barcode and stock. {% if can_set_rate %}<a href="/desk/consignor-variant-option">Change the list of options</a>{% else %}Ask the store if a value is missing.{% endif %}</p>
+      <p class="cx-muted">Choose up to {{ max_options }} options. Some start with common values: remove the ones you don't have, or type your own. Every combination becomes a variant with its own SKU, price, barcode and stock. {% if can_set_rate %}<a href="/desk/consignor-variant-option">Change the options and their usual values</a>{% endif %}</p>
       <div id="option-rows"></div>
       <p><button type="button" class="cx-btn cx-btn-secondary" id="add-option">+ Add option</button></p>
       <div class="cx-table-wrap" id="variant-table" hidden><table class="cx-table">
@@ -135,29 +135,18 @@
     byId("option-rows").appendChild(row);
     optionsChanged();
   }
-  // Listed values are ticked. An option without a list takes any value.
+  // Starts with the default values, which can be changed.
   function drawValues(box, name){
     var option=OPTIONS.find(function(o){ return o.name===name; });
     box.innerHTML="";
     if(!option) return;
-    if(!option.values.length){
-      var label=document.createElement("label"), input=document.createElement("input");
-      label.textContent="Values, separated by commas ";
-      input.className="option-values";
-      input.addEventListener("change", drawVariants);
-      label.appendChild(input);
-      box.appendChild(label);
-      return;
-    }
-    option.values.forEach(function(value){
-      var label=document.createElement("label"), input=document.createElement("input");
-      label.className="cx-check";
-      input.type="checkbox";
-      input.value=value;
-      input.addEventListener("change", drawVariants);
-      label.append(input, value);
-      box.appendChild(label);
-    });
+    var label=document.createElement("label"), input=document.createElement("input");
+    label.textContent="Values, separated by commas ";
+    input.className="option-values";
+    input.value=option.values.join(", ");
+    input.addEventListener("change", drawVariants);
+    label.appendChild(input);
+    box.appendChild(label);
   }
   function optionsChanged(){
     var selects=Array.from(byId("option-rows").querySelectorAll(".option-name"));
@@ -172,9 +161,8 @@
   function readOptions(){
     var options=[];
     byId("option-rows").querySelectorAll(".cx-filters").forEach(function(row){
-      var typed=row.querySelector(".option-values"), seen={};
-      var values=typed ? typed.value.split(",") : Array.from(row.querySelectorAll(".cx-values input:checked"), function(i){ return i.value; });
-      values=values.map(function(v){ return v.trim(); })
+      var input=row.querySelector(".option-values"), seen={};
+      var values=(input ? input.value : "").split(",").map(function(v){ return v.trim(); })
         .filter(function(v){ var k=v.toLowerCase(); if(!v || seen[k]) return false; return seen[k]=true; });
       var name=row.querySelector(".option-name").value;
       if(name && values.length) options.push({name:name, values:values});
@@ -196,7 +184,7 @@
     });
     tbody.innerHTML="";
     var tooMany=combos.length>MAX_VARIANTS;
-    byId("variant-note").textContent=tooMany ? "That makes more than "+MAX_VARIANTS+" variants. Use fewer values." : "";
+    byId("variant-note").textContent=tooMany ? "That makes more than "+MAX_VARIANTS+" variants. Remove the values you don't have." : "";
     combos=tooMany ? [] : combos.filter(function(c){ return !removed[JSON.stringify(c)]; });
     byId("variant-table").hidden=!combos.length;
     combos.forEach(function(values){

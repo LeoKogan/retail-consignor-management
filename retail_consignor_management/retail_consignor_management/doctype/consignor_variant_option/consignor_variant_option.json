@@ -39,8 +39,8 @@
    "fieldname": "allowed_values",
    "fieldtype": "Small Text",
    "in_list_view": 1,
-   "label": "Values",
-   "description": "One value per line. Leave it empty to let any value be typed."
+   "label": "Default Values",
+   "description": "Filled in on a new product, where they can be changed. Separate them with commas or new lines."
   }
  ],
  "module": "Retail Consignor Management",
@@ -77,7 +77,7 @@
    "print": 1
   }
  ],
- "modified": "2026-12-28 23:00:00.000000",
+ "modified": "2026-12-28 23:30:00.000000",
  "quick_entry": 1,
  "sort_field": "sort_order",
  "sort_order": "ASC",

@@ -41,9 +41,9 @@ def ensure_variant_options():
 
 
 def get_option_list():
-	"""The options to choose from. An option without values takes any value."""
+	"""The options to choose from, with the values a new product starts with."""
 	return [
-		{"name": o.option_name, "values": [v.strip() for v in (o.allowed_values or "").splitlines() if v.strip()]}
+		{"name": o.option_name, "values": [v.strip() for v in re.split(r"[,\n]", o.allowed_values or "") if v.strip()]}
 		for o in frappe.get_all(
 			"Consignor Variant Option",
 			filters={"enabled": 1},
@@ -69,11 +69,8 @@ def match_options(options, names_only=False, known=()):
 			continue
 		if not option:
 			return None, _("{0} is not an option. Choose from: {1}.").format(name, ", ".join(o["name"] for o in listed.values()))
-		if not names_only and option["values"]:
-			found = next((v for v in option["values"] if v.lower() == value.lower()), None)
-			if not found:
-				return None, _("{0} is not a {1}. Choose from: {2}.").format(value, option["name"], ", ".join(option["values"]))
-			value = found
+		if not names_only:  # any value is fine, but red and Red are the same one
+			value = next((v for v in option["values"] if v.lower() == value.lower()), value)
 		matched[option["name"]] = value
 	return matched, None
 
