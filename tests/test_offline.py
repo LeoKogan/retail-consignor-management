@@ -108,6 +108,9 @@ class Doc(D):
 		self[key].append(row)
 		return row
 
+	def get_doc_before_save(self):
+		return self.get("_before")
+
 	def db_set(self, key, value, update_modified=True):
 		self[key] = value
 
@@ -186,6 +189,7 @@ def make_frappe():
 	f._dict = D
 	f.ValidationError = ValidationError
 	f.PermissionError = PermissionError_
+	f.DoesNotExistError = type("DoesNotExistError", (Exception,), {})
 	f.Redirect = type("Redirect", (Exception,), {})
 
 	def throw(message, exc=ValidationError, **kwargs):
@@ -550,6 +554,16 @@ class DropoffFixTests(OfflineTest):
 			self.drop.update_workflow_roles()
 		self.assertEqual(self.drop._workflow_roles(workflow), expected)
 
+	def test_patch_puts_the_starting_state_first(self):
+		self.drop.ensure_workflows()
+		workflow = self.s.find("Workflow", "Consignor Return Workflow")[0]
+		workflow.states.append(workflow.states.pop(0))  # Approved, Cancelled, Prepared
+		saves = []
+		with mock.patch.object(Doc, "save", lambda doc, ignore_permissions=False: saves.append(1), create=True):
+			self.drop.update_workflow_roles()
+		self.assertEqual([(s.state, s.idx) for s in workflow.states], [("Prepared", 1), ("Approved", 2), ("Cancelled", 3)])
+		self.assertEqual(saves, [1])
+
 	def test_patch_adds_store_manager_to_existing_workflow_once(self):
 		self.drop.ensure_workflows()
 		workflow = self.s.find("Workflow", "Consignor Dropoff Workflow")[0]
@@ -601,7 +615,8 @@ class MenuTests(unittest.TestCase):
 class PageScriptTests(unittest.TestCase):
 	@unittest.skipUnless(shutil.which("node"), "node is not installed")
 	def test_page_scripts_parse(self):
-		for page in (ROOT / "retail_consignor_management" / "www").rglob("*.html"):
+		app = ROOT / "retail_consignor_management"
+		for page in [*(app / "www").rglob("*.html"), *(app / "templates").rglob("*.html")]:
 			for script in re.findall(r"<script>(.*?)</script>", page.read_text(encoding="utf-8"), re.S):
 				source = re.sub(r"\{\{.*?\}\}", "0", re.sub(r"\{%.*?%\}", "", script, flags=re.S), flags=re.S)
 				result = subprocess.run(["node", "--check", "-"], input=source, capture_output=True, text=True)
@@ -736,7 +751,7 @@ class ActivityLinkTests(OfflineTest):
 		routes = {r["from_route"]: r["to_route"] for r in hooks.website_route_rules}
 		page = (ROOT / "retail_consignor_management/www/consignor_ledger.html").read_text(encoding="utf-8")
 		for doctype in ("Consignor Dropoff", "Consignor Return", "Consignor Adjustment", "Consignor Payout",
-		                "Consignor Product", "POS Invoice", "Sales Invoice"):
+		                "Consignor Product", "POS Invoice", "Sales Invoice", "Consignor Product Sale"):
 			route = self.link(doctype).split("?")[0]
 			self.assertTrue((ROOT / "retail_consignor_management/www" / f"{routes[route]}.html").is_file(), doctype)
 			self.assertIn(f'"{doctype}"', page)
@@ -951,6 +966,133 @@ class PricingTests(OfflineTest):
 		self.assertEqual([p.price_list_rate for p in self.s.find("Item Price")], [35])
 
 
+class DiscountAndRateTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.portal = importlib.import_module("retail_consignor_management.portal")
+		pricing = importlib.import_module("retail_consignor_management.pricing")
+		self.controller = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
+		)
+		self.consignment()
+		self.item = self.s.find("Consignor Product", "SKU-1")[0]
+		self.item.update(original_price=40, product_sell_price=40)
+		object.__setattr__(self.item, "save", lambda **kwargs: pricing.apply_manual_price(self.item))
+		for patch in (
+			mock.patch.object(Doc, "save", lambda doc, **kwargs: pricing.apply_manual_price(doc), create=True),
+			mock.patch.object(self.portal, "require_consignor_user", lambda: "artist@example.com"),
+			mock.patch.object(pricing, "today", lambda: "2027-02-01"),
+		):
+			patch.start()
+			self.addCleanup(patch.stop)
+
+	def as_role(self, role):
+		self.f.user_roles = [role]
+
+	def test_consignor_discount_waits_for_a_manager(self):
+		self.as_role("Consignor")
+		self.assertFalse(self.portal.set_product_discount("SKU-1", 25, "2027-02-10")["applied"])
+		self.assertEqual((self.item.product_sell_price, self.item.discount_request), (40, 25))
+		with self.assertRaises(PermissionError_):
+			self.portal.respond_to_discount("SKU-1", "approve")
+		self.as_role("Consignor Manager")
+		self.portal.respond_to_discount("SKU-1", "approve")
+		self.assertEqual((self.item.product_sell_price, self.item.discount_request), (30, 0))
+		self.assertEqual(self.item.manual_discount_expiry, "2027-02-10")
+		self.as_role("Consignor")
+		self.portal.end_product_discount("SKU-1")
+		self.assertEqual(self.item.product_sell_price, 30)  # only a manager ends a running discount
+		self.as_role("Consignor Manager")
+		self.portal.end_product_discount("SKU-1")
+		self.assertEqual(self.item.product_sell_price, 40)
+
+	def test_declined_or_invalid_discount_changes_no_price(self):
+		self.as_role("Consignor")
+		self.portal.set_product_discount("SKU-1", 25)
+		self.as_role("Consignor Manager")
+		self.portal.respond_to_discount("SKU-1", "decline")
+		self.assertEqual((self.item.product_sell_price, self.item.discount_request), (40, 0))
+		for percent, expiry in ((0, None), (100, None), (-5, None), (10, "2027-01-31")):
+			with self.assertRaises(ValidationError):
+				self.portal.set_product_discount("SKU-1", percent, expiry)
+		self.as_role("Store Associate")
+		with self.assertRaises(PermissionError_):
+			self.portal.set_product_discount("SKU-1", 10)
+
+	def test_only_consignor_managers_set_a_rate(self):
+		for role in ("Consignor", "Store Associate", "Store Manager"):
+			self.as_role(role)
+			with self.assertRaises(PermissionError_):
+				self.portal.set_product_rate("SKU-1", 70)
+		self.as_role("Store Manager")
+		with self.assertRaises(PermissionError_):
+			self.controller.check_rate_change(Doc(self.s, consignor_rate=70, _before=D(consignor_rate=0)))
+		self.as_role("Consignor Manager")
+		self.assertEqual(self.portal.set_product_rate("SKU-1", 70)["rate"], 70)
+		self.assertEqual(self.portal.set_product_rate("SKU-1", "")["rate"], 50)
+		for rate in (1, 0.5, 101, -1):
+			with self.assertRaises(ValidationError):
+				self.controller.check_rate_change(Doc(self.s, consignor_rate=rate))
+
+	def test_rate_change_leaves_past_sales_alone(self):
+		report = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
+		)
+		self.item.update(consignor_rate=70, qty_on_hand=5)
+		invoice = Doc(self.s, doctype="POS Invoice", name="POS-1", docstatus=1, posting_date="2027-02-01",
+		              items=[D(item_code="SKU-1", qty=1, amount=40, net_amount=30)])
+		self.pos.on_pos_invoice_submit(invoice)
+		self.item.consignor_rate = 50
+		row = D(invoice="POS-1", consignor="artist@example.com", item_code="SKU-1", quantity=1.0, consignor_rate=50)
+		report.add_recorded_shares([row])
+		self.assertEqual((row.consignor_share, row.consignor_rate), (21, 70))
+
+	def test_patch_keeps_only_rates_that_differ(self):
+		self.s.add("Consignor Product", name="OWN", email_id="artist@example.com", consignor_rate=70)
+		self.item.consignor_rate = 50
+		patch = importlib.import_module("retail_consignor_management.patches.product_rates_and_contracts")
+		rows = {"Consignor Product": self.s.find("Consignor Product"), "Store Consignor": self.s.find("Store Consignor")}
+		with mock.patch.object(
+			self.f, "get_all", lambda dt, filters=None, **kwargs: [] if "contract" in (filters or {}) else rows[dt]
+		):
+			patch.execute()
+		self.assertEqual([p.consignor_rate for p in rows["Consignor Product"]], [0, 70])
+
+
+class ContractTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.contract = importlib.import_module("retail_consignor_management.contract")
+		self.url = "/private/files/contract.pdf"
+		for name in ("a@example.com", "b@example.com"):
+			self.s.add("Store Consignor", name=name, portal_user=name, contract=self.url)
+			file = self.s.add("File", name=f"FILE-{name}", file_url=self.url, file_name=f"{name}.pdf",
+			                  attached_to_doctype="Store Consignor", attached_to_name=name)
+			object.__setattr__(file, "get_content", lambda name=name: name)
+		self.f.local = types.SimpleNamespace(response=D())
+
+	def test_consignor_only_gets_their_own_contract(self):
+		self.f.session.user, self.f.user_roles = "a@example.com", ["Consignor"]
+		self.contract.download_contract("b@example.com")
+		self.assertEqual(self.f.local.response.filecontent, "a@example.com")
+		self.f.user_roles = ["Consignor Manager"]
+		self.contract.download_contract("b@example.com")
+		self.assertEqual(self.f.local.response.filecontent, "b@example.com")
+		self.f.session.user, self.f.user_roles = "stranger@example.com", []
+		with self.assertRaises(self.f.DoesNotExistError):
+			self.contract.download_contract("b@example.com")
+
+	def test_consignor_cannot_change_the_contract(self):
+		file = self.s.find("File")[0]
+		for role, allowed in (("Consignor", False), ("Consignor Manager", True)):
+			self.f.user_roles = [role]
+			self.assertEqual(self.contract.has_file_permission(file, "delete"), allowed)
+			self.assertTrue(self.contract.has_file_permission(file, "read"))
+		self.f.user_roles = ["Store Manager"]
+		with self.assertRaises(PermissionError_):
+			self.contract.save_contract("a@example.com", self.url)
+
+
 class SalesChartTests(OfflineTest):
 	def test_every_period_is_on_the_line(self):
 		report = importlib.import_module(
@@ -1040,6 +1182,36 @@ class LandingPageTests(OfflineTest):
 			self.f.session.user, self.f.user_roles = user, roles
 			self.assertEqual(perms.get_website_user_home_page(user), home)
 			self.assertEqual(perms.check_app_permission(), desk)
+
+
+	def test_consignor_is_sent_from_desk_to_the_portal(self):
+		perms = importlib.import_module("retail_consignor_management.permissions")
+
+		class Redirected(Exception):
+			def __init__(self, response=None):
+				self.response = response
+
+		modules = {
+			"werkzeug": types.ModuleType("werkzeug"),
+			"werkzeug.exceptions": types.SimpleNamespace(HTTPException=Redirected),
+			"werkzeug.utils": types.SimpleNamespace(redirect=lambda url: url),
+		}
+		self.s.add("User", name="artist@example.com", user_type="Website User")
+		self.f.session.user, self.f.user_roles = "artist@example.com", ["Consignor"]
+
+		def visit(path):
+			self.f.local = types.SimpleNamespace(request=types.SimpleNamespace(path=path, method="GET"))
+			perms.send_consignor_to_portal()
+
+		with mock.patch.dict(sys.modules, modules):
+			for path in ("/desk", "/app/", "/desk/consignor", "/apps"):
+				with self.assertRaises(Redirected) as caught:
+					visit(path)
+				self.assertEqual(caught.exception.response, "/consignor/home")
+			for path in ("/consignor/home", "/api/method/x", "/application"):
+				visit(path)
+			self.f.user_roles = ["Consignor Manager"]
+			visit("/desk")
 
 
 class PosTests(OfflineTest):

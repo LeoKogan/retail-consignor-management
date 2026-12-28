@@ -32,6 +32,7 @@ required_apps = ["frappe", "erpnext"]
 
 # Only consignors' website logins land on the portal. role_home_page would also send
 # Administrator there, who holds every role. Staff home pages belong to the retail app.
+before_request = ["retail_consignor_management.permissions.send_consignor_to_portal"]
 get_website_user_home_page = "retail_consignor_management.permissions.get_website_user_home_page"
 
 permission_query_conditions = {
@@ -46,6 +47,7 @@ permission_query_conditions = {
 }
 
 has_permission = {
+    "File": "retail_consignor_management.contract.has_file_permission",
     "Store Consignor": "retail_consignor_management.permissions.has_permission",
     "Consignor Product": "retail_consignor_management.permissions.has_permission",
     "Consignor Dropoff": "retail_consignor_management.permissions.has_permission",

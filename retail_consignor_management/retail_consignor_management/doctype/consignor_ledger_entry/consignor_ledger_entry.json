@@ -14,6 +14,7 @@
   "qty",
   "qty_holding",
   "amount",
+  "consignor_rate",
   "column_break_ref",
   "reference_doctype",
   "reference_name",
@@ -76,6 +77,14 @@
    "label": "Amount"
   },
   {
+   "fieldname": "consignor_rate",
+   "fieldtype": "Percent",
+   "label": "Consignor Rate",
+   "read_only": 1,
+   "depends_on": "eval:doc.entry_type == 'Sale'",
+   "description": "The rate used for this sale."
+  },
+  {
    "fieldname": "column_break_ref",
    "fieldtype": "Column Break"
   },
@@ -98,7 +107,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-28 21:00:00.000000",
+ "modified": "2026-12-28 21:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Ledger Entry",

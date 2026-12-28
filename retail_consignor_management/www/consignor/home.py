@@ -56,6 +56,7 @@ def get_context(context):
     context.total_inventory_value = sum(flt(p.product_sell_price) * max(1, flt(p.qty_on_hand)) for p in products)
     context.active_products = len([p for p in products if p.expiry_status in ["Active", "Expiring Soon", None]])
     context.expiring_soon = len([p for p in products if p.expiry_status == "Expiring Soon"])
+    context.pending_discounts = frappe.db.count("Consignor Product", {**filters, "discount_request": [">", 0]})
     context.pending_approval = frappe.db.count("Consignor Product", {
         "email_id": consignor,
         "approval_status": "Pending Manager Approval"

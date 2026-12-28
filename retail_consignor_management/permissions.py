@@ -75,6 +75,20 @@ def get_website_user_home_page(user):
     return None
 
 
+def send_consignor_to_portal():
+    """Hook: before_request. A consignor who follows a Desk link lands on the portal, not on an error page."""
+    request = frappe.local.request
+    path = request.path.rstrip("/")
+    if request.method != "GET" or not (path in ("/desk", "/app", "/apps") or path.startswith(("/desk/", "/app/"))):
+        return
+    user = frappe.session.user
+    if not is_staff(user) and get_website_user_home_page(user):
+        from werkzeug.exceptions import HTTPException
+        from werkzeug.utils import redirect
+
+        raise HTTPException(response=redirect("/consignor/home"))
+
+
 def get_store_consignor_for_user(user=None):
     user = user or frappe.session.user
     if not user or user == "Guest":

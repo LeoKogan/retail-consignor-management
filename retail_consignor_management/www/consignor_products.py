@@ -1,5 +1,6 @@
 # koganyyc01 portal-experience-v1
 import frappe
+from frappe.utils import flt
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.permissions import is_staff
@@ -17,6 +18,9 @@ def get_context(context):
             frappe.throw("Not permitted", frappe.PermissionError)
         context.view = doc
         context.rate = get_consignor_rate(doc)
+        context.overall_rate = get_consignor_rate(frappe._dict(email_id=doc.email_id))
+        context.full_price = flt(doc.original_price) or flt(doc.product_sell_price) or flt(doc.sale_price)
+        context.can_discount = context.is_manager or not context.is_staff
         photos = []
         seen = set()
         if doc.product_image:
@@ -43,6 +47,9 @@ def get_context(context):
                     "product_sku",
                     "sale_price",
                     "product_sell_price",
+                    "original_price",
+                    "discount_percent",
+                    "discount_request",
                     "qty_on_hand",
                     "quantity_in_stock",
                     "approval_status",

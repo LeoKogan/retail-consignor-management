@@ -5,6 +5,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from retail_consignor_management.contract import make_private
 from retail_consignor_management.permissions import is_manager
 from retail_consignor_management.validation import validate_document
 
@@ -21,6 +22,7 @@ class StoreConsignor(Document):
 	def validate(self):
 		check_manager_fields(self)
 		validate_document(self)
+		self.contract = make_private(self.name, self.contract)
 		if self.portal_user:
 			other = frappe.db.get_value(
 				"Store Consignor",

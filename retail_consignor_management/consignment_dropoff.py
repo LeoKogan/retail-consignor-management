@@ -449,6 +449,10 @@ def update_workflow_roles():
 		for role in spec["editors"]:
 			if role not in editors:
 				workflow.append("states", {**draft, "allow_edit": role})
+		# Frappe starts new documents in the first state listed.
+		workflow.states.sort(key=lambda s: s.state != spec["initial"])
+		for idx, state in enumerate(workflow.states, 1):
+			state.idx = idx
 		existing = {(t.state, t.action, t.next_state, t.allowed) for t in transitions}
 		for t in [t for t in transitions if t.allowed == "Consignor Manager"]:
 			for role in spec["approvers"]:
@@ -470,6 +474,7 @@ def update_workflow_roles():
 
 def _workflow_roles(workflow):
 	return (
+		workflow.states[0].state if workflow.states else None,
 		{(s.state, s.allow_edit) for s in workflow.states},
 		{(t.state, t.action, t.next_state, t.allowed) for t in workflow.transitions},
 	)

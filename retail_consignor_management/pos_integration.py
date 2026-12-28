@@ -41,8 +41,9 @@ def on_pos_invoice_submit(doc, method=None):
 			continue
 
 		# Calculate consignor's share
-		# Use the item's actual sold amount (after any discount)
-		sold_amount = flt(item.amount)
+		# Use the item's actual sold amount: after any discount on the invoice, and without tax
+		net_amount = item.get("net_amount")
+		sold_amount = flt(item.amount if net_amount is None else net_amount)
 		consignor_rate = get_consignor_rate(product)
 		consignor_share = flt(sold_amount * consignor_rate / 100, 2)
 
@@ -58,6 +59,7 @@ def on_pos_invoice_submit(doc, method=None):
 			reference_name=doc.name,
 			remarks=f"Sale of {item.item_code} x {qty}",
 			posting_date=posting_date,
+			consignor_rate=consignor_rate,
 		)
 
 		change_account_balance(consignor, consignor_share)
@@ -75,7 +77,7 @@ def on_pos_invoice_cancel(doc, method=None):
 		"Consignor Ledger Entry",
 		# Sales Invoice entries were once saved with POS Invoice as their reference type.
 		filters={"reference_doctype": ["in", ["POS Invoice", doc.doctype]], "reference_name": doc.name},
-		fields=["consignor", "qty", "amount", "remarks"],
+		fields=["consignor", "qty", "amount", "consignor_rate", "remarks"],
 	)
 	# Nothing was posted (for example a consolidated invoice), or already reversed.
 	if not entries or any((e.remarks or "").startswith("Cancelled:") for e in entries):
@@ -91,6 +93,7 @@ def on_pos_invoice_cancel(doc, method=None):
 			reference_name=doc.name,
 			remarks=f"Cancelled: {entry.remarks}",
 			posting_date=nowdate(),
+			consignor_rate=entry.consignor_rate,
 		)
 		change_account_balance(entry.consignor, -flt(entry.amount))
 

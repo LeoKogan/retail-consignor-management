@@ -1,11 +1,13 @@
 # Copyright (c) 2026, Nardo and contributors
 # Consignor Sales: Consignor Product Sale lines with the consignor's share.
-# Share = qty x unit_price x Store Consignor.consignor_rate / 100 (same field the
-# monthly Create-Vendor-Sales-Reports script uses for the artisan percentage).
+# Share = the amount credited in the consignor ledger when the sale was made. Sales that were
+# never posted there use qty x unit_price x the current rate of the product or its consignor.
 
 import frappe
 from frappe import _
 from frappe.utils import add_days, flt, get_first_day, getdate, today
+
+from retail_consignor_management.consignment_dropoff import _normalise_rate
 
 # Roles that may see every consignor. Anyone else is limited to their own Store Consignor.
 ALL_CONSIGNOR_ROLES = {"System Manager", "Consignor Manager", "Store Manager", "Sales Associate"}
@@ -48,7 +50,10 @@ def execute(filters=None):
 		values["product"] = filters.product
 
 	invoice = filters.get("invoice")  # one sale, opened from the ledger
-	rows = [] if invoice else frappe.db.sql(
+	if invoice:
+		conditions[0] = "cps.name = %(invoice)s"
+		values["invoice"] = invoice
+	rows = frappe.db.sql(
 		f"""
 		select cps.sale_date, cps.sku, cps.product_name, cps.quantity, cps.unit_price,
 			cps.outlet_vend_id as outlet, cps.consignor_vend_id as consignor,
@@ -68,7 +73,6 @@ def execute(filters=None):
 	if invoice:
 		# Any date, and cancelled ones too: the ledger keeps both the sale and its cancellation.
 		inv_conditions = ["si.docstatus in (1, 2)", "si.name = %(invoice)s"]
-		values["invoice"] = invoice
 	else:
 		inv_conditions = ["si.docstatus = 1", "si.posting_date between %(from_date)s and %(to_date)s"]
 	if consignor:
@@ -84,24 +88,31 @@ def execute(filters=None):
 			select si.posting_date as sale_date, si.docstatus, cp.product_sku as sku, cp.product_name,
 				sii.qty as quantity, sii.net_rate as unit_price,
 				sii.warehouse as outlet, cp.email_id as consignor,
-				ifnull(sc.consignor_rate, 0) as consignor_rate
+				si.name as invoice, sii.item_code,
+				if(ifnull(cp.consignor_rate, 0) > 0, cp.consignor_rate, ifnull(sc.consignor_rate, 0)) as consignor_rate
 			from `tab{doctype} Item` sii
 			join `tab{doctype}` si on si.name = sii.parent
 			join `tabConsignor Product` cp on cp.item = sii.item_code
 			left join `tabStore Consignor` sc on sc.name = cp.email_id
 			where {" and ".join(inv_conditions)}{extra}
-			order by si.posting_date, cp.product_sku
+			order by si.posting_date, si.name, sii.idx
 			""",
 			values,
 			as_dict=True,
 		)
+	add_recorded_shares(invoice_rows)
 	rows = sorted(list(rows) + list(invoice_rows), key=lambda r: (str(r.sale_date), str(r.sku or "")))
 
 	data = []
 	for r in rows:
 		amount = flt(r.quantity) * flt(r.unit_price)
 		r.retail_amount = flt(amount, 2)
-		r.consignor_share = flt(amount * flt(r.consignor_rate) / 100, 2)
+		if r.consignor_share is None:
+			r.consignor_rate = _normalise_rate(r.consignor_rate)
+			r.consignor_share = flt(amount * r.consignor_rate / 100, 2)
+		elif not r.consignor_rate and amount:
+			# Entries made before the rate was recorded on them
+			r.consignor_rate = flt(r.consignor_share / amount * 100, 1)
 		data.append(r)
 
 	columns = [
@@ -129,6 +140,32 @@ def execute(filters=None):
 		{"label": _("Consignor Share"), "value": totals["consignor_share"], "datatype": "Currency"},
 	]
 	return columns, data, None, chart, summary
+
+
+def add_recorded_shares(rows):
+	"""Use the share and rate recorded at the time of sale, so a later rate change leaves past sales alone."""
+	invoices = list({r.invoice for r in rows})
+	if not invoices:
+		return
+	recorded = {}
+	for entry in frappe.get_all(
+		"Consignor Ledger Entry",
+		filters={
+			"entry_type": "Sale",
+			"reference_doctype": ["in", ["POS Invoice", "Sales Invoice"]],
+			"reference_name": ["in", invoices],
+		},
+		fields=["reference_name", "consignor", "remarks", "amount", "consignor_rate"],
+		order_by="creation asc",
+		limit_page_length=0,
+	):
+		recorded.setdefault((entry.reference_name, entry.consignor, entry.remarks), []).append(entry)
+	for row in rows:
+		# The remark that pos_integration writes for each invoice line
+		entries = recorded.get((row.invoice, row.consignor, f"Sale of {row.item_code} x {flt(row.quantity)}"))
+		if entries:
+			entry = entries.pop(0)
+			row.consignor_share, row.consignor_rate = flt(entry.amount, 2), flt(entry.consignor_rate)
 
 
 def get_totals(data):

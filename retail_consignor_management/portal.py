@@ -4,8 +4,9 @@
 
 import frappe
 from frappe import _
-from frappe.utils import nowdate, flt, cint
+from frappe.utils import nowdate, flt, cint, getdate
 
+from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_consignment_manager, is_associate
 from retail_consignor_management.stock import assert_no_pending_returns, has_pending_returns, adjust_product_stock, create_ledger_entry
 
@@ -68,6 +69,7 @@ def apply_portal_context(context, consignor):
 	# nav flags
 	context.can_approve = is_manager()
 	context.can_adjust = is_consignment_manager()
+	context.can_set_rate = is_consignment_manager()
 	context.can_create_return = is_consignment_manager()
 	context.can_see_ledger = is_manager() or (not is_staff())
 	context.can_see_sales = is_manager() or (not is_staff()) or "Sales Associate" in frappe.get_roles()
@@ -159,7 +161,7 @@ def create_product(product_name, product_sku=None, sale_price=None, retail_price
 	sc = frappe.db.get_value(
 		"Store Consignor",
 		consignor,
-		["consignor_rate", "prefix"],
+		["prefix"],
 		as_dict=True,
 	)
 	brand = _default_brand_for_consignor(consignor)
@@ -174,7 +176,6 @@ def create_product(product_name, product_sku=None, sale_price=None, retail_price
 		"brand": brand,
 		"product_sell_price": price or 0,
 		"sale_price": price or 0,
-		"consignor_rate": (sc.consignor_rate if sc and sc.consignor_rate is not None else 50),
 		"description": desc,
 		"product_description": desc,
 		"qty_on_hand": 0,
@@ -246,6 +247,86 @@ def update_product(product, product_name=None, retail_price=None, description=No
 		doc.save()
 
 	return {"name": doc.name, "approval_status": doc.approval_status}
+
+
+def _get_product(product):
+	consignor = require_consignor_user()
+	doc = frappe.get_doc("Consignor Product", product)
+	if not is_staff() and doc.email_id != consignor:
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	return doc
+
+
+def _apply_discount(doc, percent, expiry):
+	doc.use_manual_pricing = 1
+	doc.manual_price_override = 0
+	doc.manual_discount_percent = percent
+	doc.manual_discount_expiry = expiry
+	doc.discount_request, doc.discount_request_expiry = 0, None
+
+
+@frappe.whitelist(methods=["POST"])
+def set_product_discount(product, percent, expiry=None):
+	"""A manager's discount applies at once. A consignor's waits, and the product keeps selling at its price."""
+	doc = _get_product(product)
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only consignors and managers can discount a product."), frappe.PermissionError)
+	percent, expiry = flt(percent, 2), expiry or None
+	if not 0 < percent < 100:
+		frappe.throw(_("The discount must be more than 0% and less than 100%."))
+	if expiry and getdate(expiry) < getdate(nowdate()):
+		frappe.throw(_("The last day of the discount can't be in the past."))
+	if is_manager():
+		_apply_discount(doc, percent, expiry)
+	else:
+		doc.discount_request, doc.discount_request_expiry = percent, expiry
+	doc.save()
+	return {"name": doc.name, "applied": is_manager(), "price": doc.product_sell_price}
+
+
+@frappe.whitelist(methods=["POST"])
+def respond_to_discount(product, action):
+	"""Manager: approve or decline the discount a consignor asked for."""
+	if not is_manager():
+		frappe.throw(_("Only managers can approve discounts."), frappe.PermissionError)
+	doc = _get_product(product)
+	if not flt(doc.discount_request):
+		frappe.throw(_("There is no discount waiting for approval."))
+	if action == "approve":
+		if doc.discount_request_expiry and getdate(doc.discount_request_expiry) < getdate(nowdate()):
+			frappe.throw(_("The requested last day has passed. Decline it, or set a new discount."))
+		_apply_discount(doc, flt(doc.discount_request), doc.discount_request_expiry)
+	elif action == "decline":
+		doc.discount_request, doc.discount_request_expiry = 0, None
+	else:
+		frappe.throw(_("Invalid action"))
+	doc.save()
+	return {"name": doc.name, "price": doc.product_sell_price}
+
+
+@frappe.whitelist(methods=["POST"])
+def end_product_discount(product):
+	"""Manager: go back to the original price. Consignor: withdraw a request."""
+	doc = _get_product(product)
+	if is_manager():
+		doc.use_manual_pricing = doc.manual_price_override = doc.manual_discount_percent = 0
+		doc.manual_discount_expiry = None
+	elif is_staff():
+		frappe.throw(_("Only consignors and managers can discount a product."), frappe.PermissionError)
+	doc.discount_request, doc.discount_request_expiry = 0, None
+	doc.save()
+	return {"name": doc.name, "price": doc.product_sell_price}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_product_rate(product, rate=None):
+	"""Consignor manager: this product's own rate for new sales. Blank goes back to the overall rate."""
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can change a product's rate."), frappe.PermissionError)
+	doc = _get_product(product)
+	doc.consignor_rate = flt(rate, 2)
+	doc.save()
+	return {"name": doc.name, "rate": get_consignor_rate(doc)}
 
 
 @frappe.whitelist()

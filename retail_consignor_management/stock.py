@@ -55,6 +55,7 @@ def get_activity_link(entry, consignor=None):
 		"Consignor Payout": ("consignor-payout", {"name": entry.reference_name}),
 		"Consignor Product": ("consignor-adjustments", {"entry": entry.name}),
 		"POS Invoice": ("consignor-sales", {"invoice": entry.reference_name}),
+		"Consignor Product Sale": ("consignor-sales", {"invoice": entry.reference_name}),
 		"Sales Invoice": ("consignor-sales", {"invoice": entry.reference_name}),
 	}.get(entry.reference_doctype, (None, None))
 	if not page or not entry.reference_name:
@@ -70,7 +71,7 @@ def change_account_balance(consignor, amount):
 	frappe.db.set_value("Store Consignor", consignor, "account_balance", flt(flt(balance) + flt(amount), 2))
 
 
-def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None):
+def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None, consignor_rate=None):
 	if entry_type not in ACTIVITY_LABELS:
 		frappe.throw(f"Invalid ledger type: {entry_type}")
 	doc = frappe.get_doc(
@@ -82,6 +83,7 @@ def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctyp
 			"entry_type": entry_type,
 			"qty": flt(qty),
 			"amount": flt(amount),
+			"consignor_rate": consignor_rate,
 			"reference_doctype": reference_doctype,
 			"reference_name": reference_name,
 			"remarks": remarks,

@@ -44,11 +44,22 @@
     <div class="cx-card">
       <h4>Contract and rate</h4>
       <dl>
-        <dt class="cx-muted">Consignor rate</dt><dd><strong>{{ "%g" | format(rate) }}%</strong></dd>
+        <dt class="cx-muted">Overall rate</dt><dd><strong>{{ "%g" | format(rate) }}%</strong></dd>
         <dt class="cx-muted">Contract status</dt><dd>{{ (doc.contract_status or "-") | e }}</dd>
         {% if doc.contract_start_date %}<dt class="cx-muted">Contract start</dt><dd>{{ frappe.utils.formatdate(doc.contract_start_date, "medium") }}</dd>{% endif %}
         {% if doc.contract_end_date %}<dt class="cx-muted">Contract end</dt><dd>{{ frappe.utils.formatdate(doc.contract_end_date, "medium") }}</dd>{% endif %}
+        <dt class="cx-muted">Signed contract</dt><dd>{% if doc.contract %}<a href="/api/method/retail_consignor_management.contract.download_contract?consignor={{ consignor_name | urlencode }}">Download contract</a>{% else %}Not added yet{% endif %}</dd>
       </dl>
+      <p class="cx-muted">Some products can have their own rate, shown on the <a href="/consignor-products">Products</a> page.</p>
+      {% if can_set_rate %}
+      <form id="contract-form">
+        <label for="contract-file">{{ "Replace the signed contract" if doc.contract else "Add the signed contract" }}</label>
+        <input id="contract-file" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" required>
+        <p class="cx-muted">Only this consignor and store staff can open it.</p>
+        <p class="cx-form-actions"><button class="cx-btn" type="submit">Upload contract</button></p>
+        <p id="contract-status" class="cx-muted" aria-live="polite"></p>
+      </form>
+      {% endif %}
     </div>
     <div class="cx-card">
       <h4>Payment</h4>
@@ -88,4 +99,31 @@
   {% endif %}
   {% endif %}
 </div>
+{% if consignor_name and can_set_rate %}
+<script>
+frappe.ready(function(){
+  var form=document.getElementById("contract-form"), status=document.getElementById("contract-status");
+  var consignor={{ consignor_name | json }};
+  form.addEventListener("submit", function(e){
+    e.preventDefault();
+    var button=form.querySelector("button"), file=document.getElementById("contract-file").files[0];
+    function fail(){ button.disabled=false; status.textContent="The contract was not uploaded. Please try again."; }
+    button.disabled=true;
+    status.textContent="Uploading…";
+    var data=new FormData();
+    data.append("file", file, file.name);
+    data.append("is_private", "1");
+    data.append("doctype", "Store Consignor");
+    data.append("docname", consignor);
+    fetch("/api/method/upload_file", {method:"POST", body:data, headers:{"X-Frappe-CSRF-Token":frappe.csrf_token}})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(r){
+        frappe.call({method:"retail_consignor_management.contract.save_contract", type:"POST",
+          args:{consignor:consignor, file_url:r.message.file_url},
+          callback:function(r){ if(r && r.message) location.reload(); }, error:fail});
+      }).catch(fail);
+  });
+});
+</script>
+{% endif %}
 {% endblock %}

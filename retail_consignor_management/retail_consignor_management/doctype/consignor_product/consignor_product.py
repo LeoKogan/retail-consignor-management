@@ -6,7 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
-from retail_consignor_management.permissions import is_manager
+from retail_consignor_management.permissions import is_consignment_manager, is_manager
 from retail_consignor_management.pricing import apply_manual_price, sync_item_price
 
 PENDING = "Pending Manager Approval"
@@ -19,6 +19,7 @@ MANAGER_FIELDS = (
 	"manual_price_override",
 	"manual_discount_percent",
 	"manual_discount_expiry",
+	"consignor_rate",
 )
 PRICE_FIELDS = ("sale_price", "product_sell_price", "original_price")
 
@@ -31,7 +32,10 @@ class ConsignorProduct(Document):
 			self.status = self.approval_status
 
 	def validate(self):
+		check_rate_change(self)
 		check_manager_changes(self)
+		if not 0 <= flt(self.discount_request) < 100:
+			frappe.throw(_("The discount must be more than 0% and less than 100%."))
 		# Default units come from ERPNext's setup wizard; drop them if the site lacks them.
 		for fieldname in ("weight_unit", "dimensions_unit"):
 			unit = self.get(fieldname)
@@ -165,6 +169,19 @@ class ConsignorProduct(Document):
 				message=frappe.get_traceback(),
 				title=_("Failed to create Item Price for {0}").format(item_code),
 			)
+
+
+def check_rate_change(doc):
+	"""A product can have its own rate. Only consignor managers set it."""
+	before = doc.get_doc_before_save()
+	rate = flt(doc.consignor_rate)
+	if rate == flt(before.consignor_rate if before else 0):
+		return
+	if is_manager() and not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can change a product's rate."), frappe.PermissionError)
+	# Old rows can hold a fraction (0.5 for 50%), so 1 or less would be read as one.
+	if rate and not 1 < rate <= 100:
+		frappe.throw(_("The rate must be more than 1% and at most 100%, or 0 to use the consignor's overall rate."))
 
 
 def check_manager_changes(doc):

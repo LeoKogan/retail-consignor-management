@@ -33,13 +33,14 @@
     <div class="cx-card">
       <p>SKU: <strong>{{ (view.product_sku) | e }}</strong></p>
       <p>Retail price: <strong class="cx-price">${{ "%.2f"|format(view.product_sell_price or view.sale_price or 0) }}</strong>
-        {% if view.discount_percent %}<span class="cx-badge cx-badge-other">{{ view.discount_percent }}% off</span>{% endif %}
+        {% if view.discount_percent %}<s class="cx-muted">${{ "%.2f" | format(full_price) }}</s> <span class="cx-badge cx-badge-other">{{ "%g" | format(view.discount_percent) }}% off</span>{% endif %}
       </p>
-      <p>Consignor rate: <strong>{{ "%g" | format(rate) }}%</strong></p>
+      <p>Consignor rate: <strong>{{ "%g" | format(rate) }}%</strong>{% if view.consignor_rate %} <span class="cx-muted">set for this product (overall rate {{ "%g" | format(overall_rate) }}%)</span>{% endif %}</p>
       <p>Holding: {{ view.qty_on_hand or view.quantity_in_stock or 0 }}</p>
       {% if view.expiry_date %}<p>Expiry: {{ frappe.utils.formatdate(view.expiry_date, "medium") }}{% if view.expiry_status %} <span class="cx-badge cx-badge-pending">{{ view.expiry_status }}</span>{% endif %}</p>{% endif %}
       <div>{{ view.description or view.product_description or "" }}</div>
     </div>
+    {% include "templates/includes/product_pricing.html" %}
     <div class="cx-actions">
       {% if can_create_product %}<a href="/consignor-products-edit?name={{ view.name | urlencode }}" class="cx-btn cx-btn-secondary">Edit product</a>{% endif %}
       {% if can_approve and (view.approval_status or "") != "Approved" %}
@@ -78,10 +79,10 @@
           </td>
           <td><a href="/consignor-products?name={{ p.name }}">{{ (p.product_sku or p.name) | e }}</a></td>
           <td>{{ (p.product_name) | e }}</td>
-          <td class="cx-num">${{ "%.2f"|format(retail or 0) }}</td>
+          <td class="cx-num">{% if p.discount_percent and p.original_price %}<s class="cx-muted">${{ "%.2f"|format(p.original_price) }}</s> {% endif %}${{ "%.2f"|format(retail or 0) }}</td>
           <td class="cx-num">{{ "%g" | format(p.rate) }}%</td>
           <td class="cx-num">{{ p.qty_on_hand or p.quantity_in_stock or 0 }}</td>
-          <td><span class="cx-badge {% if st=='Approved' %}cx-badge-approved{% elif st=='Rejected' %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ st }}</span></td>
+          <td><span class="cx-badge {% if st=='Approved' %}cx-badge-approved{% elif st=='Rejected' %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ st }}</span>{% if p.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(p.discount_request) }}% discount requested</span>{% endif %}</td>
         </tr>
       {% else %}
         <tr><td colspan="7" class="cx-muted">No products yet.</td></tr>

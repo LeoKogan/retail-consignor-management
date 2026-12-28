@@ -65,6 +65,9 @@
   {% if expiring_soon > 0 %}
   <div class="cx-alert">{{ expiring_soon }} item(s) expiring soon. <a href="/consignor-products">View products</a></div>
   {% endif %}
+  {% if pending_discounts %}
+  <div class="cx-alert">{{ pending_discounts }} discount(s) waiting for approval. <a href="/consignor-products">View products</a></div>
+  {% endif %}
   {% if pending_approval > 0 %}
   <div class="cx-alert">{{ pending_approval }} item(s) pending approval. <a href="/consignor-products">View products</a></div>
   {% endif %}

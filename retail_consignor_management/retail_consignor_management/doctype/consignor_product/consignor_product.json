@@ -21,6 +21,8 @@
   "manual_price_override",
   "manual_discount_percent",
   "manual_discount_expiry",
+  "discount_request",
+  "discount_request_expiry",
   "consignor_rate",
   "brand",
   "email_id",
@@ -166,12 +168,26 @@
    "description": "Leave blank for permanent discount"
   },
   {
-   "fetch_from": "email_id.consignor_rate",
+   "fieldname": "discount_request",
+   "fieldtype": "Percent",
+   "label": "Discount Requested %",
+   "read_only": 1,
+   "depends_on": "discount_request",
+   "description": "Asked for by the consignor. Approve or decline it on the product page of the portal."
+  },
+  {
+   "fieldname": "discount_request_expiry",
+   "fieldtype": "Date",
+   "label": "Requested Discount Expiry Date",
+   "read_only": 1,
+   "depends_on": "discount_request"
+  },
+  {
    "fieldname": "consignor_rate",
    "fieldtype": "Percent",
    "label": "Consignor Rate",
    "precision": "2",
-   "read_only": 1
+   "description": "This product's own rate for new sales. Leave it at 0 to use the consignor's overall rate."
   },
   {
    "fieldname": "brand",
@@ -508,7 +524,7 @@
  "image_field": "product_image",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 20:40:00.000000",
+ "modified": "2026-12-28 21:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Product",
