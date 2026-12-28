@@ -10,7 +10,7 @@
  "field_order": [
   "product_section",
   "product_name",
-  "has_variant",
+  "has_variants",
   "consignor_code",
   "product_sku",
   "product_sell_price",
@@ -73,12 +73,6 @@
    "in_list_view": 1,
    "label": "Product Name",
    "reqd": 1
-  },
-  {
-   "default": "0",
-   "fieldname": "has_variant",
-   "fieldtype": "Check",
-   "label": "Has variant"
   },
   {
    "fieldname": "consignor_code",

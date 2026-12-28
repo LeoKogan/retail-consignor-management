@@ -130,6 +130,7 @@ web_include_js = [
 
 # Consignment drop-offs and returns. Posting ERPNext stock is enabled in
 # Consignor Settings or with the site_config flag dropoff_posts_stock.
+# POS/Sales Invoice integration: post consignment sales to the consignor ledger.
 doc_events = {
 	"Consignor Dropoff": {
 		"before_validate": "consignor.consignment_dropoff.set_default_dropoff_warehouse",
@@ -143,6 +144,14 @@ doc_events = {
 	},
 	"Company": {
 		"after_insert": "consignor.install.on_company_created",
+	},
+	"POS Invoice": {
+		"on_submit": "consignor.pos_integration.on_pos_invoice_submit",
+		"on_cancel": "consignor.pos_integration.on_pos_invoice_cancel",
+	},
+	"Sales Invoice": {
+		"on_submit": "consignor.pos_integration.on_sales_invoice_submit",
+		"on_cancel": "consignor.pos_integration.on_sales_invoice_cancel",
 	},
 }
 
