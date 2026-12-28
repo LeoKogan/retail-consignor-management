@@ -1,0 +1,7 @@
+Product Name,Consignor Code,Product SKU,Has Variants,Variant Of,Original Price,Current Price,Sale Price,Consignor Rate,Brand,Store Consignor,Product Description,Consignor Prefix,Approval Status,Product Status,Option (Options),Value (Options)
+Test Stamped Ring - S / Silver,TESTC,TESTC-RING-S-SILVER,0,TESTC-RING,24.00,24.00,24.00,0,Test Consignor Brand,consignor@craftedgoods.ca,Test Stamped Ring — synthetic consignment sample.,TESTC,Pending Manager Approval,Pending Manager Approval,Size,S
+,,,,,,,,,,,,,,,Metal,Silver
+Test Stamped Ring - M / Silver,TESTC,TESTC-RING-M-SILVER,0,TESTC-RING,24.00,24.00,24.00,0,Test Consignor Brand,consignor@craftedgoods.ca,Test Stamped Ring — synthetic consignment sample.,TESTC,Pending Manager Approval,Pending Manager Approval,Size,M
+,,,,,,,,,,,,,,,Metal,Silver
+Test Stamped Ring - M / Gold,TESTC,TESTC-RING-M-GOLD,0,TESTC-RING,32.00,32.00,32.00,60,Test Consignor Brand,consignor@craftedgoods.ca,Test Stamped Ring — synthetic consignment sample.,TESTC,Pending Manager Approval,Pending Manager Approval,Size,M
+,,,,,,,,,,,,,,,Metal,Gold

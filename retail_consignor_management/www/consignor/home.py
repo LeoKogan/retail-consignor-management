@@ -33,7 +33,7 @@ def get_context(context):
     drop_filters = {"consignor": consignor}
 
     # Basic counts
-    context.product_count = frappe.db.count("Consignor Product", filters)
+    context.product_count = frappe.db.count("Consignor Product", {**filters, "variant_of": ["is", "not set"]})
     context.dropoff_count = frappe.db.count("Consignor Dropoff", drop_filters)
     # The same returns the Returns page lists: made in the portal or directly in Desk.
     context.return_count = frappe.db.count("Consignor Return", drop_filters) + frappe.db.count(
@@ -50,10 +50,10 @@ def get_context(context):
     # Inventory summary
     products = frappe.get_all(
         "Consignor Product",
-        filters={"email_id": consignor, "approval_status": "Approved"},
+        filters={"email_id": consignor, "approval_status": "Approved", "has_variants": 0},
         fields=["product_sell_price", "original_price", "expiry_status", "qty_on_hand"],
     )
-    context.total_inventory_value = sum(flt(p.product_sell_price) * max(1, flt(p.qty_on_hand)) for p in products)
+    context.total_inventory_value = sum(flt(p.product_sell_price) * flt(p.qty_on_hand) for p in products)
     context.active_products = len([p for p in products if p.expiry_status in ["Active", "Expiring Soon", None]])
     context.expiring_soon = len([p for p in products if p.expiry_status == "Expiring Soon"])
     context.pending_discounts = frappe.db.count("Consignor Product", {**filters, "discount_request": [">", 0]})

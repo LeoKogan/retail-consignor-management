@@ -46,7 +46,8 @@ def execute(filters=None):
 		conditions.append("cps.outlet_vend_id = %(outlet)s")
 		values["outlet"] = filters.outlet
 	if filters.get("product"):
-		conditions.append("cps.vend_product_id = %(product)s")
+		conditions.append("(cps.vend_product_id = %(product)s or cps.vend_product_id in"
+			" (select name from `tabConsignor Product` where variant_of = %(product)s))")
 		values["product"] = filters.product
 
 	invoice = filters.get("invoice")  # one sale, opened from the ledger
@@ -80,7 +81,7 @@ def execute(filters=None):
 	if filters.get("outlet"):
 		inv_conditions.append("sii.warehouse = %(outlet)s")
 	if filters.get("product"):
-		inv_conditions.append("cp.name = %(product)s")
+		inv_conditions.append("%(product)s in (cp.name, cp.variant_of)")
 	invoice_rows = []
 	for doctype, extra in (("POS Invoice", ""), ("Sales Invoice", " and ifnull(si.is_consolidated, 0) = 0")):
 		invoice_rows += frappe.db.sql(
@@ -89,10 +90,12 @@ def execute(filters=None):
 				sii.qty as quantity, sii.net_rate as unit_price,
 				sii.warehouse as outlet, cp.email_id as consignor,
 				si.name as invoice, sii.item_code,
-				if(ifnull(cp.consignor_rate, 0) > 0, cp.consignor_rate, ifnull(sc.consignor_rate, 0)) as consignor_rate
+				coalesce(nullif(cp.consignor_rate, 0), nullif(main.consignor_rate, 0), sc.consignor_rate, 0)
+					as consignor_rate
 			from `tab{doctype} Item` sii
 			join `tab{doctype}` si on si.name = sii.parent
 			join `tabConsignor Product` cp on cp.item = sii.item_code
+			left join `tabConsignor Product` main on main.name = cp.variant_of
 			left join `tabStore Consignor` sc on sc.name = cp.email_id
 			where {" and ".join(inv_conditions)}{extra}
 			order by si.posting_date, si.name, sii.idx

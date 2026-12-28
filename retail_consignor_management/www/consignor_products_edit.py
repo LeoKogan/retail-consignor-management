@@ -18,7 +18,7 @@ def get_context(context):
         "Consignor Product",
         {"name": product_name, "email_id": consignor},
         ["name", "product_name", "product_sku", "sale_price", "product_sell_price",
-         "description", "product_description", "approval_status", "product_image"],
+         "description", "product_description", "approval_status", "product_image", "has_variants"],
         as_dict=True
     )
 

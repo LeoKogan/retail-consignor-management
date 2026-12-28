@@ -52,6 +52,8 @@ def sync_item_price(item_code, price):
 	price_list, price = get_price_list(), flt(price, 2)
 	if not (item_code and price_list and price > 0):
 		return
+	if frappe.db.get_value("Item", item_code, "has_variants"):
+		return  # only the variants of a template have prices
 	names = frappe.get_all(
 		"Item Price",
 		filters={"item_code": item_code, "price_list": price_list, "customer": ["is", "not set"]},

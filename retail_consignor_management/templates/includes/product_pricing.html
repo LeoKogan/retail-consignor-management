@@ -1,15 +1,15 @@
 {# Discount and rate of one product. Expects `view`, `rate`, `overall_rate` and `full_price`. #}
 {% set share_owner = "the consignor" if is_staff else "you" %}
 {% if can_discount %}
-<div class="cx-card" id="product-pricing" data-product="{{ view.name | e }}" data-price="{{ full_price }}" data-rate="{{ rate }}">
+<div class="cx-card" id="product-pricing" data-product="{{ view.name | e }}" data-price="{{ 0 if view.has_variants else full_price }}" data-rate="{{ rate }}">
   <h4>Discount</h4>
-  <p class="cx-muted">The discount is applied to the product, and it sells at the new price. Each sale is then split at the agreed rate: {{ "%g" | format(rate) }}% to {{ share_owner }} and {{ "%g" | format(100 - rate) }}% to the store.</p>
+  <p class="cx-muted">The discount is applied to {{ "every variant of the product, and each" if view.has_variants else "the product, and it" }} sells at the new price. Each sale is then split at the agreed rate{% if view.has_variants %} of the variant{% endif %}: {{ "%g" | format(rate) }}% to {{ share_owner }} and {{ "%g" | format(100 - rate) }}% to the store{% if view.has_variants %}, unless a variant has its own rate{% endif %}.</p>
   {% if view.use_manual_pricing and view.discount_percent %}
-  <p>Now: <strong>{{ "%g" | format(view.discount_percent) }}% off</strong>, selling at <strong>${{ "%.2f" | format(view.product_sell_price or 0) }}</strong> instead of ${{ "%.2f" | format(full_price) }}{% if view.manual_discount_expiry %} until {{ frappe.utils.formatdate(view.manual_discount_expiry, "medium") }}{% endif %}.</p>
+  <p>Now: <strong>{{ "%g" | format(view.discount_percent) }}% off</strong>{% if not view.has_variants %}, selling at <strong>${{ "%.2f" | format(view.product_sell_price or 0) }}</strong> instead of ${{ "%.2f" | format(full_price) }}{% endif %}{% if view.manual_discount_expiry %} until {{ frappe.utils.formatdate(view.manual_discount_expiry, "medium") }}{% endif %}.</p>
   {% endif %}
   {% if view.discount_request %}
   <div class="cx-alert">
-    <strong>{{ "%g" | format(view.discount_request) }}% discount waiting for approval</strong>: ${{ "%.2f" | format(full_price * (1 - view.discount_request / 100)) }}{% if view.discount_request_expiry %} until {{ frappe.utils.formatdate(view.discount_request_expiry, "medium") }}{% endif %}. Until it is approved, the product sells at ${{ "%.2f" | format(view.product_sell_price or 0) }}.
+    <strong>{{ "%g" | format(view.discount_request) }}% discount waiting for approval</strong>{% if not view.has_variants %}: ${{ "%.2f" | format(full_price * (1 - view.discount_request / 100)) }}{% endif %}{% if view.discount_request_expiry %} until {{ frappe.utils.formatdate(view.discount_request_expiry, "medium") }}{% endif %}. Until it is approved, {% if view.has_variants %}prices stay as they are{% else %}the product sells at ${{ "%.2f" | format(view.product_sell_price or 0) }}{% endif %}.
     <div class="cx-actions">
       {% if is_manager %}
       <button class="cx-btn" type="button" data-discount="approve">Approve discount</button>
@@ -34,8 +34,8 @@
 {% endif %}
 {% if can_set_rate %}
 <div class="cx-card">
-  <h4>Consignor rate for this product</h4>
-  <p class="cx-muted">The consignor's share of each sale. It applies to new sales only. Leave it blank to use the overall rate of {{ "%g" | format(overall_rate) }}%.</p>
+  <h4>Consignor rate for this {{ "variant" if view.variant_of else "product" }}</h4>
+  <p class="cx-muted">The consignor's share of each sale. It applies to new sales only. {% if view.has_variants %}Variants use it unless they have their own. {% endif %}Leave it blank to use the {{ "product's" if view.variant_of else "overall" }} rate of {{ "%g" | format(overall_rate) }}%.</p>
   <form id="rate-form" class="cx-filters">
     <label>Rate % <input name="rate" type="number" min="1.01" max="100" step="0.01" value="{{ "%g" | format(view.consignor_rate) if view.consignor_rate else "" }}" placeholder="{{ "%g" | format(overall_rate) }}"></label>
     <button class="cx-btn" type="submit">Save rate</button>
@@ -56,7 +56,7 @@ frappe.ready(function(){
     var price=Number(card.dataset.price), rate=Number(card.dataset.rate);
     form.percent.addEventListener("input", function(){
       var percent=Number(form.percent.value), text="";
-      if(percent>0 && percent<100){
+      if(price && percent>0 && percent<100){
         var sale=Math.round(price*(100-percent))/100, share=Math.round(sale*rate)/100;
         text="New price $"+sale.toFixed(2)+": $"+share.toFixed(2)+" to {{ share_owner }}, $"+(sale-share).toFixed(2)+" to the store.";
       }

@@ -8,6 +8,13 @@ from frappe.utils import flt
 
 from retail_consignor_management.permissions import is_consignment_manager, is_manager
 from retail_consignor_management.pricing import apply_manual_price, sync_item_price
+from retail_consignor_management.variants import (
+	decide_waiting_variants,
+	get_barcode,
+	get_item_attributes,
+	is_ean,
+	validate_variants,
+)
 
 PENDING = "Pending Manager Approval"
 # Consignors can edit their own products, but not these fields.
@@ -34,6 +41,7 @@ class ConsignorProduct(Document):
 	def validate(self):
 		check_rate_change(self)
 		check_manager_changes(self)
+		validate_variants(self)
 		if not 0 <= flt(self.discount_request) < 100:
 			frappe.throw(_("The discount must be more than 0% and less than 100%."))
 		# Default units come from ERPNext's setup wizard; drop them if the site lacks them.
@@ -60,6 +68,8 @@ class ConsignorProduct(Document):
 		"""Auto-create Item when product is approved."""
 		if self.has_value_changed("approval_status") and self.approval_status == "Approved":
 			self.create_item()
+		if self.has_variants and self.has_value_changed("approval_status") and self.approval_status != PENDING:
+			decide_waiting_variants(self)
 		# A product being linked to an existing Item for the first time keeps that Item's price.
 		before = self.get_doc_before_save()
 		if self.approval_status == "Approved" and before and before.get("item"):
@@ -68,11 +78,27 @@ class ConsignorProduct(Document):
 
 	def create_item(self):
 		"""Create an ERPNext Item from this Consignor Product."""
+		template = None
+		if self.variant_of:
+			main = frappe.db.get_value(
+				"Consignor Product", self.variant_of, ["approval_status", "item", "product_image"], as_dict=True
+			)
+			template = main.item
+			if main.approval_status != "Approved" or not template:
+				frappe.throw(_("Approve the product {0} before its variants.").format(self.variant_of))
 		# Check if Item already exists
 		if frappe.db.exists("Item", self.product_sku):
 			existing_item = frappe.get_doc("Item", self.product_sku)
 			# Link it if not already linked
 			if not self.get("item"):
+				if bool(existing_item.has_variants) != bool(self.has_variants) or (
+					self.variant_of and existing_item.variant_of != template
+				):
+					frappe.throw(
+						_("Item {0} already exists in ERPNext with different variant settings. Use another SKU.").format(
+							existing_item.name
+						)
+					)
 				self.db_set("item", existing_item.name, update_modified=False)
 			frappe.msgprint(_("Item {0} already exists and has been linked.").format(self.product_sku))
 			return existing_item.name
@@ -106,9 +132,13 @@ class ConsignorProduct(Document):
 			"include_item_in_manufacturing": 0,
 			"brand": self.brand if self.brand and frappe.db.exists("Brand", self.brand) else None,
 			"description": self.product_description or self.description or self.product_name,
-			"image": self.product_image,
+			"image": self.product_image or (main.product_image if template else None),
 			"has_variants": 1 if self.has_variants else 0,
+			"variant_of": template,
 		})
+		if self.has_variants or template:
+			for row in get_item_attributes(self):
+				item_doc.append("attributes", row)
 
 		# Add weight if specified
 		if self.weight and self.weight_unit:
@@ -116,10 +146,11 @@ class ConsignorProduct(Document):
 			item_doc.weight_uom = self.weight_unit
 
 		# Add barcode if specified
-		if self.product_barcode:
+		barcode = get_barcode(self)
+		if barcode:
 			item_doc.append("barcodes", {
-				"barcode": self.product_barcode,
-				"barcode_type": "EAN",
+				"barcode": barcode,
+				"barcode_type": "EAN" if is_ean(barcode) else "",
 			})
 
 		try:
@@ -143,7 +174,7 @@ class ConsignorProduct(Document):
 	def _create_item_price(self, item_code):
 		"""Create Item Price for the standard selling price list."""
 		price = flt(self.product_sell_price or self.sale_price)
-		if not price:
+		if not price or self.has_variants:  # a template can't have a price
 			return
 
 		# Find the default selling price list

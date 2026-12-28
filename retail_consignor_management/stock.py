@@ -98,6 +98,8 @@ def adjust_product_stock(product, qty_delta):
 	if not product:
 		return
 	doc = frappe.get_doc("Consignor Product", product)
+	if doc.has_variants:
+		frappe.throw(_("{0} has variants. Choose one of its variants instead.").format(doc.product_name or product))
 	new_qty = cint(doc.qty_on_hand or 0) + cint(qty_delta)
 	if new_qty < 0:
 		frappe.throw(_("Stock for {0} cannot go below zero.").format(product))

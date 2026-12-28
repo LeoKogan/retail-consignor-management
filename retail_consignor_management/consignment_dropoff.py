@@ -571,12 +571,18 @@ def _normalise_rate(rate):
 def get_consignor_rate(product):
 	"""Consignor rate in percent for a Consignor Product.
 
-	Order: product-level rate if > 0; otherwise the Store Consignor rate, so a
+	Order: product-level rate if > 0; for a variant, then the rate of its main
+	product; otherwise the Store Consignor rate, so a
 	consignor explicitly kept at 0% stays 0%; otherwise the 50% default.
 	"""
 	product_rate = _normalise_rate(product.get("consignor_rate"))
 	if product_rate > 0:
 		return product_rate
+
+	if product.get("variant_of"):
+		main_rate = _normalise_rate(frappe.db.get_value("Consignor Product", product.variant_of, "consignor_rate"))
+		if main_rate > 0:
+			return main_rate
 
 	if product.get("email_id") and frappe.db.exists("Store Consignor", product.email_id):
 		consignor_rate = frappe.db.get_value("Store Consignor", product.email_id, "consignor_rate")

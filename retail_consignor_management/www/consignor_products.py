@@ -3,6 +3,7 @@ import frappe
 from frappe.utils import flt
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
+from retail_consignor_management.variants import get_options
 from retail_consignor_management.permissions import is_staff
 
 
@@ -18,7 +19,10 @@ def get_context(context):
             frappe.throw("Not permitted", frappe.PermissionError)
         context.view = doc
         context.rate = get_consignor_rate(doc)
-        context.overall_rate = get_consignor_rate(frappe._dict(email_id=doc.email_id))
+        context.overall_rate = get_consignor_rate(frappe._dict(email_id=doc.email_id, variant_of=doc.variant_of))
+        context.options = list(get_options(doc))
+        context.variants = get_variant_rows(doc.name) if doc.has_variants else []
+        context.main_name = doc.variant_of and frappe.db.get_value("Consignor Product", doc.variant_of, "product_name")
         context.full_price = flt(doc.original_price) or flt(doc.product_sell_price) or flt(doc.sale_price)
         context.can_discount = context.is_manager or not context.is_staff
         photos = []
@@ -32,9 +36,13 @@ def get_context(context):
                 continue
             photos.append({"image": url, "caption": row.caption or "", "is_main": False})
             seen.add(url)
+        if not photos and doc.variant_of:
+            image = frappe.db.get_value("Consignor Product", doc.variant_of, "product_image")
+            photos = [{"image": image, "caption": "Main", "is_main": True}] if image else []
         context.photos = photos
     else:
-        filters = {"email_id": consignor} if consignor else {}
+        # Variants are listed on the page of their main product.
+        filters = {"email_id": consignor, "variant_of": ["is", "not set"]}
         context.products = (
             frappe.get_all(
                 "Consignor Product",
@@ -50,6 +58,7 @@ def get_context(context):
                     "original_price",
                     "discount_percent",
                     "discount_request",
+                    "has_variants",
                     "qty_on_hand",
                     "quantity_in_stock",
                     "approval_status",
@@ -64,3 +73,41 @@ def get_context(context):
         )
         for product in context.products:
             product.rate = get_consignor_rate(product)
+            if product.has_variants:
+                product.update(summarise_variants(get_variant_rows(product.name)))
+
+
+def get_variant_rows(product):
+    rows = frappe.get_all(
+        "Consignor Product",
+        filters={"variant_of": product},
+        fields=["name", "email_id", "variant_of", "consignor_rate", "product_sku", "product_sell_price", "original_price",
+                "discount_percent", "discount_request", "qty_on_hand", "approval_status"],
+        order_by="creation asc, name asc",
+        limit_page_length=0,
+    )
+    for row in rows:
+        row.rate = get_consignor_rate(row)
+        row.options = " / ".join(
+            frappe.get_all(
+                "Consignor Product Option",
+                filters={"parent": row.name, "parenttype": "Consignor Product"},
+                order_by="idx asc",
+                pluck="option_value",
+            )
+        )
+    return rows
+
+
+def summarise_variants(rows):
+    """What the product list shows for a product with variants."""
+    prices, rates = [flt(r.product_sell_price) for r in rows], [flt(r.rate) for r in rows]
+    summary = {
+        "variant_count": len(rows),
+        "variants_waiting": len([r for r in rows if r.approval_status == "Pending Manager Approval"]),
+        "qty_on_hand": sum(flt(r.qty_on_hand) for r in rows),
+        "discount_request": max([flt(r.discount_request) for r in rows], default=0),
+    }
+    if rows:
+        summary.update(lowest=min(prices), highest=max(prices), lowest_rate=min(rates), highest_rate=max(rates))
+    return summary

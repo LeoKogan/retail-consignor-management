@@ -9,6 +9,7 @@ from frappe.utils import nowdate, flt, cint, getdate
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_consignment_manager, is_associate
 from retail_consignor_management.stock import assert_no_pending_returns, has_pending_returns, adjust_product_stock, create_ledger_entry
+from retail_consignor_management.variants import create_variant, get_variants
 
 
 def _cache_key():
@@ -143,7 +144,11 @@ def create_portal_user(store_consignor, email=None, send_welcome=1):
 
 
 @frappe.whitelist()
-def create_product(product_name, product_sku=None, sale_price=None, retail_price=None, description=None):
+def create_product(
+	product_name, product_sku=None, sale_price=None, retail_price=None, description=None,
+	barcode=None, options=None, variants=None,
+):
+	"""Create a product, with its variants if it has options. Everything waits for approval."""
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -165,6 +170,11 @@ def create_product(product_name, product_sku=None, sale_price=None, retail_price
 		as_dict=True,
 	)
 	brand = _default_brand_for_consignor(consignor)
+	options, variants = frappe.parse_json(options) or [], frappe.parse_json(variants) or []
+	if options and not variants:
+		frappe.throw(_("Add at least one variant."))
+	if len(variants) > MAX_VARIANTS:
+		frappe.throw(_("A product can have up to {0} variants at once.").format(MAX_VARIANTS))
 	# desc validated above
 	doc = frappe.get_doc({
 		"doctype": "Consignor Product",
@@ -183,9 +193,46 @@ def create_product(product_name, product_sku=None, sale_price=None, retail_price
 		"approval_status": "Pending Manager Approval",
 		"status": "Pending Manager Approval",
 		"active": 0,
+		"product_barcode": (barcode or "").strip() or None if not options else None,
+		"has_variants": 1 if options else 0,
+		"variant_options": [{"option_name": name} for name in options],
 	})
 	doc.insert()
+	for row in variants if options else []:
+		_add_variant(doc, row)
 	return {"name": doc.name, "approval_status": doc.approval_status}
+
+
+MAX_VARIANTS = 100
+
+
+def _add_variant(main, row):
+	sku, barcode = (row.get("sku") or "").strip(), (row.get("barcode") or "").strip()
+	if not sku:
+		frappe.throw(_("Each variant needs its own SKU."))
+	if frappe.db.exists("Consignor Product", sku):
+		frappe.throw(_("SKU {0} is already used.").format(sku))
+	if flt(row.get("price")) <= 0:
+		frappe.throw(_("Give variant {0} a price above zero.").format(sku))
+	if barcode and (
+		frappe.db.exists("Consignor Product", {"product_barcode": barcode})
+		or frappe.db.exists("Item Barcode", {"barcode": barcode})
+	):
+		frappe.throw(_("Barcode {0} is already used.").format(barcode))
+	return create_variant(main, row.get("values"), sku, flt(row.get("price"), 2), barcode)
+
+
+@frappe.whitelist(methods=["POST"])
+def add_variant(product, values, sku, price, barcode=None):
+	"""Add a variant to an existing product with variants."""
+	doc = _get_product(product)
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only consignors and managers can add variants."), frappe.PermissionError)
+	if not doc.has_variants:
+		frappe.throw(_("{0} has no variants.").format(doc.product_name))
+	values = frappe.parse_json(values)
+	variant = _add_variant(doc, {"values": values, "sku": sku, "price": price, "barcode": barcode})
+	return {"name": variant.name, "approval_status": variant.approval_status}
 
 
 @frappe.whitelist()
@@ -257,6 +304,11 @@ def _get_product(product):
 	return doc
 
 
+def _with_variants(doc):
+	"""A discount on a main product is for all its variants."""
+	return [doc, *(get_variants(doc.name) if doc.has_variants else [])]
+
+
 def _apply_discount(doc, percent, expiry):
 	doc.use_manual_pricing = 1
 	doc.manual_price_override = 0
@@ -276,11 +328,12 @@ def set_product_discount(product, percent, expiry=None):
 		frappe.throw(_("The discount must be more than 0% and less than 100%."))
 	if expiry and getdate(expiry) < getdate(nowdate()):
 		frappe.throw(_("The last day of the discount can't be in the past."))
-	if is_manager():
-		_apply_discount(doc, percent, expiry)
-	else:
-		doc.discount_request, doc.discount_request_expiry = percent, expiry
-	doc.save()
+	for each in _with_variants(doc):
+		if is_manager():
+			_apply_discount(each, percent, expiry)
+		else:
+			each.discount_request, each.discount_request_expiry = percent, expiry
+		each.save()
 	return {"name": doc.name, "applied": is_manager(), "price": doc.product_sell_price}
 
 
@@ -292,15 +345,18 @@ def respond_to_discount(product, action):
 	doc = _get_product(product)
 	if not flt(doc.discount_request):
 		frappe.throw(_("There is no discount waiting for approval."))
-	if action == "approve":
-		if doc.discount_request_expiry and getdate(doc.discount_request_expiry) < getdate(nowdate()):
-			frappe.throw(_("The requested last day has passed. Decline it, or set a new discount."))
-		_apply_discount(doc, flt(doc.discount_request), doc.discount_request_expiry)
-	elif action == "decline":
-		doc.discount_request, doc.discount_request_expiry = 0, None
-	else:
+	if action not in ("approve", "decline"):
 		frappe.throw(_("Invalid action"))
-	doc.save()
+	for each in _with_variants(doc):
+		if not flt(each.discount_request):
+			continue
+		if action == "approve":
+			if each.discount_request_expiry and getdate(each.discount_request_expiry) < getdate(nowdate()):
+				frappe.throw(_("The requested last day has passed. Decline it, or set a new discount."))
+			_apply_discount(each, flt(each.discount_request), each.discount_request_expiry)
+		else:
+			each.discount_request, each.discount_request_expiry = 0, None
+		each.save()
 	return {"name": doc.name, "price": doc.product_sell_price}
 
 
@@ -308,13 +364,14 @@ def respond_to_discount(product, action):
 def end_product_discount(product):
 	"""Manager: go back to the original price. Consignor: withdraw a request."""
 	doc = _get_product(product)
-	if is_manager():
-		doc.use_manual_pricing = doc.manual_price_override = doc.manual_discount_percent = 0
-		doc.manual_discount_expiry = None
-	elif is_staff():
+	if is_staff() and not is_manager():
 		frappe.throw(_("Only consignors and managers can discount a product."), frappe.PermissionError)
-	doc.discount_request, doc.discount_request_expiry = 0, None
-	doc.save()
+	for each in _with_variants(doc):
+		if is_manager():
+			each.use_manual_pricing = each.manual_price_override = each.manual_discount_percent = 0
+			each.manual_discount_expiry = None
+		each.discount_request, each.discount_request_expiry = 0, None
+		each.save()
 	return {"name": doc.name, "price": doc.product_sell_price}
 
 

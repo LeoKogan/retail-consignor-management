@@ -108,13 +108,15 @@ class ConsignorDropoff(Document):
 			prod = frappe.db.get_value(
 				"Consignor Product",
 				row.product,
-				["email_id", "approval_status", "product_name"],
+				["email_id", "approval_status", "product_name", "has_variants"],
 				as_dict=True,
 			)
 			if not prod:
 				frappe.throw(_("Product {0} not found").format(row.product))
 			if prod.email_id != self.consignor:
 				frappe.throw(_("Product {0} does not belong to this consignor").format(row.product))
+			if prod.has_variants:
+				frappe.throw(_("{0} has variants. Choose one of its variants instead.").format(row.product))
 			if (prod.approval_status or "") != "Approved":
 				frappe.throw(
 					_("Only Approved products can be dropped off. {0} is {1}.").format(

@@ -52,15 +52,19 @@ Import the files in this order. Parent rows come first; extra child-table rows l
 | 12 | `12_consignor_payout.csv` | Consignor Payout | No (leave Draft) |
 | 13 | `13_consignor_return.csv` | Consignor Return | No |
 | 14 | `14_consignor_applicant.csv` | Consignor Applicant | No |
+| 15 | `15_consignor_product_with_variants.csv` | Consignor Product | No |
+| 16 | `16_consignor_product_variant.csv` | Consignor Product | No |
 
 `05_item.csv` includes one **Item Defaults** child row per Item (`Company (Item Defaults)`, `Default Warehouse (Item Defaults)`).
 
-`08_consignor_dropoff.csv`, `11_consignor_sales_report.csv`, and `13_consignor_return.csv` use Frappe child-table headers such as `Product (Items)` and blank parent columns on later child rows.
+`08_consignor_dropoff.csv`, `11_consignor_sales_report.csv`, `13_consignor_return.csv`, `15_consignor_product_with_variants.csv`, and `16_consignor_product_variant.csv` use Frappe child-table headers such as `Product (Items)` and blank parent columns on later child rows.
 
 ## After import
 
 - Store Consignor `04` links portal user `consignor@craftedgoods.ca`. Sign in at `/login` to open `/consignor/home`.
 - Products `TESTC-001` through `TESTC-004` are **Approved**. `TESTC-005` stays **Pending Manager Approval** so approval can be tested.
+- `TESTC-003` has its own consignor rate of 60%. The other products leave the rate at 0, so they use the consignor's overall rate of 50%.
+- `TESTC-RING` has three variants by size and metal. Approve `TESTC-RING` to approve its variants with it; this creates the ERPNext template Item, its variant Items and their prices. `TESTC-RING-M-GOLD` has its own 60% rate.
 - Drop-offs `DROP-2026-00001`, `DROP-2026-00002`, and `DROP-2026-00003` are **Received** drafts, because the first workflow state sets their status. Leave **Submit After Importing** unchecked so they stay drafts.
 - Return `RET-2026-00001` is **Approved** and creates a Consignor Adjustment on save. Return `RET-2026-00002` is **Pending Approval**. Before importing file 13, approve `DROP-2026-00001` in Desk, or the approved return fails because there is no stock to return. The imported IDs do not advance the numbering: set the current value of `DROP-2026-` to 3 and `RET-2026-` to 2 in **Document Naming Settings**, or new records fail with "already exists". While `RET-2026-00002` is pending, new drop-offs and drop-off approvals for this consignor are blocked. Approve or reject it as a Consignor Manager to continue.
 - Payout `PAY-consignor@craftedgoods.ca--0001` stays **Draft**. Check **Submit After Importing** only if you want the payout submitted (that deducts the consignor account balance).

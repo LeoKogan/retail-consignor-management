@@ -20,7 +20,7 @@
     <label>Name</label><input name="product_name" value="{{ (product.product_name or '') | e }}" required>
     <label>SKU</label><input name="product_sku" value="{{ (product.product_sku or '') | e }}" disabled>
     <p class="cx-muted">SKU cannot be changed after creation.</p>
-    <label>Retail price</label><input name="retail_price" type="number" step="0.01" min="0" value="{{ product.sale_price or product.product_sell_price or 0 }}" required>
+    <label>{{ "Starting price for new variants" if product.has_variants else "Retail price" }}</label><input name="retail_price" type="number" step="0.01" min="0" value="{{ product.sale_price or product.product_sell_price or 0 }}" required>
     <label>Description</label><textarea name="description" rows="4" required>{{ (product.description or product.product_description or '') | e }}</textarea>
 
     {% if photos %}

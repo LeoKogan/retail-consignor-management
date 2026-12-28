@@ -19,6 +19,18 @@
     <label>Name</label><input name="product_name" required>
     <label>SKU</label><input name="product_sku" required>
     <label>Retail price</label><input name="retail_price" type="number" step="0.01" min="0" required>
+    <div id="single-barcode"><label>Barcode (optional)</label><input name="barcode" maxlength="140"></div>
+    <label class="cx-check"><input type="checkbox" id="has-variants"> This product comes in sizes, colours or other options</label>
+    <div id="variants" class="cx-import" hidden>
+      <p class="cx-muted">Name each option and list its values, separated by commas. Every combination becomes a variant with its own SKU, price, barcode and stock.</p>
+      <div id="option-rows"></div>
+      <p><button type="button" class="cx-btn cx-btn-secondary" id="add-option">+ Add option</button></p>
+      <div class="cx-table-wrap" id="variant-table" hidden><table class="cx-table">
+        <thead><tr><th>Variant</th><th>SKU</th><th style="width:120px">Price</th><th>Barcode (optional)</th><th style="width:90px"></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p id="variant-note" class="cx-muted" aria-live="polite"></p>
+    </div>
     <label>Description</label><textarea name="description" rows="4" required></textarea>
     <label>Pictures</label>
     <input id="product-photos" name="photos" type="file" accept="image/*" multiple>
@@ -96,12 +108,93 @@
     });
   }
 
+  // Variants: every combination of the option values, keeping what was already typed.
+  var MAX_VARIANTS=100, removed={}, typed={};
+  function byId(id){ return document.getElementById(id); }
+  function hasVariants(){ return byId("has-variants").checked; }
+  function addOption(){
+    var row=document.createElement("div");
+    row.className="cx-filters";
+    row.innerHTML='<label>Option <input class="option-name" maxlength="60" placeholder="Size"></label>'+
+      '<label style="flex-grow:3">Values <input class="option-values" placeholder="Small, Medium, Large"></label>'+
+      '<button type="button" class="cx-btn cx-btn-secondary">Remove</button>';
+    row.querySelector("button").addEventListener("click", function(){ row.remove(); drawVariants(); });
+    row.querySelectorAll("input").forEach(function(i){ i.addEventListener("change", drawVariants); });
+    byId("option-rows").appendChild(row);
+  }
+  function readOptions(){
+    var options=[];
+    byId("option-rows").querySelectorAll(".cx-filters").forEach(function(row){
+      var seen={}, values=row.querySelector(".option-values").value.split(",").map(function(v){ return v.trim(); })
+        .filter(function(v){ var k=v.toLowerCase(); if(!v || seen[k]) return false; return seen[k]=true; });
+      var name=row.querySelector(".option-name").value.trim();
+      if(name && values.length) options.push({name:name, values:values});
+    });
+    return options;
+  }
+  function keepTyped(){
+    byId("variant-table").querySelectorAll("tbody tr").forEach(function(tr){
+      typed[tr.dataset.key]=Array.prototype.map.call(tr.querySelectorAll("input"), function(i){ return {value:i.value, auto:i.dataset.auto===i.value}; });
+    });
+  }
+  function drawVariants(){
+    keepTyped();
+    var form=byId("new-product"), options=readOptions(), tbody=byId("variant-table").querySelector("tbody"), combos=options.length ? [[]] : [];
+    options.forEach(function(o){
+      var next=[];
+      combos.forEach(function(c){ o.values.forEach(function(v){ if(next.length<=MAX_VARIANTS) next.push(c.concat(v)); }); });
+      combos=next;
+    });
+    tbody.innerHTML="";
+    var tooMany=combos.length>MAX_VARIANTS;
+    byId("variant-note").textContent=tooMany ? "That makes more than "+MAX_VARIANTS+" variants. Use fewer values." : "";
+    combos=tooMany ? [] : combos.filter(function(c){ return !removed[JSON.stringify(c)]; });
+    byId("variant-table").hidden=!combos.length;
+    combos.forEach(function(values){
+      var key=JSON.stringify(values), tr=document.createElement("tr");
+      tr.dataset.key=key;
+      tr.innerHTML='<td></td><td><input required maxlength="140" aria-label="SKU"></td><td><input type="number" min="0.01" step="0.01" required aria-label="Price"></td>'+
+        '<td><input maxlength="140" aria-label="Barcode"></td><td><button type="button" class="cx-btn cx-btn-secondary">Remove</button></td>';
+      tr.firstChild.textContent=values.join(" / ");
+      var base=form.product_sku.value.trim();
+      var auto=[base ? [base].concat(values).join("-").toUpperCase().replace(/\s+/g, "-") : "", form.retail_price.value, ""];
+      tr.querySelectorAll("input").forEach(function(input, i){
+        var old=(typed[key]||[])[i];
+        input.dataset.auto=auto[i];
+        input.value=old && !old.auto ? old.value : auto[i];
+      });
+      tr.querySelector("button").addEventListener("click", function(){ removed[key]=true; drawVariants(); });
+      tbody.appendChild(tr);
+    });
+  }
+  function readVariants(){
+    return Array.prototype.map.call(byId("variant-table").querySelectorAll("tbody tr"), function(tr){
+      var inputs=tr.querySelectorAll("input");
+      return {values:JSON.parse(tr.dataset.key), sku:inputs[0].value.trim(), price:inputs[1].value, barcode:inputs[2].value.trim()};
+    });
+  }
+  byId("has-variants").addEventListener("change", function(){
+    byId("variants").hidden=!hasVariants();
+    byId("single-barcode").hidden=hasVariants();
+    if(hasVariants() && !byId("option-rows").children.length) addOption();
+    if(!hasVariants()){ byId("option-rows").innerHTML=""; removed={}; }
+    drawVariants();
+  });
+  byId("add-option").addEventListener("click", addOption);
+  ["product_sku", "retail_price"].forEach(function(name){ byId("new-product")[name].addEventListener("change", drawVariants); });
+
   frappe.ready(function(){
     var form=document.getElementById("new-product");
     var statusEl=document.getElementById("upload-status");
     var btn=document.getElementById("save-product");
     form.addEventListener("submit", function(e){
       e.preventDefault();
+      var options=[], variants=[];
+      if(hasVariants()){
+        options=readOptions().map(function(o){ return o.name; });
+        variants=readVariants();
+        if(!variants.length){ frappe.msgprint("Name an option and list its values, or untick the box."); return; }
+      }
       btn.disabled=true;
       statusEl.style.display="block";
       statusEl.textContent="Saving product…";
@@ -112,7 +205,10 @@
           product_sku:form.product_sku.value,
           retail_price:form.retail_price.value,
           sale_price:form.retail_price.value,
-          description:form.description.value
+          description:form.description.value,
+          barcode:form.barcode.value,
+          options:JSON.stringify(options),
+          variants:JSON.stringify(variants)
         },
         callback:function(r){
           if(!(r.message && r.message.name)){

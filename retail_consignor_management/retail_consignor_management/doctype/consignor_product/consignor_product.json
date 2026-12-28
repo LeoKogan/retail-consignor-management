@@ -11,6 +11,8 @@
   "product_section",
   "product_name",
   "has_variants",
+  "variant_of",
+  "variant_options",
   "consignor_code",
   "product_sku",
   "original_price",
@@ -283,7 +285,27 @@
    "default": "0",
    "fieldname": "has_variants",
    "fieldtype": "Check",
-   "label": "Has Variants"
+   "label": "Has Variants",
+   "description": "This product comes in sizes, colours or other options. Each variant is its own product, with its own SKU, price and stock.",
+   "depends_on": "eval:!doc.variant_of"
+  },
+  {
+   "fieldname": "variant_of",
+   "fieldtype": "Link",
+   "label": "Variant Of",
+   "options": "Consignor Product",
+   "search_index": 1,
+   "in_standard_filter": 1,
+   "set_only_once": 1,
+   "depends_on": "eval:!doc.has_variants"
+  },
+  {
+   "fieldname": "variant_options",
+   "fieldtype": "Table",
+   "label": "Options",
+   "options": "Consignor Product Option",
+   "depends_on": "eval:doc.has_variants || doc.variant_of",
+   "description": "On the main product, list the option names. On a variant, give its value for each option."
   },
   {
    "fieldname": "weight_section",
@@ -524,7 +546,7 @@
  "image_field": "product_image",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 21:30:00.000000",
+ "modified": "2026-12-28 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Product",

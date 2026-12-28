@@ -22,7 +22,7 @@ def get_context(context):
     if not context.detail_mode:
         context.products = frappe.get_all(
             "Consignor Product",
-            filters={"email_id": consignor},
+            filters={"email_id": consignor, "has_variants": 0},
             fields=["name", "product_name", "product_sku", "qty_on_hand"],
             order_by="product_name asc",
             limit_page_length=0,

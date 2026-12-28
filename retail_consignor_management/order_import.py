@@ -70,7 +70,7 @@ def match_rows(rows, consignor, order_type):
 		for p in frappe.get_all(
 			"Consignor Product",
 			filters={"email_id": consignor},
-			fields=["name", "product_sku", "product_name", "approval_status", "qty_on_hand"],
+			fields=["name", "product_sku", "product_name", "approval_status", "qty_on_hand", "has_variants"],
 			limit_page_length=0,
 		)
 	}
@@ -87,6 +87,9 @@ def match_rows(rows, consignor, order_type):
 		product = products.get(sku.lower())
 		if not product:
 			errors.append(_("Row {0}: SKU {1} is not one of this consignor's products.").format(number, sku))
+			continue
+		if product.has_variants:
+			errors.append(_("Row {0}: {1} has variants. Use the SKU of the variant.").format(number, sku))
 			continue
 		if order_type == "Dropoff" and product.approval_status != "Approved":
 			errors.append(_("Row {0}: SKU {1} is not approved yet.").format(number, sku))
