@@ -16,7 +16,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (!(path.indexOf("/consignor") === 0)) return;
     var brand = document.querySelector(".navbar-brand");
     if (brand && /label\s*creator/i.test((brand.textContent || "").trim())) {
-      brand.textContent = "Crafted";
+      brand.textContent = "Consignor Portal";
       brand.setAttribute("href", "/consignor/home");
     }
   } catch (e) {}

@@ -406,7 +406,7 @@ def create_inventory_adjustment(items, notes=None, posting_date=None):
 
 
 def update_website_context(context):
-	"""Website portals (employees + consignors): Crafted brand, not Label Creator."""
+	"""Website portals (employees + consignors): Use site brand, not Label Creator."""
 	path = ""
 	try:
 		path = frappe.request.path or ""
@@ -414,7 +414,7 @@ def update_website_context(context):
 		path = ""
 	if not (path == "/consignor" or path.startswith("/consignor/") or path.startswith("/consignor-")):
 		return
-	context["brand_html"] = "Crafted"
+	context["brand_html"] = frappe.db.get_single_value("Website Settings", "app_name") or "Consignor"
 	# Top-bar "Products" from Website Settings is shop chrome — hide on portals
 	context["top_bar_items"] = [
 		i for i in (context.get("top_bar_items") or [])

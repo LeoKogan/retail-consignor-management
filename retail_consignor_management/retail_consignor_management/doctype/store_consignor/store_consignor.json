@@ -381,7 +381,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Contract Status",
-   "options": "New\nDoing Business\nLeaving Selling Stock\nLeaving Return Stock\nLeft CRAFTED\nOn Hold",
+   "options": "New\nDoing Business\nLeaving Selling Stock\nLeaving Return Stock\nTerminated\nOn Hold",
    "reqd": 1,
    "sort_options": 1
   },
@@ -391,7 +391,7 @@
    "label": "Contract Start Date"
   },
   {
-   "depends_on": "eval:doc.contract_status == \"Left CRAFTED\";\n",
+   "depends_on": "eval:doc.contract_status == \"Terminated\"",
    "fieldname": "contract_end_date",
    "fieldtype": "Date",
    "label": "Contract End Date"
@@ -419,7 +419,7 @@
    "description": "Write here something if you need immediate action on this Consignor",
    "fieldname": "crafted_action",
    "fieldtype": "Long Text",
-   "label": "CRAFTED ACTIONS"
+   "label": "Action Notes"
   },
   {
    "fieldname": "vend_integration_tab",
