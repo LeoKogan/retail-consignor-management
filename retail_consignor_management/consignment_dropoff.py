@@ -319,6 +319,8 @@ WORKFLOWS = (
 		"name": "Consignor Dropoff Workflow",
 		"doctype": "Consignor Dropoff",
 		"initial": "Received",
+		"editors": DRAFT_EDITOR_ROLES,
+		"approvers": APPROVER_ROLES,
 		"states": (
 			("Received", "0", "Received"),
 			("Approved", "1", "Approved"),
@@ -335,6 +337,8 @@ WORKFLOWS = (
 		"name": "Consignor Return Workflow",
 		"doctype": "Consignor Adjustment",
 		"initial": "Prepared",
+		"editors": ("Consignor Manager",),
+		"approvers": ("Consignor Manager", "System Manager"),
 		"states": (
 			("Prepared", "0", "Prepared"),
 			("Approved", "1", "Approved"),
@@ -375,7 +379,7 @@ def ensure_workflows():
 
 		transitions = []
 		for action, state, nxt in spec["transitions"]:
-			for role in APPROVER_ROLES:
+			for role in spec["approvers"]:
 				transitions.append(
 					{
 						"state": state,
@@ -405,7 +409,7 @@ def ensure_workflows():
 					}
 					for state, docstatus, status in spec["states"]
 					# Frappe allows one editing role per row, so drafts get a row for each role.
-					for role in (DRAFT_EDITOR_ROLES if docstatus == "0" else ("Consignor Manager",))
+					for role in (spec["editors"] if docstatus == "0" else ("Consignor Manager",))
 				],
 				"transitions": transitions,
 			}
@@ -413,50 +417,62 @@ def ensure_workflows():
 
 
 def update_workflow_roles():
-	"""Bring workflows this app created earlier up to date.
+	"""Bring the roles on workflows this app created earlier up to date.
 
-	Store Managers get the Consignor Manager transitions, and every staff role can
-	edit drafts. Other workflows are left alone.
+	Roles this app doesn't manage, and other workflows, are left alone.
 	"""
+	managed = set(APPROVER_ROLES)
 	for spec in WORKFLOWS:
 		if not frappe.db.exists("Workflow", spec["name"]):
 			continue
 		workflow = frappe.get_doc("Workflow", spec["name"])
-		existing = {(t.state, t.action, t.next_state) for t in workflow.transitions if t.allowed == STORE_MANAGER_ROLE}
-		missing = [
-			t
-			for t in workflow.transitions
-			if t.allowed == "Consignor Manager" and (t.state, t.action, t.next_state) not in existing
-		]
-		for t in missing:
-			workflow.append(
-				"transitions",
-				{
-					"state": t.state,
-					"action": t.action,
-					"next_state": t.next_state,
-					"allowed": STORE_MANAGER_ROLE,
-					"allow_self_approval": t.allow_self_approval,
-					"condition": t.condition,
-				},
-			)
-		editors = {s.allow_edit for s in workflow.states if s.state == spec["initial"]}
 		draft = next((s for s in workflow.states if s.state == spec["initial"]), None)
-		new_editors = [r for r in DRAFT_EDITOR_ROLES if draft and r not in editors]
-		for role in new_editors:
-			workflow.append(
-				"states",
-				{
-					"state": draft.state,
-					"doc_status": draft.doc_status,
-					"allow_edit": role,
-					"update_field": draft.update_field,
-					"update_value": draft.update_value,
-					"send_email": draft.send_email,
-				},
-			)
-		if missing or new_editors:
+		if not draft:
+			continue
+		draft = {
+			f: draft.get(f)
+			for f in ("state", "doc_status", "update_field", "update_value", "send_email")
+		}
+		before = _workflow_roles(workflow)
+
+		def removed(role, allowed):
+			return role in managed and role not in allowed
+
+		states = [
+			s for s in workflow.states
+			if not (s.state == spec["initial"] and removed(s.allow_edit, spec["editors"]))
+		]
+		transitions = [t for t in workflow.transitions if not removed(t.allowed, spec["approvers"])]
+		workflow.set("states", states)
+		workflow.set("transitions", transitions)
+		editors = {s.allow_edit for s in states if s.state == spec["initial"]}
+		for role in spec["editors"]:
+			if role not in editors:
+				workflow.append("states", {**draft, "allow_edit": role})
+		existing = {(t.state, t.action, t.next_state, t.allowed) for t in transitions}
+		for t in [t for t in transitions if t.allowed == "Consignor Manager"]:
+			for role in spec["approvers"]:
+				if (t.state, t.action, t.next_state, role) not in existing:
+					workflow.append(
+						"transitions",
+						{
+							"state": t.state,
+							"action": t.action,
+							"next_state": t.next_state,
+							"allowed": role,
+							"allow_self_approval": t.allow_self_approval,
+							"condition": t.condition,
+						},
+					)
+		if _workflow_roles(workflow) != before:
 			workflow.save(ignore_permissions=True)
+
+
+def _workflow_roles(workflow):
+	return (
+		{(s.state, s.allow_edit) for s in workflow.states},
+		{(t.state, t.action, t.next_state, t.allowed) for t in workflow.transitions},
+	)
 
 
 def ensure_store_staff_role(assign_users=False):

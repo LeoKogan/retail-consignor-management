@@ -1,8 +1,8 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "includes/portal_style.html" ignore missing %}
+{% include "templates/includes/portal_style.html" %}
 <div class="my-4" style="font-family:Inter,sans-serif">
-  {% include "includes/portal_nav.html" ignore missing %}
+  {% include "templates/includes/portal_nav.html" %}
   <h2>My Sales</h2>
   {% if consignor %}<p class="text-muted">{{ consignor }}</p>{% endif %}
   <form method="get" class="form-inline mb-3" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">

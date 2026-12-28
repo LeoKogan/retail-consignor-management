@@ -1,9 +1,9 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "includes/portal_style.html" ignore missing %}
+{% include "templates/includes/portal_style.html" %}
 <div class="cx-wrap">
-{% include "includes/portal_nav.html" ignore missing %}
-{% include "includes/consignor_picker.html" ignore missing %}
+{% include "templates/includes/portal_nav.html" %}
+{% include "templates/includes/consignor_picker.html" %}
 
   {% if detail_mode %}
   <div class="cx-toolbar">
@@ -16,7 +16,7 @@
     <div class="cx-empty">Dropoff <strong>{{ focus_name }}</strong> was not found for this consignor.</div>
   {% endif %}
   {% for d in dropoffs %}
-  {% include "includes/dropoff_order.html" %}
+  {% include "templates/includes/dropoff_order.html" %}
   {% endfor %}
 
   {% else %}
@@ -37,6 +37,8 @@
   <summary><strong>+ New dropoff order</strong></summary>
   <form id="new-dropoff" class="cx-order-body">
     <p class="cx-muted">Add one or more approved products, then submit the order.</p>
+    {% set import_type = "Dropoff" %}
+    {% include "templates/includes/order_import.html" %}
     <div class="cx-table-wrap"><table class="cx-table" id="dropoff-lines">
       <thead><tr><th>Product</th><th style="width:120px">Retail price</th><th style="width:110px">Qty</th><th style="width:70px"></th></tr></thead>
       <tbody></tbody>
@@ -53,7 +55,7 @@
   {% endif %}
 
   {% for d in dropoffs %}
-  {% include "includes/dropoff_order.html" %}
+  {% include "templates/includes/dropoff_order.html" %}
   {% else %}
   <div class="cx-empty">No orders yet.</div>
   {% endfor %}
@@ -91,7 +93,7 @@
     if(v===null || v===undefined || v==="") return "—";
     return "$"+Number(v).toFixed(2);
   }
-  function addLine(){
+  function addLine(item){
     var tbody=document.querySelector("#dropoff-lines tbody");
     if(!tbody) return;
     var tr=document.createElement("tr");
@@ -107,6 +109,11 @@
       retailCell.textContent=formatMoney(retailFor(sel.value));
     }
     sel.addEventListener("change", syncRetail);
+    if(item){
+      tr.querySelector(".line-product").value=item.product;
+      tr.querySelector(".line-qty").value=item.qty;
+      syncRetail();
+    }
     tr.querySelector(".line-remove").addEventListener("click", function(){
       if(tbody.querySelectorAll("tr").length>1) tr.remove();
     });
@@ -114,8 +121,12 @@
   frappe.ready(function(){
     var addBtn=document.getElementById("add-dropoff-line");
     if(addBtn){
-      addBtn.addEventListener("click", addLine);
+      addBtn.addEventListener("click", function(){ addLine(); });
       addLine();
+      cxSetupImport(function(items){
+        document.querySelector("#dropoff-lines tbody").innerHTML="";
+        items.forEach(addLine);
+      });
     }
     var form=document.getElementById("new-dropoff");
     if(form){

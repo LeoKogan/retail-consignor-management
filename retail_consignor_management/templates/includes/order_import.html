@@ -1,0 +1,40 @@
+{# Fill an order form from a file. Expects `import_type`, Dropoff or Return. #}
+    <div class="cx-import">
+      <label for="cx-import-file">Import from a file (CSV or Excel, with SKU and Qty columns)</label>
+      <div class="cx-actions">
+        <input id="cx-import-file" type="file" accept=".csv,.xlsx" style="flex:1;min-width:200px">
+        <a class="cx-btn cx-btn-secondary" download="{{ import_type | lower }}-template.csv" href="data:text/csv;charset=utf-8,SKU%2CQty%0D%0A">Download template</a>
+      </div>
+      <div id="cx-import-result" role="status" class="cx-muted" style="white-space:pre-line"></div>
+    </div>
+    <script>
+    function cxSetupImport(onItems){
+      var input=document.getElementById("cx-import-file");
+      var result=document.getElementById("cx-import-result");
+      if(!input) return;
+      input.addEventListener("change", function(){
+        if(!input.files.length) return;
+        var data=new FormData();
+        data.append("file", input.files[0]);
+        data.append("order_type", "{{ import_type }}");
+        result.textContent="Reading file…";
+        fetch("/api/method/retail_consignor_management.portal.read_order_file", {
+          method:"POST", body:data, credentials:"same-origin",
+          headers:{"X-Frappe-CSRF-Token":frappe.csrf_token, "Accept":"application/json"}
+        }).then(function(r){
+          if(!r.ok) throw new Error(r.status);
+          return r.json();
+        }).then(function(r){
+          var errors=r.message.errors;
+          if(errors.length){
+            result.textContent="Nothing was imported. Fix these and choose the file again:\n"+errors.join("\n");
+            return;
+          }
+          onItems(r.message.items);
+          result.textContent=r.message.items.length+" product(s) imported. Check them below, then submit the order.";
+        }).catch(function(){
+          result.textContent="The file could not be read. Reload the page and try again.";
+        }).then(function(){ input.value=""; });
+      });
+    }
+    </script>

@@ -1,9 +1,9 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "includes/portal_style.html" ignore missing %}
+{% include "templates/includes/portal_style.html" %}
 <div class="cx-wrap">
-{% include "includes/portal_nav.html" ignore missing %}
-{% include "includes/consignor_picker.html" ignore missing %}
+{% include "templates/includes/portal_nav.html" %}
+{% include "templates/includes/consignor_picker.html" %}
 
   {% if view %}
     <div class="cx-toolbar">

@@ -197,7 +197,7 @@ def create_auto_return(product):
 		"naming_series": "RET-.YYYY.-",
 		"consignor": product.email_id,
 		"return_date": today(),
-		"status": "Pending Consignor Approval",
+		"status": "Pending Approval",
 		"items": [{
 			"product": product.name,
 			"product_name": product.product_name,

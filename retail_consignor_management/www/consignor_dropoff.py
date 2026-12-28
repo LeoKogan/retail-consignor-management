@@ -56,6 +56,6 @@ def get_context(context):
             filters={"email_id": consignor, "approval_status": "Approved"},
             fields=["name", "product_name", "product_sku", "sale_price", "product_sell_price"],
             order_by="product_name asc",
-            limit_page_length=200,
+            limit_page_length=0,
         )
         context.approved_products_json = frappe.as_json(context.approved_products).replace("<", "\\u003c")

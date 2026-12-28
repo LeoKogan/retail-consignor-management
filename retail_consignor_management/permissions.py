@@ -7,6 +7,8 @@ import frappe
 # Store Manager = Consignor Manager (Desk/portal staff with full powers)
 # Sales Associate = limited floor staff
 MANAGER_ROLES = ("System Manager", "Consignor Manager", "Store Manager")
+# Only these roles create and approve returns and inventory adjustments.
+CONSIGNMENT_MANAGER_ROLES = ("System Manager", "Consignor Manager")
 ASSOCIATE_ROLES = ("Sales Associate", "Store Associate")
 STAFF_ROLES = MANAGER_ROLES + ASSOCIATE_ROLES  # anyone who can pick a consignor / work the floor
 
@@ -34,6 +36,11 @@ def is_manager(user=None):
     if user == "Administrator":
         return True
     return bool(_roles(user).intersection(MANAGER_ROLES))
+
+
+def is_consignment_manager(user=None):
+    user = user or frappe.session.user
+    return user == "Administrator" or bool(_roles(user).intersection(CONSIGNMENT_MANAGER_ROLES))
 
 
 def is_associate(user=None):

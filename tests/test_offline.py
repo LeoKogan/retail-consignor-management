@@ -8,6 +8,7 @@ import configparser
 import datetime
 import html
 import importlib
+import io
 import json
 import re
 import shutil
@@ -527,14 +528,21 @@ class DropoffFixTests(OfflineTest):
 		self.drop.set_default_dropoff_warehouse(doc)
 		self.assertEqual(doc.custom_target_warehouse, wh)
 
-	def test_store_manager_can_use_every_transition(self):
+	def test_only_consignor_managers_approve_returns(self):
 		self.drop.ensure_workflows()
-		for workflow in self.s.find("Workflow"):
-			for role in ("Consignor Manager", "Store Manager"):
-				self.assertEqual(
-					{t.action for t in workflow.transitions if t.allowed == role},
-					{t.action for t in workflow.transitions},
-				)
+		roles = {w.name: {t.allowed for t in w.transitions} for w in self.s.find("Workflow")}
+		self.assertEqual(roles["Consignor Dropoff Workflow"], set(self.drop.APPROVER_ROLES))
+		self.assertEqual(roles["Consignor Return Workflow"], {"Consignor Manager", "System Manager"})
+
+	def test_patch_removes_store_roles_from_the_return_workflow(self):
+		self.drop.ensure_workflows()
+		workflow = self.s.find("Workflow", "Consignor Return Workflow")[0]
+		expected = self.drop._workflow_roles(workflow)
+		workflow.append("states", {**workflow.states[0], "allow_edit": "Store Associate"})
+		workflow.append("transitions", {**workflow.transitions[0], "allowed": "Store Manager"})
+		with mock.patch.object(Doc, "save", lambda doc, ignore_permissions=False: None, create=True):
+			self.drop.update_workflow_roles()
+		self.assertEqual(self.drop._workflow_roles(workflow), expected)
 
 	def test_patch_adds_store_manager_to_existing_workflow_once(self):
 		self.drop.ensure_workflows()
@@ -625,6 +633,71 @@ class OrderListTests(unittest.TestCase):
 			row = (folder / f"{name}.html").read_text(encoding="utf-8")
 			self.assertIn("<summary>", row)
 			self.assertRegex(row, r"it\.product_name or .*\| e")
+
+
+class ManagerOnlyTests(OfflineTest):
+	def test_returns_and_adjustments_need_a_consignor_manager(self):
+		portal = importlib.import_module("retail_consignor_management.portal")
+		for role in ("Consignor", "Store Associate", "Store Manager"):
+			self.f.user_roles = [role]
+			for call in (
+				lambda: portal.create_return([]),
+				lambda: portal.respond_to_return("RET-1", "approve"),
+				lambda: portal.create_inventory_adjustment([]),
+				lambda: portal.read_order_file("Return"),
+			):
+				with self.assertRaisesRegex(PermissionError_, "consignor managers"):
+					call()
+
+	def test_documents_are_writable_by_consignor_managers_only(self):
+		folder = ROOT / "retail_consignor_management" / "retail_consignor_management" / "doctype"
+		for name in ("consignor_return", "consignor_adjustment", "consignor_ledger_entry"):
+			permissions = json.loads((folder / name / f"{name}.json").read_text())["permissions"]
+			writers = {p["role"] for p in permissions if p.get("write") or p.get("create") or p.get("submit")}
+			self.assertEqual(writers, {"System Manager", "Consignor Manager"}, name)
+
+
+class TemplateTests(unittest.TestCase):
+	def test_included_templates_exist(self):
+		"""Frappe looks templates up from the app folder, so includes need the full path."""
+		app = ROOT / "retail_consignor_management"
+		for page in [*app.glob("www/**/*.html"), *app.glob("templates/**/*.html")]:
+			text = page.read_text()
+			self.assertNotIn("ignore missing", text, page.name)
+			for path in re.findall(r'{%-?\s*include\s+"([^"]+)"', text):
+				self.assertTrue((app / path).is_file(), f"{page.name}: {path}")
+
+
+class OrderImportTests(OfflineTest):
+	def load(self, text, order_type="Dropoff", filename="order.csv"):
+		module = importlib.import_module("retail_consignor_management.order_import")
+		rows, error = module.read_rows(filename, io.BytesIO(text.encode("utf-8-sig")))
+		return ([], [error]) if error else module.match_rows(rows, "artist@example.com", order_type)
+
+	def setUp(self):
+		super().setUp()
+		self.consignment(stock=4)
+		self.s.add("Consignor Product", name="NEW-1", product_sku="NEW-1", email_id="artist@example.com",
+		           approval_status="Pending Manager Approval")
+		self.s.add("Consignor Product", name="OTHER", product_sku="OTHER", email_id="other@example.com",
+		           approval_status="Approved")
+
+	def test_rows_are_matched_and_repeats_added(self):
+		self.assertEqual(self.load("SKU,Qty\r\nsku-1,2\r\n,\r\nSKU-1,1\r\n"), ([{"product": "SKU-1", "qty": 3}], []))
+		self.assertEqual(self.load("Quantity;Sku\n2;SKU-1\n"), ([{"product": "SKU-1", "qty": 2}], []))
+
+	def test_each_bad_row_is_reported(self):
+		_items, errors = self.load("SKU,Qty\nNOPE,1\nOTHER,1\nNEW-1,1\nSKU-1,1.5\nSKU-1,-2\nSKU-1,\n,3\n")
+		self.assertEqual([e.split(":")[0] for e in errors], [f"Row {n}" for n in range(2, 9)])
+
+	def test_file_problems(self):
+		self.assertIn("column names", self.load("Code,Count\nSKU-1,1\n")[1][0])
+		self.assertIn("no products", self.load("SKU,Qty\n")[1][0])
+		self.assertIn("CSV or Excel", self.load("x", filename="order.pdf")[1][0])
+
+	def test_return_cannot_exceed_stock(self):
+		self.assertEqual(self.load("SKU,Qty\nSKU-1,4\n", "Return")[1], [])
+		self.assertIn("only 4 on hand", self.load("SKU,Qty\nSKU-1,3\nSKU-1,2\n", "Return")[1][0])
 
 
 class LedgerTests(OfflineTest):
@@ -718,7 +791,7 @@ class DailyJobTests(OfflineTest):
 		tiers = [D(days_on_floor=30, discount_percent=25)]
 		self.tasks.update_product_pricing_and_expiry(product, settings, tiers, datetime.date(2027, 2, 1))
 		ret = self.s.find("Consignor Return")[0]
-		self.assertEqual((ret.status, ret["items"][0].qty), ("Pending Consignor Approval", 3))
+		self.assertEqual((ret.status, ret["items"][0].qty), ("Pending Approval", 3))
 		self.assertEqual((product.expiry_status, product.product_sell_price), ("Returned", 40))
 
 
@@ -832,7 +905,7 @@ class DropoffReturnTests(OfflineTest):
 			items=[D(product="SKU-1", qty=2, reason="Requested")],
 		)
 		ret["_create_adjustment"] = lambda: self.returns.ConsignorReturn._create_adjustment(ret)
-		ret["_previous"] = D(status="Pending Consignor Approval")
+		ret["_previous"] = D(status="Pending Approval")
 		# The controller reads the previous saved document.
 		original = getattr(Doc, "get_doc_before_save", None)
 		Doc.get_doc_before_save = lambda self: self.get("_previous")

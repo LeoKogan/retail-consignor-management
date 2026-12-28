@@ -1,19 +1,19 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "includes/portal_style.html" ignore missing %}
+{% include "templates/includes/portal_style.html" %}
 <div class="cx-wrap">
-{% include "includes/portal_nav.html" ignore missing %}
-{% include "includes/consignor_picker.html" ignore missing %}
+{% include "templates/includes/portal_nav.html" %}
+{% include "templates/includes/consignor_picker.html" %}
 
   <div class="cx-toolbar">
     <div>
       <h2>Inventory adjustments</h2>
-      <p class="cx-muted">Store managers can adjust qty for one or more products and add a note. Each line posts to the ledger as Adjustment.</p>
+      <p class="cx-muted">Consignor managers can adjust qty for one or more products and add a note. Each line posts to the ledger as Adjustment.</p>
     </div>
   </div>
 
   {% if not can_adjust %}
-    <div class="cx-empty">Only store managers can create inventory adjustments. You can still see recent adjustment ledger lines below.</div>
+    <div class="cx-empty">Only consignor managers can create inventory adjustments. You can still see recent adjustment ledger lines below.</div>
   {% elif not consignor_name %}
     <div class="cx-empty">Pick a consignor above before adjusting inventory.</div>
   {% else %}

@@ -6,7 +6,7 @@ import frappe
 from frappe import _
 from frappe.utils import nowdate, flt, cint
 
-from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_associate
+from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_consignment_manager, is_associate
 from retail_consignor_management.stock import assert_no_pending_returns, has_pending_returns, adjust_product_stock, create_ledger_entry
 
 
@@ -67,8 +67,8 @@ def apply_portal_context(context, consignor):
 	context.has_pending_returns = has_pending_returns(consignor) if consignor else False
 	# nav flags
 	context.can_approve = is_manager()
-	context.can_adjust = is_manager()
-	context.can_create_return = is_manager()
+	context.can_adjust = is_consignment_manager()
+	context.can_create_return = is_consignment_manager()
 	context.can_see_ledger = is_manager() or (not is_staff())
 	context.can_see_sales = is_manager() or (not is_staff()) or "Sales Associate" in frappe.get_roles()
 	context.can_create_product = is_manager() or (not is_staff())
@@ -283,9 +283,9 @@ def approve_dropoff(dropoff, status="Accepted"):
 
 @frappe.whitelist()
 def create_return(items, return_date=None, remarks=None):
-	"""Staff initiates a return; status becomes Pending Consignor Approval."""
-	if not is_manager():
-		frappe.throw(_("Only store managers can initiate returns."), frappe.PermissionError)
+	"""A consignor manager creates a return; status becomes Pending Approval."""
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can create returns."), frappe.PermissionError)
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -316,7 +316,7 @@ def create_return(items, return_date=None, remarks=None):
 		"consignor": consignor,
 		"return_date": return_date or nowdate(),
 		"return_warehouse": get_default_store_warehouse(),
-		"status": "Pending Consignor Approval",
+		"status": "Pending Approval",
 		"remarks": remarks,
 		"items": rows,
 	})
@@ -326,12 +326,11 @@ def create_return(items, return_date=None, remarks=None):
 
 @frappe.whitelist()
 def respond_to_return(return_name, action):
-	"""Consignor approves or rejects a pending return."""
-	consignor = require_consignor_user()
+	"""A consignor manager approves or rejects a pending return."""
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can approve or reject returns."), frappe.PermissionError)
 	doc = frappe.get_doc("Consignor Return", return_name)
-	if not is_staff() and doc.consignor != consignor:
-		frappe.throw(_("Not permitted"), frappe.PermissionError)
-	if doc.status not in ("Draft", "Pending Consignor Approval"):
+	if doc.status not in ("Draft", "Pending Approval"):
 		frappe.throw(_("This return is already {0}.").format(_(doc.status)))
 	action = (action or "").lower()
 	if action == "approve":
@@ -348,8 +347,8 @@ def respond_to_return(return_name, action):
 @frappe.whitelist()
 def create_inventory_adjustment(items, notes=None, posting_date=None):
 	"""Staff: adjust qty for one or more products; each line posts a ledger Adjustment."""
-	if not is_manager():
-		frappe.throw(_("Only store managers can post inventory adjustments."), frappe.PermissionError)
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can post inventory adjustments."), frappe.PermissionError)
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -415,3 +414,25 @@ def update_website_context(context):
 		i for i in (context.get("top_bar_items") or [])
 		if (getattr(i, "label", None) or (i.get("label") if isinstance(i, dict) else None)) != "Products"
 	]
+
+
+@frappe.whitelist(methods=["POST"])
+def read_order_file(order_type):
+	"""Read an uploaded SKU and Qty file into order lines. Nothing is saved."""
+	from retail_consignor_management.order_import import match_rows, read_rows
+
+	if order_type not in ("Dropoff", "Return"):
+		frappe.throw(_("Invalid order type"))
+	if order_type == "Return" and not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can create returns."), frappe.PermissionError)
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	upload = frappe.request.files.get("file")
+	if not upload:
+		frappe.throw(_("Choose a file first."))
+	rows, error = read_rows(upload.filename, upload.stream)
+	if error:
+		return {"items": [], "errors": [error]}
+	items, errors = match_rows(rows, consignor, order_type)
+	return {"items": [] if errors else items, "errors": errors}

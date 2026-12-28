@@ -31,7 +31,7 @@ No sample consignors, products, users, or transactions are installed. To load an
 
 1. Complete the ERPNext setup wizard, or create a **Company** with a chart of accounts and at least one enabled, non-group **Warehouse**. Set the default company in **Global Defaults**.
 2. Open **Consignor Settings** and select the Company. Optionally set a default warehouse, restrict the allowed warehouses, and choose a different clearing account. If Company is left blank, the app uses the site configuration value `consignor_company`, then Global Defaults, then the only company on the site.
-3. Assign **Consignor Manager** or **Store Associate** to staff who handle consignment. A staff member's default warehouse comes from their Warehouse user permission, user default, POS Profile, or Employee branch matching a warehouse name, then from Consignor Settings.
+3. Assign **Consignor Manager**, **Store Manager**, or **Store Associate** to staff who handle consignment. All three can receive and approve drop-offs in Desk. Only **Consignor Manager** can create and approve returns and inventory adjustments. A staff member's default warehouse comes from their Warehouse user permission, user default, POS Profile, or Employee branch matching a warehouse name, then from Consignor Settings.
 4. Create a default outgoing **Email Account**. Applicant notifications and contract emails are skipped until outgoing email is available. Review the four notifications for **Consignor Applicant** and adjust their text if needed.
 5. Optionally create **Consignor Category** records.
 6. Add consignors in either of these ways:
@@ -55,6 +55,7 @@ bench --site your-site execute retail_consignor_management.consignment_dropoff.s
 ## Drop-offs and returns
 
 - An approved **Consignor Dropoff** increases the consignor's stock and writes a ledger entry. When stock posting is enabled, it also creates a Material Receipt at the retail price multiplied by the consignor rate (default 50%).
+- Drop-off and return forms in the portal can be filled from a CSV or Excel file with the columns **SKU** and **Qty**. The form has a template to download. If any row has a problem, nothing is imported and each problem is listed with its row.
 - Approving a portal **Consignor Return** creates and submits a **Consignor Adjustment**. Staff can also create a Consignor Adjustment directly. When stock posting is enabled, an approved adjustment creates a Material Issue.
 - Cancelling an approved drop-off or adjustment reverses its stock movements.
 - Documents approved while stock posting was disabled can be posted later with `retail_consignor_management.consignment_dropoff.repost_dropoff_stock` or `retail_consignor_management.consignment_dropoff.repost_adjustment_stock`.

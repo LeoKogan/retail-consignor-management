@@ -6,7 +6,7 @@ from frappe import _
 from frappe.utils import flt, nowdate, cint
 
 
-PENDING_RETURN_STATUSES = ("Draft", "Pending Consignor Approval")
+PENDING_RETURN_STATUSES = ("Draft", "Pending Approval")
 DROPOFF_APPROVED_STATUSES = ("Accepted", "Completed", "Received")
 
 
@@ -24,7 +24,7 @@ def has_pending_returns(consignor):
 def assert_no_pending_returns(consignor):
 	if has_pending_returns(consignor):
 		frappe.throw(
-			_("Cannot create or submit dropoffs while returns are pending consignor approval."),
+			_("Cannot create or submit dropoffs while returns are pending approval."),
 			frappe.ValidationError,
 		)
 
@@ -103,7 +103,7 @@ def reverse_dropoff_stock_if_needed(dropoff_doc, previous_status):
 
 
 def apply_return_stock(return_doc):
-	"""On consignor approve: decrease stock and write ledger."""
+	"""On approval: decrease stock and write ledger."""
 	total_qty = 0
 	for row in return_doc.get("items") or []:
 		qty = cint(row.qty or 0)

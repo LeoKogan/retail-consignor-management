@@ -22,7 +22,7 @@
       </tbody>
     </table></div>
     {% if r.remarks %}<p class="cx-muted" style="margin-top:0.5rem">{{ r.remarks | e }}</p>{% endif %}
-    {% if r.status == "Pending Consignor Approval" %}
+    {% if can_create_return and r.status == "Pending Approval" %}
     <div class="cx-actions" style="margin-top:12px">
       <button class="cx-btn" onclick="respondReturn('{{ r.name }}','approve')">Approve order</button>
       <button class="cx-btn cx-btn-secondary" onclick="respondReturn('{{ r.name }}','reject')">Reject</button>
