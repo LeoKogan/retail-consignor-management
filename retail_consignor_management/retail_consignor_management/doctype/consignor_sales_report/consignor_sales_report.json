@@ -1,5 +1,6 @@
 {
  "actions": [],
+ "allow_import": 1,
  "autoname": "format:CSR-{month_of_sales}-{##}",
  "creation": "2025-12-26 00:00:00.000000",
  "doctype": "DocType",
@@ -134,7 +135,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2025-12-26 00:00:00.000000",
+ "modified": "2026-12-28 19:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Sales Report",

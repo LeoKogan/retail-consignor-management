@@ -1,0 +1,6 @@
+Item Code,Item Name,Item Group,Default Unit of Measure,Maintain Stock,Include Item In Manufacturing,Valuation Rate,Brand,Description,Weight Per Unit,Weight UOM,Allow Purchase,Allow Sales,Product ID,Company (Item Defaults),Default Warehouse (Item Defaults)
+TESTC-001,Test Lavender Soy Candle,Consignment Products,Nos,1,0,16.00,Test Consignor Brand,Test Lavender Soy Candle — synthetic consignment sample.,250,Gram,0,1,TEST-TESTC-001,CRAFTED,CFM West - CGS
+TESTC-002,Test Speckled Ceramic Mug,Consignment Products,Nos,1,0,12.50,Test Consignor Brand,Test Speckled Ceramic Mug — synthetic consignment sample.,350,Gram,0,1,TEST-TESTC-002,CRAFTED,CFM West - CGS
+TESTC-003,Test Bee Necklace,Consignment Products,Nos,1,0,19.50,Test Consignor Brand,Test Bee Necklace — synthetic consignment sample.,30,Gram,0,1,TEST-TESTC-003,CRAFTED,CFM West - CGS
+TESTC-004,Test Get Well Card,Consignment Products,Nos,1,0,3.00,Test Consignor Brand,Test Get Well Card — synthetic consignment sample.,20,Gram,0,1,TEST-TESTC-004,CRAFTED,CFM West - CGS
+TESTC-005,Test Cotton Hand Towel,Consignment Products,Nos,1,0,14.50,Test Consignor Brand,Test Cotton Hand Towel — synthetic consignment sample.,150,Gram,0,1,TEST-TESTC-005,CRAFTED,CFM West - CGS

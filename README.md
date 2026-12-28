@@ -25,7 +25,7 @@ The app can be installed before the ERPNext setup wizard creates a Company. Inst
 - The Consignor workspace and, on Frappe releases that support it, a collapsible Consignors section in the Selling, Stock, and Buying sidebars.
 - A **Consignment Stock Clearing** liability account for the company, created during installation or when the company is created.
 
-No sample consignors, products, users, or transactions are installed.
+No sample consignors, products, users, or transactions are installed. To load anonymized test records through Data Import, follow [`sample_data/README.md`](sample_data/README.md).
 
 ## Post-install configuration
 

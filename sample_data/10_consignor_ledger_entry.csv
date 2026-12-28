@@ -1,0 +1,4 @@
+ID,Series,Consignor,Posting Date,Type,Movement Qty,Amount,Reference DocType,Reference Name,Remarks
+CLE-2026-00001,CLE-.YYYY.-,consignor@craftedgoods.ca,2026-12-24,Sale,-1,16.00,Consignor Product Sale,TEST-SEED-SALE-001,[TEST-SEED] TEST-SEED-RECEIPT-001
+CLE-2026-00002,CLE-.YYYY.-,consignor@craftedgoods.ca,2026-12-24,Sale,-2,25.00,Consignor Product Sale,TEST-SEED-SALE-002,[TEST-SEED] TEST-SEED-RECEIPT-002
+CLE-2026-00003,CLE-.YYYY.-,consignor@craftedgoods.ca,2026-12-24,Sale,-2,6.00,Consignor Product Sale,TEST-SEED-SALE-003,[TEST-SEED] TEST-SEED-RECEIPT-003
