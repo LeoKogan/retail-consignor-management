@@ -145,5 +145,6 @@
  "sort_field": "posting_date",
  "sort_order": "DESC",
  "states": [],
- "track_changes": 1
+ "track_changes": 1,
+ "icon": "fa fa-book"
 }

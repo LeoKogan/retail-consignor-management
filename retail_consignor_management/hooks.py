@@ -120,6 +120,12 @@ fixtures = [
         ],
     },
     {
+        "dt": "Workspace Link",
+        "filters": [
+            ["name", "=", "Stock-Consignor Product"]
+        ],
+    },
+    {
         "dt": "Dashboard Chart",
         "filters": [
             ["module", "=", "Retail Consignor Management"]

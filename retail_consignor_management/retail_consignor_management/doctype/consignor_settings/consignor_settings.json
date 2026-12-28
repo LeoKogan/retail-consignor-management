@@ -203,5 +203,6 @@
   "minimum_payout_amount",
   "auto_payout_threshold"
  ],
- "modified": "2026-12-28 00:00:00.000000"
+ "modified": "2026-12-28 00:00:00.000000",
+ "icon": "fa fa-cog"
 }

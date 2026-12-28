@@ -134,5 +134,6 @@
   "consignor_return",
   "amended_from"
  ],
- "modified": "2026-12-27 20:40:00.000000"
+ "modified": "2026-12-27 20:40:00.000000",
+ "icon": "fa fa-sliders"
 }
