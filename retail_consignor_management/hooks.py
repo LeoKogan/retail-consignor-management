@@ -166,3 +166,8 @@ scheduler_events = {
 		"retail_consignor_management.scheduled_tasks.process_consignment_pricing",
 	],
 }
+
+# Help menu link for donations
+help_menu = [
+	{"label": "Support on Ko-fi", "url": "https://ko-fi.com/leonardokogan", "target": "_blank"},
+]
