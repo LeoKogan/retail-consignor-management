@@ -103,7 +103,7 @@ class ConsignorBatchPayout(Document):
 				if payout.docstatus == 1:
 					payout.cancel()
 
-		self.status = "Cancelled"
+		self.db_set("status", "Cancelled")
 
 
 @frappe.whitelist()
