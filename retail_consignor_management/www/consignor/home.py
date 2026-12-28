@@ -1,23 +1,136 @@
-# koganyyc01 / 2026-09-05 — portal experience v1
+# Portal dashboard with real-time stats, charts, and account summary
 import frappe
+from frappe.utils import flt, getdate, add_months, today, get_first_day, get_last_day
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
+
 
 def get_context(context):
     from retail_consignor_management.permissions import is_staff
     if is_staff() and not frappe.form_dict.get("stay") and "retail" in frappe.get_installed_apps():
         frappe.local.flags.redirect_location = "/staff"
         raise frappe.Redirect
+
     consignor = require_consignor_user()
     apply_portal_context(context, consignor)
-    filters = {"email_id": consignor} if consignor else {}
-    drop_filters = {"consignor": consignor} if consignor else {}
-    context.product_count = frappe.db.count("Consignor Product", filters) if consignor else 0
-    context.dropoff_count = frappe.db.count("Consignor Dropoff", drop_filters) if consignor else 0
-    if frappe.db.exists("DocType", "Consignor Return"):
-        context.return_count = frappe.db.count("Consignor Return", drop_filters) if consignor else 0
-    else:
+
+    if not consignor:
+        context.product_count = 0
+        context.dropoff_count = 0
         context.return_count = 0
-    if frappe.db.exists("DocType", "Consignor Ledger Entry"):
-        context.ledger_count = frappe.db.count("Consignor Ledger Entry", drop_filters) if consignor else 0
-    else:
         context.ledger_count = 0
+        return
+
+    filters = {"email_id": consignor}
+    drop_filters = {"consignor": consignor}
+
+    # Basic counts
+    context.product_count = frappe.db.count("Consignor Product", filters)
+    context.dropoff_count = frappe.db.count("Consignor Dropoff", drop_filters)
+    context.return_count = frappe.db.count("Consignor Return", drop_filters) if frappe.db.exists("DocType", "Consignor Return") else 0
+    context.ledger_count = frappe.db.count("Consignor Ledger Entry", drop_filters) if frappe.db.exists("DocType", "Consignor Ledger Entry") else 0
+
+    # Account summary
+    consignor_doc = frappe.get_doc("Store Consignor", consignor)
+    context.account_balance = flt(consignor_doc.account_balance)
+    context.store_credit = flt(consignor_doc.store_credit)
+    context.consignor_rate = flt(consignor_doc.consignor_rate)
+
+    # Inventory summary
+    products = frappe.get_all(
+        "Consignor Product",
+        filters={"email_id": consignor, "approval_status": "Approved"},
+        fields=["product_sell_price", "original_price", "expiry_status", "qty_on_hand"],
+    )
+    context.total_inventory_value = sum(flt(p.product_sell_price) * max(1, flt(p.qty_on_hand)) for p in products)
+    context.active_products = len([p for p in products if p.expiry_status in ["Active", "Expiring Soon", None]])
+    context.expiring_soon = len([p for p in products if p.expiry_status == "Expiring Soon"])
+    context.pending_approval = frappe.db.count("Consignor Product", {
+        "email_id": consignor,
+        "approval_status": "Pending Manager Approval"
+    })
+
+    # Sales summary - this month
+    this_month_start = get_first_day(today())
+    this_month_end = get_last_day(today())
+
+    # Get sales from ledger entries (credits)
+    sales_this_month = frappe.get_all(
+        "Consignor Ledger Entry",
+        filters={
+            "consignor": consignor,
+            "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+            "posting_date": ["between", [this_month_start, this_month_end]],
+        },
+        fields=["credit"],
+    )
+    context.sales_this_month = sum(flt(s.credit) for s in sales_this_month)
+
+    # Last month comparison
+    last_month_start = get_first_day(add_months(today(), -1))
+    last_month_end = get_last_day(add_months(today(), -1))
+    sales_last_month = frappe.get_all(
+        "Consignor Ledger Entry",
+        filters={
+            "consignor": consignor,
+            "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+            "posting_date": ["between", [last_month_start, last_month_end]],
+        },
+        fields=["credit"],
+    )
+    context.sales_last_month = sum(flt(s.credit) for s in sales_last_month)
+
+    # Sales trend (last 6 months for chart)
+    context.sales_trend = get_sales_trend(consignor, 6)
+
+    # Recent activity
+    context.recent_sales = frappe.get_all(
+        "Consignor Ledger Entry",
+        filters={
+            "consignor": consignor,
+            "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+        },
+        fields=["posting_date", "description", "credit"],
+        order_by="posting_date desc, creation desc",
+        limit=5,
+    )
+
+    # Pending payouts
+    context.pending_payouts = frappe.db.count("Consignor Payout", {
+        "consignor": consignor,
+        "status": "Pending",
+    })
+
+    # Check settings for minimum payout
+    settings = frappe.get_single("Consignor Settings")
+    context.minimum_payout = flt(settings.minimum_payout_amount)
+    context.can_request_payout = context.account_balance >= context.minimum_payout
+    context.store_credit_enabled = settings.enable_store_credit
+    context.store_credit_bonus = flt(settings.store_credit_bonus_percent)
+
+
+def get_sales_trend(consignor, months):
+    """Get monthly sales totals for chart."""
+    trend = []
+    for i in range(months - 1, -1, -1):
+        month_date = add_months(today(), -i)
+        month_start = get_first_day(month_date)
+        month_end = get_last_day(month_date)
+
+        sales = frappe.get_all(
+            "Consignor Ledger Entry",
+            filters={
+                "consignor": consignor,
+                "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+                "posting_date": ["between", [month_start, month_end]],
+            },
+            fields=["credit"],
+        )
+        total = sum(flt(s.credit) for s in sales)
+
+        trend.append({
+            "month": getdate(month_start).strftime("%b"),
+            "year": getdate(month_start).strftime("%Y"),
+            "total": total,
+        })
+
+    return trend

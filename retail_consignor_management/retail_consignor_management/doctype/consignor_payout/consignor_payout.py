@@ -3,11 +3,91 @@ import json
 import zipfile
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
+from frappe.utils import flt
 
 
 class ConsignorPayout(Document):
-    pass
+    def validate(self):
+        self.calculate_store_credit()
+        if self.payout_as_store_credit:
+            self.payment_method = "Store Credit"
+
+    def calculate_store_credit(self):
+        """Calculate store credit bonus if applicable."""
+        if not self.payout_as_store_credit:
+            self.store_credit_bonus = 0
+            self.total_credit_applied = 0
+            return
+
+        settings = frappe.get_single("Consignor Settings")
+        if not settings.enable_store_credit:
+            frappe.throw(_("Store credit payouts are not enabled in Consignor Settings"))
+
+        bonus_percent = flt(settings.store_credit_bonus_percent)
+        self.store_credit_bonus = flt(self.payout_amount) * bonus_percent / 100
+        self.total_credit_applied = flt(self.payout_amount) + self.store_credit_bonus
+
+    def on_submit(self):
+        """Process the payout and update consignor balance."""
+        self.status = "Pending"
+
+        # Deduct from consignor account balance
+        consignor = frappe.get_doc("Store Consignor", self.consignor)
+        new_balance = flt(consignor.account_balance) - flt(self.payout_amount)
+
+        if new_balance < 0:
+            frappe.throw(_("Insufficient balance. Consignor has ${0} but payout is ${1}").format(
+                consignor.account_balance, self.payout_amount
+            ))
+
+        frappe.db.set_value("Store Consignor", self.consignor, "account_balance", new_balance)
+
+        # If store credit, add to store_credit field
+        if self.payout_as_store_credit:
+            current_credit = flt(consignor.store_credit)
+            new_credit = current_credit + flt(self.total_credit_applied)
+            frappe.db.set_value("Store Consignor", self.consignor, "store_credit", new_credit)
+
+        # Create ledger entry
+        self.create_ledger_entry()
+
+        self.status = "Paid"
+        frappe.db.set_value("Consignor Payout", self.name, "status", "Paid")
+
+    def create_ledger_entry(self):
+        """Create a ledger entry for the payout."""
+        entry_type = "Store Credit" if self.payout_as_store_credit else "Payout"
+        amount = self.total_credit_applied if self.payout_as_store_credit else self.payout_amount
+
+        frappe.get_doc({
+            "doctype": "Consignor Ledger Entry",
+            "consignor": self.consignor,
+            "entry_type": entry_type,
+            "debit": self.payout_amount,
+            "description": f"Payout via {self.payment_method}" + (
+                f" (includes ${self.store_credit_bonus:.2f} bonus)" if self.payout_as_store_credit else ""
+            ),
+            "reference_doctype": "Consignor Payout",
+            "reference_name": self.name,
+        }).insert(ignore_permissions=True)
+
+    def on_cancel(self):
+        """Reverse the payout."""
+        consignor = frappe.get_doc("Store Consignor", self.consignor)
+
+        # Restore account balance
+        new_balance = flt(consignor.account_balance) + flt(self.payout_amount)
+        frappe.db.set_value("Store Consignor", self.consignor, "account_balance", new_balance)
+
+        # If store credit, remove it
+        if self.payout_as_store_credit:
+            new_credit = flt(consignor.store_credit) - flt(self.total_credit_applied)
+            frappe.db.set_value("Store Consignor", self.consignor, "store_credit", max(0, new_credit))
+
+        self.status = "Cancelled"
+        frappe.db.set_value("Consignor Payout", self.name, "status", "Cancelled")
 
 
 def _payment_header():

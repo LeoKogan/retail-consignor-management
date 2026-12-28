@@ -159,3 +159,10 @@ doctype_js = {
 	"Consignor Dropoff": "public/js/consignment_warehouse_default.js",
 	"Consignor Adjustment": "public/js/consignment_warehouse_default.js",
 }
+
+# Scheduled tasks for consignment management
+scheduler_events = {
+	"daily": [
+		"retail_consignor_management.scheduled_tasks.process_consignment_pricing",
+	],
+}

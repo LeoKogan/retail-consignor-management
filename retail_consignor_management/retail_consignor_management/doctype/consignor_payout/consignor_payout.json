@@ -1,50 +1,255 @@
 {
  "actions": [],
- "allow_import": 0,
+ "allow_import": 1,
  "allow_rename": 0,
- "autoname": "field:source_report",
+ "autoname": "format:PAY-{consignor}--{####}",
  "creation": "2026-10-01 10:10:00",
  "doctype": "DocType",
  "engine": "InnoDB",
+ "is_submittable": 1,
  "field_order": [
+  "payout_section",
+  "consignor",
   "consignor_name",
-  "period",
+  "payout_date",
+  "column_break_payout",
+  "payout_amount",
   "payment_method",
-  "amount",
-  "already_exported",
-  "source_report",
-  "email_id",
+  "status",
+  "store_credit_section",
+  "payout_as_store_credit",
+  "store_credit_bonus",
+  "total_credit_applied",
+  "payment_details_section",
   "etransfer_email",
-  "etransfer_code",
   "bank_institution",
   "bank_transit",
-  "bank_account"
+  "column_break_payment",
+  "bank_account",
+  "cheque_number",
+  "reference_section",
+  "batch_payout",
+  "source_report",
+  "already_exported",
+  "amended_from"
  ],
  "fields": [
-  {"fieldname": "consignor_name", "fieldtype": "Data", "in_list_view": 1, "in_standard_filter": 1, "label": "Consignor", "reqd": 1},
-  {"fieldname": "period", "fieldtype": "Data", "in_list_view": 1, "in_standard_filter": 1, "label": "Period", "reqd": 1},
-  {"fieldname": "payment_method", "fieldtype": "Select", "in_list_view": 1, "in_standard_filter": 1, "label": "Payment Method", "options": "e-transfer\nEFT\nCASH", "reqd": 1},
-  {"fieldname": "amount", "fieldtype": "Currency", "in_list_view": 1, "label": "Amount", "precision": "2", "reqd": 1},
-  {"fieldname": "already_exported", "fieldtype": "Check", "in_list_view": 1, "in_standard_filter": 1, "label": "Already Exported", "default": "0"},
-  {"fieldname": "source_report", "fieldtype": "Data", "label": "Source Report", "reqd": 1, "unique": 1, "read_only": 1},
-  {"fieldname": "email_id", "fieldtype": "Data", "label": "Email", "read_only": 1},
-  {"fieldname": "etransfer_email", "fieldtype": "Data", "label": "E-transfer Email", "read_only": 1},
-  {"fieldname": "etransfer_code", "fieldtype": "Data", "label": "E-transfer Code", "hidden": 1, "read_only": 1},
-  {"fieldname": "bank_institution", "fieldtype": "Data", "label": "Bank Institution", "hidden": 1, "read_only": 1},
-  {"fieldname": "bank_transit", "fieldtype": "Data", "label": "Bank Transit", "hidden": 1, "read_only": 1},
-  {"fieldname": "bank_account", "fieldtype": "Data", "label": "Bank Account", "hidden": 1, "read_only": 1}
+  {
+   "fieldname": "payout_section",
+   "fieldtype": "Section Break",
+   "label": "Payout Details"
+  },
+  {
+   "fieldname": "consignor",
+   "fieldtype": "Link",
+   "options": "Store Consignor",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Consignor",
+   "reqd": 1
+  },
+  {
+   "fieldname": "consignor_name",
+   "fieldtype": "Data",
+   "label": "Consignor Name",
+   "fetch_from": "consignor.brand_name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payout_date",
+   "fieldtype": "Date",
+   "label": "Payout Date",
+   "reqd": 1,
+   "default": "Today"
+  },
+  {
+   "fieldname": "column_break_payout",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "payout_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Payout Amount",
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "fieldname": "payment_method",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Payment Method",
+   "options": "e-Transfer\nDirect Deposit\nCheque\nCash\nStore Credit",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nPending\nPaid\nCancelled",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "store_credit_section",
+   "fieldtype": "Section Break",
+   "label": "Store Credit",
+   "collapsible": 1,
+   "collapsible_depends_on": "eval:!doc.payout_as_store_credit"
+  },
+  {
+   "fieldname": "payout_as_store_credit",
+   "fieldtype": "Check",
+   "label": "Payout as Store Credit",
+   "default": "0",
+   "description": "Convert this payout to store credit (with bonus)"
+  },
+  {
+   "fieldname": "store_credit_bonus",
+   "fieldtype": "Currency",
+   "label": "Store Credit Bonus",
+   "read_only": 1,
+   "depends_on": "eval:doc.payout_as_store_credit",
+   "description": "Bonus amount for choosing store credit"
+  },
+  {
+   "fieldname": "total_credit_applied",
+   "fieldtype": "Currency",
+   "label": "Total Credit Applied",
+   "read_only": 1,
+   "depends_on": "eval:doc.payout_as_store_credit",
+   "description": "Payout amount + bonus"
+  },
+  {
+   "fieldname": "payment_details_section",
+   "fieldtype": "Section Break",
+   "label": "Payment Details",
+   "collapsible": 1,
+   "depends_on": "eval:doc.payment_method!='Store Credit' && doc.payment_method!='Cash'"
+  },
+  {
+   "fieldname": "etransfer_email",
+   "fieldtype": "Data",
+   "label": "E-transfer Email",
+   "fetch_from": "consignor.e_transfer_email",
+   "depends_on": "eval:doc.payment_method=='e-Transfer'"
+  },
+  {
+   "fieldname": "bank_institution",
+   "fieldtype": "Data",
+   "label": "Bank Institution",
+   "fetch_from": "consignor.bank_institution_number",
+   "depends_on": "eval:doc.payment_method=='Direct Deposit'"
+  },
+  {
+   "fieldname": "bank_transit",
+   "fieldtype": "Data",
+   "label": "Bank Transit",
+   "fetch_from": "consignor.bank_transit_number",
+   "depends_on": "eval:doc.payment_method=='Direct Deposit'"
+  },
+  {
+   "fieldname": "column_break_payment",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "bank_account",
+   "fieldtype": "Data",
+   "label": "Bank Account",
+   "fetch_from": "consignor.bank_account_number",
+   "depends_on": "eval:doc.payment_method=='Direct Deposit'"
+  },
+  {
+   "fieldname": "cheque_number",
+   "fieldtype": "Data",
+   "label": "Cheque Number",
+   "depends_on": "eval:doc.payment_method=='Cheque'"
+  },
+  {
+   "fieldname": "reference_section",
+   "fieldtype": "Section Break",
+   "label": "References",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "batch_payout",
+   "fieldtype": "Link",
+   "label": "Batch Payout",
+   "options": "Consignor Batch Payout",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_report",
+   "fieldtype": "Link",
+   "label": "Source Report",
+   "options": "Consignor Sales Report",
+   "read_only": 1
+  },
+  {
+   "fieldname": "already_exported",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Exported",
+   "default": "0"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Consignor Payout",
+   "print_hide": 1,
+   "read_only": 1
+  }
  ],
  "links": [],
- "modified": "2026-10-01 10:10:00",
+ "modified": "2026-12-28 00:00:00.000000",
  "module": "Retail Consignor Management",
  "name": "Consignor Payout",
- "naming_rule": "By fieldname",
+ "naming_rule": "Expression",
  "owner": "Administrator",
  "permissions": [
-  {"create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1, "role": "System Manager", "share": 1, "write": 1}
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Consignor Manager",
+   "share": 1,
+   "write": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
+  },
+  {
+   "read": 1,
+   "role": "Consignor",
+   "report": 1
+  }
  ],
- "sort_field": "consignor_name",
- "sort_order": "ASC",
+ "sort_field": "modified",
+ "sort_order": "DESC",
  "states": [],
  "title_field": "consignor_name",
  "track_changes": 1

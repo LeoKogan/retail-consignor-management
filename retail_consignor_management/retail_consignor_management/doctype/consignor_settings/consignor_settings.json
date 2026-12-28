@@ -38,6 +38,115 @@
    "fieldtype": "Table",
    "options": "Consignor Settings Warehouse",
    "description": "Optional. If empty, every enabled non-group warehouse of the company can be used."
+  },
+  {
+   "fieldname": "pricing_section",
+   "fieldtype": "Section Break",
+   "label": "Pricing & Discounts"
+  },
+  {
+   "fieldname": "enable_tiered_discounts",
+   "label": "Enable Tiered Discounts",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Automatically reduce prices based on days on floor"
+  },
+  {
+   "fieldname": "discount_tiers",
+   "label": "Discount Tiers",
+   "fieldtype": "Table",
+   "options": "Consignor Discount Tier",
+   "depends_on": "eval:doc.enable_tiered_discounts",
+   "description": "Define discount percentages based on days on floor. Example: 30 days = 10% off, 60 days = 25% off"
+  },
+  {
+   "fieldname": "column_break_pricing",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "discount_notification",
+   "label": "Notify Consignor of Price Changes",
+   "fieldtype": "Check",
+   "default": "1",
+   "depends_on": "eval:doc.enable_tiered_discounts",
+   "description": "Send email to consignor when automatic discount is applied"
+  },
+  {
+   "fieldname": "expiry_section",
+   "fieldtype": "Section Break",
+   "label": "Consignment Period & Expiry"
+  },
+  {
+   "fieldname": "default_consignment_days",
+   "label": "Default Consignment Period (Days)",
+   "fieldtype": "Int",
+   "default": "90",
+   "description": "Number of days items can remain on consignment before expiry"
+  },
+  {
+   "fieldname": "expiry_warning_days",
+   "label": "Expiry Warning (Days Before)",
+   "fieldtype": "Int",
+   "default": "14",
+   "description": "Send warning notification this many days before expiry"
+  },
+  {
+   "fieldname": "column_break_expiry",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "expiry_action",
+   "label": "On Expiry",
+   "fieldtype": "Select",
+   "options": "\nNotify Only\nAuto Return\nAuto Donate\nAuto Discount",
+   "default": "Notify Only",
+   "description": "Action to take when consignment period expires"
+  },
+  {
+   "fieldname": "donation_discount_percent",
+   "label": "Final Discount Before Donation (%)",
+   "fieldtype": "Percent",
+   "default": "50",
+   "depends_on": "eval:doc.expiry_action=='Auto Donate'",
+   "description": "Apply this final discount before converting to donation"
+  },
+  {
+   "fieldname": "payout_section",
+   "fieldtype": "Section Break",
+   "label": "Payout Settings"
+  },
+  {
+   "fieldname": "enable_store_credit",
+   "label": "Enable Store Credit Payouts",
+   "fieldtype": "Check",
+   "default": "1",
+   "description": "Allow consignors to receive payouts as store credit"
+  },
+  {
+   "fieldname": "store_credit_bonus_percent",
+   "label": "Store Credit Bonus (%)",
+   "fieldtype": "Percent",
+   "default": "10",
+   "depends_on": "eval:doc.enable_store_credit",
+   "description": "Bonus percentage when consignor chooses store credit over cash"
+  },
+  {
+   "fieldname": "column_break_payout",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "minimum_payout_amount",
+   "label": "Minimum Payout Amount",
+   "fieldtype": "Currency",
+   "default": "25",
+   "description": "Minimum balance required before payout can be requested"
+  },
+  {
+   "fieldname": "auto_payout_threshold",
+   "label": "Auto-Payout Threshold",
+   "fieldtype": "Currency",
+   "default": "0",
+   "description": "Automatically create payout when balance exceeds this amount (0 = disabled)"
   }
  ],
  "index_web_pages_for_search": 1,
@@ -62,7 +171,8 @@
   },
   {
    "role": "Consignor Manager",
-   "read": 1
+   "read": 1,
+   "write": 1
   }
  ],
  "sort_field": "modified",
@@ -74,7 +184,24 @@
   "enable_stock_posting",
   "default_warehouse",
   "clearing_account",
-  "allowed_warehouses"
+  "allowed_warehouses",
+  "pricing_section",
+  "enable_tiered_discounts",
+  "discount_tiers",
+  "column_break_pricing",
+  "discount_notification",
+  "expiry_section",
+  "default_consignment_days",
+  "expiry_warning_days",
+  "column_break_expiry",
+  "expiry_action",
+  "donation_discount_percent",
+  "payout_section",
+  "enable_store_credit",
+  "store_credit_bonus_percent",
+  "column_break_payout",
+  "minimum_payout_amount",
+  "auto_payout_threshold"
  ],
- "modified": "2026-12-27 20:40:00.000000"
+ "modified": "2026-12-28 00:00:00.000000"
 }

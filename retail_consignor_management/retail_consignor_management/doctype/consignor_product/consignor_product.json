@@ -13,7 +13,9 @@
   "has_variants",
   "consignor_code",
   "product_sku",
+  "original_price",
   "product_sell_price",
+  "discount_percent",
   "consignor_rate",
   "brand",
   "email_id",
@@ -41,6 +43,15 @@
   "height",
   "column_break_32",
   "length",
+  "consignment_tab",
+  "consignment_period_section",
+  "dropoff_date",
+  "expiry_date",
+  "days_on_floor",
+  "column_break_consignment",
+  "expiry_status",
+  "expiry_notified",
+  "discount_tier_applied",
   "inventory_tab",
   "inventory_section",
   "quantity_in_stock",
@@ -91,12 +102,29 @@
    "unique": 1
   },
   {
-   "fieldname": "product_sell_price",
+   "fieldname": "original_price",
    "fieldtype": "Currency",
-   "label": "Product Sell Price",
+   "label": "Original Price",
    "non_negative": 1,
    "precision": "2",
-   "reqd": 1
+   "reqd": 1,
+   "description": "The original listing price before any discounts"
+  },
+  {
+   "fieldname": "product_sell_price",
+   "fieldtype": "Currency",
+   "label": "Current Price",
+   "non_negative": 1,
+   "precision": "2",
+   "reqd": 1,
+   "description": "Current selling price after any automatic discounts"
+  },
+  {
+   "fieldname": "discount_percent",
+   "fieldtype": "Percent",
+   "label": "Current Discount %",
+   "read_only": 1,
+   "description": "Applied discount percentage from tiered pricing"
   },
   {
    "fetch_from": "email_id.consignor_rate",
@@ -263,6 +291,62 @@
    "fieldtype": "Float",
    "label": "Length",
    "precision": "2"
+  },
+  {
+   "fieldname": "consignment_tab",
+   "fieldtype": "Tab Break",
+   "label": "Consignment"
+  },
+  {
+   "fieldname": "consignment_period_section",
+   "fieldtype": "Section Break",
+   "label": "Consignment Period"
+  },
+  {
+   "fieldname": "dropoff_date",
+   "fieldtype": "Date",
+   "label": "Dropoff Date",
+   "description": "Date item was received for consignment"
+  },
+  {
+   "fieldname": "expiry_date",
+   "fieldtype": "Date",
+   "label": "Expiry Date",
+   "description": "Date consignment period ends"
+  },
+  {
+   "fieldname": "days_on_floor",
+   "fieldtype": "Int",
+   "label": "Days on Floor",
+   "read_only": 1,
+   "description": "Calculated: days since dropoff"
+  },
+  {
+   "fieldname": "column_break_consignment",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "expiry_status",
+   "fieldtype": "Select",
+   "label": "Expiry Status",
+   "options": "Active\nExpiring Soon\nExpired\nReturned\nDonated",
+   "default": "Active",
+   "in_standard_filter": 1,
+   "description": "Current status of consignment period"
+  },
+  {
+   "fieldname": "expiry_notified",
+   "fieldtype": "Check",
+   "label": "Expiry Warning Sent",
+   "read_only": 1,
+   "description": "Whether expiry warning notification was sent"
+  },
+  {
+   "fieldname": "discount_tier_applied",
+   "fieldtype": "Data",
+   "label": "Discount Tier Applied",
+   "read_only": 1,
+   "description": "Current discount tier (e.g., '30 days - 10%')"
   },
   {
    "fieldname": "inventory_tab",

@@ -1,0 +1,100 @@
+{
+ "actions": [],
+ "creation": "2026-12-28 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "consignor",
+  "consignor_name",
+  "account_balance",
+  "payout_amount",
+  "payout_as_store_credit",
+  "store_credit_bonus",
+  "total_credit_amount",
+  "payment_method",
+  "payout_reference"
+ ],
+ "fields": [
+  {
+   "fieldname": "consignor",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Consignor",
+   "options": "Store Consignor",
+   "reqd": 1
+  },
+  {
+   "fieldname": "consignor_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Name",
+   "fetch_from": "consignor.brand_name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "account_balance",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Balance",
+   "read_only": 1,
+   "description": "Current account balance"
+  },
+  {
+   "fieldname": "payout_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Payout Amount",
+   "reqd": 1,
+   "description": "Amount to pay out (can be less than balance)"
+  },
+  {
+   "fieldname": "payout_as_store_credit",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "As Store Credit",
+   "default": "0"
+  },
+  {
+   "fieldname": "store_credit_bonus",
+   "fieldtype": "Currency",
+   "label": "Store Credit Bonus",
+   "read_only": 1,
+   "depends_on": "eval:doc.payout_as_store_credit"
+  },
+  {
+   "fieldname": "total_credit_amount",
+   "fieldtype": "Currency",
+   "label": "Total Credit",
+   "read_only": 1,
+   "depends_on": "eval:doc.payout_as_store_credit"
+  },
+  {
+   "fieldname": "payment_method",
+   "fieldtype": "Select",
+   "label": "Payment Method",
+   "options": "\ne-Transfer\nCheque\nDirect Deposit\nStore Credit",
+   "fetch_from": "consignor.payment_method"
+  },
+  {
+   "fieldname": "payout_reference",
+   "fieldtype": "Link",
+   "label": "Payout Reference",
+   "options": "Consignor Payout",
+   "read_only": 1,
+   "description": "Created payout document"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-28 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Consignor Management",
+ "name": "Consignor Batch Payout Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
