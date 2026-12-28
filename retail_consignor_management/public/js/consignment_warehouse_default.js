@@ -19,7 +19,7 @@ function setup_consignment_warehouse(frm, fieldname) {
 	}
 
 	frappe.call({
-		method: "consignor.consignment_dropoff.get_warehouse_options",
+		method: "retail_consignor_management.consignment_dropoff.get_warehouse_options",
 		callback(r) {
 			const options = (r && r.message) || {};
 			frm.set_query(fieldname, () => ({
@@ -33,7 +33,7 @@ function setup_consignment_warehouse(frm, fieldname) {
 	if (frm.doc.docstatus === 0 && !frm.doc[fieldname] && !frm._consignment_wh_checked) {
 		frm._consignment_wh_checked = true;
 		frappe.call({
-			method: "consignor.consignment_dropoff.get_default_store_warehouse",
+			method: "retail_consignor_management.consignment_dropoff.get_default_store_warehouse",
 			callback(r) {
 				if (r && r.message && frm.doc.docstatus === 0 && !frm.doc[fieldname]) {
 					frm.set_value(fieldname, r.message);
