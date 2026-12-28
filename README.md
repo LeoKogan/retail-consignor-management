@@ -55,6 +55,8 @@ bench --site your-site execute retail_consignor_management.consignment_dropoff.s
 ## Drop-offs and returns
 
 - An approved **Consignor Dropoff** increases the consignor's stock and writes a ledger entry. When stock posting is enabled, it also creates a Material Receipt at the retail price multiplied by the consignor rate (default 50%).
+- The **ledger** lists all of a consignor's activity: sales, payouts, drop-offs, returns, adjustments and inventory counts, and cancellations of them. POS and Sales Invoice sales add the consignor's share to **Account Balance**, and payouts are taken from it.
+- Inventory counts are entered at `/consignor-adjustments` by a Consignor Manager. Portal adjustments and counts change the consignor's tracked stock and ledger; they do not create an ERPNext Stock Entry.
 - Drop-off and return forms in the portal can be filled from a CSV or Excel file with the columns **SKU** and **Qty**. The form has a template to download. If any row has a problem, nothing is imported and each problem is listed with its row.
 - Approving a portal **Consignor Return** creates and submits a **Consignor Adjustment**. Staff can also create a Consignor Adjustment directly. When stock posting is enabled, an approved adjustment creates a Material Issue.
 - Cancelling an approved drop-off or adjustment reverses its stock movements.

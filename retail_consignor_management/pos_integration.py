@@ -5,7 +5,7 @@ import frappe
 from frappe.utils import flt, nowdate
 
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
-from retail_consignor_management.stock import create_ledger_entry, adjust_product_stock
+from retail_consignor_management.stock import adjust_product_stock, change_account_balance, create_ledger_entry
 
 
 def get_consignor_product_for_item(item_code):
@@ -58,6 +58,8 @@ def on_pos_invoice_submit(doc, method=None):
 			posting_date=posting_date,
 		)
 
+		change_account_balance(consignor, consignor_share)
+
 		# Decrease the consignor product stock
 		adjust_product_stock(product.name, -qty)
 
@@ -80,7 +82,7 @@ def on_pos_invoice_cancel(doc, method=None):
 	for entry in entries:
 		create_ledger_entry(
 			consignor=entry.consignor,
-			entry_type="Return",
+			entry_type="Sale",
 			qty=-flt(entry.qty),
 			amount=-flt(entry.amount),  # The amount credited, even if the rate changed since
 			reference_doctype=doc.doctype,
@@ -88,6 +90,7 @@ def on_pos_invoice_cancel(doc, method=None):
 			remarks=f"Cancelled: {entry.remarks}",
 			posting_date=nowdate(),
 		)
+		change_account_balance(entry.consignor, -flt(entry.amount))
 
 	for item in doc.items:
 		product = get_consignor_product_for_item(item.item_code)

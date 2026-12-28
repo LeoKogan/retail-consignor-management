@@ -1,6 +1,7 @@
 # koganyyc01 portal-experience-v1 — manager inventory adjustments
 import frappe
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
+from retail_consignor_management.stock import ACTIVITY_LABELS
 
 
 def get_context(context):
@@ -25,8 +26,10 @@ def get_context(context):
     if frappe.db.exists("DocType", "Consignor Ledger Entry"):
         context.recent_adjustments = frappe.get_all(
             "Consignor Ledger Entry",
-            filters={"consignor": consignor, "entry_type": ("in", ["Add", "Lost", "Damage", "Sale", "Return"])},
+            filters={"consignor": consignor, "reference_doctype": "Consignor Product"},
             fields=["name", "posting_date", "entry_type", "qty", "qty_holding", "amount", "reference_name", "remarks", "creation"],
             order_by="creation desc",
             limit_page_length=50,
         )
+        for entry in context.recent_adjustments:
+            entry.activity = ACTIVITY_LABELS.get(entry.entry_type, entry.entry_type)

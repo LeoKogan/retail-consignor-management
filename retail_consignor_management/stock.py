@@ -29,21 +29,29 @@ def assert_no_pending_returns(consignor):
 		)
 
 
-LEGACY_TYPE_MAP = {
-	"Dropoff": "Add",
-	"Adjustment": "Lost",  # default; callers should pass Add/Lost/Damage explicitly
-	"Payout": "Sale",
+# Ledger entry types, with the name shown on the portal ledger.
+ACTIVITY_LABELS = {
+	"Sale": "Sale",
+	"Payout": "Payout",
+	"Store Credit": "Payout as store credit",
+	"Drop-off": "Drop-off",
+	"Return": "Return to consignor",
+	"Adjustment": "Adjustment",
+	"Add": "Adjustment: added",
+	"Lost": "Adjustment: lost",
+	"Damage": "Adjustment: damaged",
+	"Inventory Count": "Inventory count",
 }
 
-def normalize_entry_type(entry_type):
-	entry_type = (entry_type or "").strip()
-	return LEGACY_TYPE_MAP.get(entry_type, entry_type)
+
+def change_account_balance(consignor, amount):
+	"""Change what the store owes a consignor."""
+	balance = frappe.db.get_value("Store Consignor", consignor, "account_balance", for_update=True)
+	frappe.db.set_value("Store Consignor", consignor, "account_balance", flt(flt(balance) + flt(amount), 2))
 
 
 def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None):
-	entry_type = normalize_entry_type(entry_type)
-	allowed = {"Add", "Sale", "Lost", "Return", "Damage"}
-	if entry_type not in allowed:
+	if entry_type not in ACTIVITY_LABELS:
 		frappe.throw(f"Invalid ledger type: {entry_type}")
 	doc = frappe.get_doc(
 		{
@@ -87,7 +95,7 @@ def apply_dropoff_stock(dropoff_doc):
 			total_amount += flt(row.estimated_value or 0)
 	create_ledger_entry(
 		consignor=dropoff_doc.consignor,
-		entry_type="Add",
+		entry_type="Drop-off",
 		qty=total_qty,
 		amount=total_amount,
 		reference_doctype="Consignor Dropoff",
@@ -133,7 +141,7 @@ def reverse_portal_stock(doc):
 	entries = frappe.get_all(
 		"Consignor Ledger Entry",
 		filters={"reference_doctype": doc.doctype, "reference_name": doc.name},
-		fields=["qty", "amount"],
+		fields=["entry_type", "qty", "amount"],
 	)
 	if not entries:
 		return
@@ -146,11 +154,10 @@ def reverse_portal_stock(doc):
 		if delta:
 			adjust_product_stock(product, delta)
 
-	total = -sum(flt(e.qty) for e in entries)
 	create_ledger_entry(
 		consignor=doc.consignor,
-		entry_type="Add" if total >= 0 else "Return",
-		qty=total,
+		entry_type=entries[0].entry_type,
+		qty=-sum(flt(e.qty) for e in entries),
 		amount=-sum(flt(e.amount) for e in entries),
 		reference_doctype=doc.doctype,
 		reference_name=doc.name,

@@ -7,6 +7,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
+from retail_consignor_management.stock import create_ledger_entry
+
 
 class ConsignorPayout(Document):
     def validate(self):
@@ -56,21 +58,21 @@ class ConsignorPayout(Document):
         self.status = "Paid"
         frappe.db.set_value("Consignor Payout", self.name, "status", "Paid")
 
-    def create_ledger_entry(self):
-        """Create a ledger entry for the payout."""
-        entry_type = "Store Credit" if self.payout_as_store_credit else "Payout"
-
-        frappe.get_doc({
-            "doctype": "Consignor Ledger Entry",
-            "consignor": self.consignor,
-            "entry_type": entry_type,
-            "amount": -flt(self.payout_amount),  # Negative as it's a deduction
-            "remarks": f"Payout via {self.payment_method}" + (
-                f" (includes ${self.store_credit_bonus:.2f} bonus)" if self.payout_as_store_credit else ""
-            ),
-            "reference_doctype": "Consignor Payout",
-            "reference_name": self.name,
-        }).insert(ignore_permissions=True)
+    def create_ledger_entry(self, cancelled=False):
+        """Record the payout, or its cancellation, in the consignor's ledger."""
+        remarks = f"Payout via {self.payment_method}"
+        if self.payout_as_store_credit:
+            remarks += f" (includes ${flt(self.store_credit_bonus):.2f} bonus)"
+        amount = flt(self.payout_amount)
+        create_ledger_entry(
+            consignor=self.consignor,
+            entry_type="Store Credit" if self.payout_as_store_credit else "Payout",
+            amount=amount if cancelled else -amount,
+            reference_doctype=self.doctype,
+            reference_name=self.name,
+            remarks=f"Cancelled: {remarks}" if cancelled else remarks,
+            posting_date=None if cancelled else self.payout_date,
+        )
 
     def on_cancel(self):
         """Reverse the payout."""
@@ -84,6 +86,8 @@ class ConsignorPayout(Document):
         if self.payout_as_store_credit:
             new_credit = flt(consignor.store_credit) - flt(self.total_credit_applied)
             frappe.db.set_value("Store Consignor", self.consignor, "store_credit", max(0, new_credit))
+
+        self.create_ledger_entry(cancelled=True)
 
         self.status = "Cancelled"
         frappe.db.set_value("Consignor Payout", self.name, "status", "Cancelled")

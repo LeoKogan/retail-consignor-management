@@ -159,7 +159,7 @@ class DB:
 	def get_single_value(self, doctype, field):
 		return self.s.singles.get((doctype, field))
 
-	def get_value(self, doctype, filters, field="name", as_dict=False):
+	def get_value(self, doctype, filters, field="name", as_dict=False, for_update=False):
 		rows = self.s.find(doctype, filters)
 		if not rows:
 			return None
@@ -644,6 +644,7 @@ class ManagerOnlyTests(OfflineTest):
 				lambda: portal.create_return([]),
 				lambda: portal.respond_to_return("RET-1", "approve"),
 				lambda: portal.create_inventory_adjustment([]),
+				lambda: portal.create_inventory_count([]),
 				lambda: portal.read_order_file("Return"),
 			):
 				with self.assertRaisesRegex(PermissionError_, "consignor managers"):
@@ -666,6 +667,57 @@ class TemplateTests(unittest.TestCase):
 			self.assertNotIn("ignore missing", text, page.name)
 			for path in re.findall(r'{%-?\s*include\s+"([^"]+)"', text):
 				self.assertTrue((app / path).is_file(), f"{page.name}: {path}")
+
+
+class ActivityLedgerTests(OfflineTest):
+	def entries(self):
+		return [(e.entry_type, e.qty, e.amount) for e in self.s.find("Consignor Ledger Entry")]
+
+	def test_types_match_the_ledger_field(self):
+		path = ROOT / "retail_consignor_management/retail_consignor_management/doctype"
+		fields = json.loads((path / "consignor_ledger_entry/consignor_ledger_entry.json").read_text())["fields"]
+		options = next(f["options"] for f in fields if f["fieldname"] == "entry_type").split("\n")
+		self.assertEqual(set(options), set(self.stock.ACTIVITY_LABELS))
+
+	def test_payout_and_its_cancellation_are_recorded(self):
+		self.consignment()
+		payouts = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_payout.consignor_payout"
+		)
+		payout = self.s.add("Consignor Payout", consignor="artist@example.com", payout_amount=30,
+		                    payment_method="Cheque", payout_date="2026-12-01")
+		payouts.ConsignorPayout.create_ledger_entry(payout)
+		payouts.ConsignorPayout.create_ledger_entry(payout, cancelled=True)
+		self.assertEqual(self.entries(), [("Payout", 0, -30), ("Payout", 0, 30)])
+		self.assertEqual(self.s.find("Consignor Ledger Entry")[0].posting_date, "2026-12-01")
+
+	def test_sale_is_owed_to_the_consignor_until_cancelled(self):
+		self.consignment(stock=5)
+		invoice = Doc(self.s, doctype="POS Invoice", name="POS-1", docstatus=1, posting_date="2026-12-01",
+		            items=[D(item_code="SKU-1", qty=2, amount=80)])
+		consignor = self.s.find("Store Consignor", "artist@example.com")[0]
+		self.pos.on_pos_invoice_submit(invoice)
+		self.assertEqual(consignor.account_balance, 40)
+		invoice["docstatus"] = 2
+		self.pos.on_pos_invoice_cancel(invoice)
+		self.assertEqual(consignor.account_balance, 0)
+		self.assertEqual(self.entries(), [("Sale", -2, 40), ("Sale", 2, -40)])
+
+	def test_inventory_count_sets_stock_and_is_always_recorded(self):
+		self.consignment(stock=5)
+		portal = importlib.import_module("retail_consignor_management.portal")
+		self.f.user_roles = ["Consignor Manager"]
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		with mock.patch.object(portal, "require_consignor_user", lambda: "artist@example.com"):
+			portal.create_inventory_count([{"product": "SKU-1", "counted": "3"}])
+			portal.create_inventory_count([{"product": "SKU-1", "counted": "3"}])
+			self.assertEqual(product.qty_on_hand, 3)
+			self.assertEqual(self.entries(), [("Inventory Count", -2, 0), ("Inventory Count", 0, 0)])
+			for bad in ("", None, "-1", "1.5"):
+				with self.assertRaises(Exception):
+					portal.create_inventory_count([{"product": "SKU-1", "counted": bad}])
+			portal.create_inventory_count([{"product": "SKU-1", "counted": 0}])
+			self.assertEqual(product.qty_on_hand, 0)
 
 
 class OrderImportTests(OfflineTest):

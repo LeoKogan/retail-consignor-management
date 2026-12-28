@@ -399,6 +399,46 @@ def create_inventory_adjustment(items, notes=None, posting_date=None):
 	return {"count": len(posted), "entries": posted}
 
 
+@frappe.whitelist(methods=["POST"])
+def create_inventory_count(items, notes=None):
+	"""Set stock to the counted quantities and record every count in the ledger, even without a difference."""
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can post inventory counts."), frappe.PermissionError)
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	if isinstance(items, str):
+		items = frappe.parse_json(items)
+	if not items:
+		frappe.throw(_("Add at least one product line."))
+
+	notes = (notes or "").strip()
+	seen = set()
+	for row in items:
+		product, counted = row.get("product"), str(row.get("counted") or "0").strip()
+		if row.get("counted") in (None, "") or not counted.isdecimal():
+			frappe.throw(_("Enter the counted quantity as a whole number for each product."))
+		if product in seen:
+			frappe.throw(_("Product {0} is listed twice.").format(product))
+		seen.add(product)
+		prod = frappe.get_doc("Consignor Product", product)
+		if prod.email_id != consignor:
+			frappe.throw(_("Product {0} does not belong to this consignor.").format(product), frappe.PermissionError)
+		counted, expected = cint(counted), cint(prod.qty_on_hand)
+		if counted != expected:
+			adjust_product_stock(product, counted - expected)
+		remarks = f"{prod.product_name or product}: counted {counted}, expected {expected}"
+		create_ledger_entry(
+			consignor=consignor,
+			entry_type="Inventory Count",
+			qty=counted - expected,
+			reference_doctype="Consignor Product",
+			reference_name=product,
+			remarks=f"{remarks} · {notes}" if notes else remarks,
+		)
+	return {"count": len(items)}
+
+
 def update_website_context(context):
 	"""Website portals (employees + consignors): Use site brand, not Label Creator."""
 	path = ""
