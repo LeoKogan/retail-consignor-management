@@ -58,10 +58,11 @@ bench --site your-site execute retail_consignor_management.consignment_dropoff.s
 - The **ledger** lists all of a consignor's activity: sales, payouts, drop-offs, returns, adjustments and inventory counts, and cancellations of them. POS and Sales Invoice sales add the consignor's share to **Account Balance**, and payouts are taken from it.
 - The **Details** page shows the emails logged on the Store Consignor as a conversation. Consignors only see emails they sent or received. Managers see all of them. Comments and notes are never shown.
 - When a manager approves an edited price, the Item Price in the default selling price list changes to match. Manual prices, their end date, and automatic age and expiry discounts change it too.
-- Inventory counts are entered at `/consignor-adjustments` by a Consignor Manager. Portal adjustments and counts change the consignor's tracked stock and ledger; they do not create an ERPNext Stock Entry.
+- Inventory counts are entered at `/consignor-adjustments` by a Consignor Manager. When stock posting is enabled, adjustments and counts also create a Material Receipt or Material Issue in the chosen store, so warehouse stock follows.
 - Drop-off and return forms in the portal can be filled from a CSV or Excel file with the columns **SKU** and **Qty**. The form has a template to download. If any row has a problem, nothing is imported and each problem is listed with its row.
 - Approving a portal **Consignor Return** creates and submits a **Consignor Adjustment**. Staff can also create a Consignor Adjustment directly. When stock posting is enabled, an approved adjustment creates a Material Issue.
 - Cancelling an approved drop-off or adjustment reverses its stock movements.
+- After turning on stock posting on a site where consignors already have stock, run `retail_consignor_management.consignment_dropoff.post_opening_stock` once. Don't also repost earlier documents, or their stock is received twice.
 - Documents approved while stock posting was disabled can be posted later with `retail_consignor_management.consignment_dropoff.repost_dropoff_stock` or `retail_consignor_management.consignment_dropoff.repost_adjustment_stock`.
 
 ## Portal

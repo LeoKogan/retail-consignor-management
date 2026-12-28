@@ -24,6 +24,14 @@
       <option value="count">Inventory count</option>
     </select>
     <p class="cx-muted" id="adj-help"></p>
+    {% if warehouses %}
+    <label for="adj-warehouse">Store whose stock changes</label>
+    <select id="adj-warehouse" required>
+      {% if not default_warehouse %}<option value="">Choose a store</option>{% endif %}
+      {% for w in warehouses %}<option value="{{ w | e }}"{% if w == default_warehouse %} selected{% endif %}>{{ w | e }}</option>{% endfor %}
+    </select>
+    <p class="cx-muted">On hand is the total for all stores.</p>
+    {% endif %}
     <div class="cx-table-wrap"><table class="cx-table" id="adj-lines">
       <thead><tr><th>Product</th><th style="width:110px">On hand</th><th style="width:130px" id="adj-qty-label">Qty change</th><th style="width:80px"></th></tr></thead>
       <tbody></tbody>
@@ -149,7 +157,7 @@
         }
         frappe.call({
           method:"retail_consignor_management.portal."+(count ? "create_inventory_count" : "create_inventory_adjustment"),
-          args:{ items:items, notes:form.notes.value },
+          args:{ items:items, notes:form.notes.value, warehouse:(document.getElementById("adj-warehouse")||{}).value },
           callback:function(r){
             if(r && r.message){ location.reload(); }
           }

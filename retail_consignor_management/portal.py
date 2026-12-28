@@ -380,8 +380,10 @@ def respond_to_return(return_name, action):
 
 
 @frappe.whitelist()
-def create_inventory_adjustment(items, notes=None, posting_date=None):
+def create_inventory_adjustment(items, notes=None, posting_date=None, warehouse=None):
 	"""Staff: adjust qty for one or more products; each line posts a ledger Adjustment."""
+	from retail_consignor_management.consignment_dropoff import post_quantity_changes
+
 	if not is_consignment_manager():
 		frappe.throw(_("Only consignor managers can post inventory adjustments."), frappe.PermissionError)
 	consignor = require_consignor_user()
@@ -395,7 +397,7 @@ def create_inventory_adjustment(items, notes=None, posting_date=None):
 	if not items:
 		frappe.throw(_("Add at least one product line."))
 
-	posted = []
+	posted, changes = [], []
 	for row in items:
 		product = row.get("product")
 		qty_delta = cint(row.get("qty_delta") or 0)
@@ -407,6 +409,7 @@ def create_inventory_adjustment(items, notes=None, posting_date=None):
 		if prod.email_id != consignor:
 			frappe.throw(_("Product {0} does not belong to this consignor.").format(product), frappe.PermissionError)
 		adjust_product_stock(product, qty_delta)
+		changes.append((prod, qty_delta))
 		label = prod.product_name or product
 		adj_type = (row.get("entry_type") or row.get("type") or "").strip()
 		if adj_type not in ("Add", "Lost", "Damage", "Sale", "Return"):
@@ -431,12 +434,15 @@ def create_inventory_adjustment(items, notes=None, posting_date=None):
 
 	if not posted:
 		frappe.throw(_("Add at least one product with a non-zero qty change."))
-	return {"count": len(posted), "entries": posted}
+	stock_entries = post_quantity_changes(changes, warehouse, _("Consignment adjustment: {0}").format(notes))
+	return {"count": len(posted), "entries": posted, "stock_entries": stock_entries}
 
 
 @frappe.whitelist(methods=["POST"])
-def create_inventory_count(items, notes=None):
+def create_inventory_count(items, notes=None, warehouse=None):
 	"""Set stock to the counted quantities and record every count in the ledger, even without a difference."""
+	from retail_consignor_management.consignment_dropoff import post_quantity_changes
+
 	if not is_consignment_manager():
 		frappe.throw(_("Only consignor managers can post inventory counts."), frappe.PermissionError)
 	consignor = require_consignor_user()
@@ -448,7 +454,7 @@ def create_inventory_count(items, notes=None):
 		frappe.throw(_("Add at least one product line."))
 
 	notes = (notes or "").strip()
-	seen = set()
+	seen, changes = set(), []
 	for row in items:
 		product, counted = row.get("product"), str(row.get("counted") or "0").strip()
 		if row.get("counted") in (None, "") or not counted.isdecimal():
@@ -462,6 +468,7 @@ def create_inventory_count(items, notes=None):
 		counted, expected = cint(counted), cint(prod.qty_on_hand)
 		if counted != expected:
 			adjust_product_stock(product, counted - expected)
+			changes.append((prod, counted - expected))
 		remarks = f"{prod.product_name or product}: counted {counted}, expected {expected}"
 		create_ledger_entry(
 			consignor=consignor,
@@ -471,7 +478,8 @@ def create_inventory_count(items, notes=None):
 			reference_name=product,
 			remarks=f"{remarks} · {notes}" if notes else remarks,
 		)
-	return {"count": len(items)}
+	stock_entries = post_quantity_changes(changes, warehouse, _("Consignment inventory count"))
+	return {"count": len(items), "stock_entries": stock_entries}
 
 
 def update_website_context(context):

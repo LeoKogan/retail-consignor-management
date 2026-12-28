@@ -896,3 +896,93 @@ def repost_adjustment_stock(adjustment):
 	if doc.docstatus != 1:
 		frappe.throw(_("Consignor Adjustment {0} is not approved.").format(adjustment))
 	return post_adjustment_stock(doc)
+
+
+# ---------------------------------------------------------------------------
+# Portal adjustments, inventory counts and opening stock
+# ---------------------------------------------------------------------------
+
+
+def post_quantity_changes(changes, warehouse=None, remarks=None):
+	"""Post (Consignor Product, quantity change) pairs to the warehouse, when stock posting is on.
+
+	Increases become one Material Receipt and decreases one Material Issue. An error
+	stops the whole request, so the consignor's stock and the warehouse stay equal.
+	"""
+	changes = [(product, flt(qty)) for product, qty in changes if flt(qty)]
+	if not changes or not posting_enabled():
+		return []
+	company = get_company()
+	warehouse = warehouse or get_default_store_warehouse()
+	if not warehouse:
+		frappe.throw(_("Choose the store whose stock changes."))
+	_validate_warehouse(warehouse, _("Store"), _("this adjustment"), company)
+	account = _require_clearing_account(company)
+	cost_center = frappe.db.get_value("Company", company, "cost_center")
+
+	entries = []
+	for purpose, sign, warehouse_field in (
+		("Material Receipt", 1, "t_warehouse"),
+		("Material Issue", -1, "s_warehouse"),
+	):
+		lines = [(product, qty * sign) for product, qty in changes if qty * sign > 0]
+		if not lines:
+			continue
+		se = frappe.new_doc("Stock Entry")
+		se.stock_entry_type = se.purpose = purpose
+		se.company = company
+		se.set_posting_time = 1
+		se.posting_date = frappe.utils.nowdate()
+		se.posting_time = nowtime()
+		se.remarks = remarks
+		for product, qty in lines:
+			item_code = resolve_item_code(product)
+			supply_price = flt(get_retail_price(product, item_code) * get_consignor_rate(product) / 100.0, 6)
+			line = {
+				"item_code": item_code,
+				"qty": qty,
+				warehouse_field: warehouse,
+				"allow_zero_valuation_rate": 1 if supply_price == 0 else 0,
+				"expense_account": account,
+				"cost_center": cost_center,
+			}
+			if sign > 0:
+				line.update({"basic_rate": supply_price, "set_basic_rate_manually": 1})
+			se.append("items", line)
+		se.flags.ignore_permissions = True
+		se.insert(ignore_permissions=True)  # the caller checks the role
+		se.submit()
+		entries.append(se.name)
+	return entries
+
+
+@frappe.whitelist(methods=["POST"])
+def post_opening_stock(warehouse=None):
+	"""Receive stock that consignors already hold here but that no warehouse has yet.
+
+	Run once after turning on stock posting. Running it again posts only what is
+	still missing. Products with more in the warehouses than on the consignor's
+	record are returned, not changed: sales at a till that is still open look like that.
+	"""
+	frappe.only_for(["System Manager", "Consignor Manager"])
+	if not posting_enabled():
+		frappe.throw(_("Turn on stock posting in Consignor Settings first."))
+	warehouses = get_allowed_warehouses(get_company())
+	missing, higher = [], []
+	for name in frappe.get_all("Consignor Product", filters={"item": ["is", "set"]}, pluck="name"):
+		product = frappe.get_doc("Consignor Product", name)
+		in_warehouses = sum(
+			flt(qty)
+			for qty in frappe.get_all(
+				"Bin",
+				filters={"item_code": product.item, "warehouse": ["in", warehouses]},
+				pluck="actual_qty",
+			)
+		)
+		difference = flt(product.qty_on_hand) - in_warehouses
+		if difference > 0:
+			missing.append((product, difference))
+		elif difference < 0:
+			higher.append({"product": name, "difference": difference})
+	entries = post_quantity_changes(missing, warehouse, _("Consignment opening stock"))
+	return {"stock_entries": entries, "received": len(missing), "higher_in_warehouses": higher}

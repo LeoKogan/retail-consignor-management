@@ -802,6 +802,50 @@ class StoreConsignorFieldTests(OfflineTest):
 		check("account_balance")
 
 
+class WarehouseStockTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.wh = self.consignment(stock=5)
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 1
+		self.product = self.s.find("Consignor Product", "SKU-1")[0]
+
+	def entries(self):
+		return [
+			(se.purpose, line.qty, line.get("t_warehouse") or line.get("s_warehouse"), se.docstatus)
+			for se in self.s.find("Stock Entry") for line in se["items"]
+		]
+
+	def test_adjustment_and_count_move_warehouse_stock(self):
+		portal = importlib.import_module("retail_consignor_management.portal")
+		self.f.user_roles = ["Consignor Manager"]
+		with mock.patch.object(portal, "require_consignor_user", lambda: "artist@example.com"):
+			portal.create_inventory_adjustment([{"product": "SKU-1", "qty_delta": 2}], "Found", warehouse=self.wh)
+			portal.create_inventory_count([{"product": "SKU-1", "counted": 3}], warehouse=self.wh)
+			portal.create_inventory_count([{"product": "SKU-1", "counted": 3}], warehouse=self.wh)
+			with self.assertRaises(ValidationError):
+				portal.create_inventory_adjustment([{"product": "SKU-1", "qty_delta": 1}], "x", warehouse="Elsewhere")
+		self.assertEqual(self.entries(), [("Material Receipt", 2, self.wh, 1), ("Material Issue", 4, self.wh, 1)])
+
+	def test_nothing_is_posted_while_posting_is_off(self):
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 0
+		self.assertEqual(self.drop.post_quantity_changes([(self.product, 2)], self.wh), [])
+		self.assertEqual(self.entries(), [])
+
+	def test_opening_stock_posts_only_what_is_missing(self):
+		self.s.singles[("Consignor Settings", "company")] = "Test Company"
+
+		def rows(doctype, **kwargs):
+			return {"Consignor Product": ["SKU-1"], "Bin": [self.in_bin]}.get(doctype, [])
+
+		with mock.patch.object(self.f, "get_all", rows), mock.patch.object(self.f, "only_for", lambda roles: None, create=True), \
+			mock.patch.object(self.drop, "get_allowed_warehouses", lambda company=None: [self.wh]):
+			for self.in_bin, received in ((2, 1), (5, 0), (6, 0)):
+				result = self.drop.post_opening_stock(self.wh)
+				self.assertEqual(result["received"], received)
+		self.assertEqual(result["higher_in_warehouses"], [{"product": "SKU-1", "difference": -1}])
+		self.assertEqual(self.entries(), [("Material Receipt", 3, self.wh, 1)])
+
+
 class PricingTests(OfflineTest):
 	def setUp(self):
 		super().setUp()
