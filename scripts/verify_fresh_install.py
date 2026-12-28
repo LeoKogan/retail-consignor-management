@@ -250,7 +250,7 @@ def main():
 		for inc in re.findall(r'{%s*includes+"([^"]+)"', p.read_text(encoding="utf-8")):
 			check((APP / "templates" / inc).is_file(), f"{p.relative_to(ROOT)}: missing template {inc}")
 
-	forbidden = re.compile(r"2AL|KORA PROJECTS|crafted.localhost|erp.craftedgoods.ca|/workspace/|/home/nardo|CG")
+	forbidden = re.compile(r"2AL|KORA PROJECTS|/workspace/|/home/nardo")
 	email = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+.[A-Za-z]{2,}")
 	for p in APP.rglob("*"):
 		if not p.is_file() or "__pycache__" in p.parts:

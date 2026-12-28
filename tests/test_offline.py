@@ -399,13 +399,13 @@ class InstallTests(OfflineTest):
 		self.assertEqual(self.s.find("Role", "Consignor Manager")[0].desk_access, 0)
 
 	def test_company_created_after_install_gets_clearing_account(self):
-		self.company("CRAFTED", "CGS")
-		company = self.s.find("Company", "CRAFTED")[0]
+		self.company("Test Retail", "TRT")
+		company = self.s.find("Company", "Test Retail")[0]
 		self.install.on_company_created(company)
 		self.install.on_company_created(company)
 		accounts = self.s.find("Account", {"account_name": "Consignment Stock Clearing"})
 		self.assertEqual(len(accounts), 1)
-		self.assertEqual(accounts[0].name, "2220 - Consignment Stock Clearing - CGS")
+		self.assertEqual(accounts[0].name, "2220 - Consignment Stock Clearing - TRT")
 
 	def test_clearing_account_number_collision_and_fallback_parent(self):
 		self.company()

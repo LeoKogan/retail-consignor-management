@@ -55,7 +55,7 @@
   "consignor_stock_value",
   "consignor_total_products_in_stock",
   "column_break_nced",
-  "crafted_action",
+  "action_notes",
   "vend_integration_tab",
   "vend_integration_data_section",
   "active_vend",
@@ -417,7 +417,7 @@
   },
   {
    "description": "Write here something if you need immediate action on this Consignor",
-   "fieldname": "crafted_action",
+   "fieldname": "action_notes",
    "fieldtype": "Long Text",
    "label": "Action Notes"
   },

@@ -35,7 +35,7 @@
     "condition": "doc.notification_email_available and doc.email_id",
     "send_to_all_assignees": 0,
     "message_type": "Markdown",
-    "message": "<p>Hi {{doc.first_name}},</p>\n\n<p>We are thrilled and honoured that you would like to partner with us.</p>\n<p>Here is a confirmation that we received your application. One of our team members will be in contact with you as soon as we can! We kindly appreciate your patience as days are short and applicants are many.\nIf we don't feel we are a match, we will let you know via email. In the meantime, stay in touch on <a style=\"color: #0001ff\" href=\"https://www.instagram.com/crafted.shop/\">Instagram</a> and <a style=\"color: #0001ff\" href=\"http://tiktok.com/@crafted.shop\">TikTok</a>.</p>\n<p>Thank you so much for applying to consign with us!</p>\n\n<p><em><strong>Thank you for supporting local!!</strong></em></p>",
+    "message": "<p>Hi {{doc.first_name}},</p>\n\n<p>Thank you for your interest in consigning with us!</p>\n<p>This is a confirmation that we have received your application. One of our team members will review it and be in contact with you soon.</p>\n<p>We appreciate your patience during the review process.</p>\n\n<p><em><strong>Thank you for your application!</strong></em></p>",
     "attach_print": 0,
     "recipients": [
       {

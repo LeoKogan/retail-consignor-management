@@ -1,6 +1,6 @@
 """Consignors menu section for the Selling, Stock and Buying desk sidebars.
 
-Crafted Goods / consignor app.
+Retail Consignor Management app.
 
 Frappe 16 (16.63) no longer renders the old "Workspace Sidebar" doctype: it is kept only as an
 archive. The desk now draws the "Sidebar" doctype, whose standard rows ERPNext ships as files
@@ -17,9 +17,9 @@ DocType, in the SITE layer of the Selling, Stock and Buying sidebars. It runs fr
 `after_migrate` (see consignor/install.py), is idempotent, and only writes when something is
 missing or out of date. It never removes anything the site or a user arranged.
 
-DocTypes are discovered at migrate time, so this works whether the Consignor DocTypes are the
-custom DocTypes in the CRAFTED module (a copy of production) or this app's own DocTypes in the
-"Consignor" module. Child tables (istable = 1) are skipped because they have no list view.
+DocTypes are discovered at migrate time, so this works whether the Consignor DocTypes are
+custom DocTypes or this app's own DocTypes in the "Retail Consignor Management" module.
+Child tables (istable = 1) are skipped because they have no list view.
 """
 
 import frappe
