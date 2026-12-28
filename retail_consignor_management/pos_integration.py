@@ -25,6 +25,11 @@ def on_pos_invoice_submit(doc, method=None):
 	"""When a POS Invoice is submitted, post sales of consignment items to the ledger."""
 	if doc.docstatus != 1:
 		return
+	# Historical backfill writes its own single ledger entry per Lightspeed sale line.
+	# Skip this hook for that process so the consignor is not credited twice and
+	# current product stock is not reduced by historical sales.
+	if frappe.flags.get("consignor_backfill") or doc.flags.get("skip_consignor_ledger"):
+		return
 	# Closing the till merges POS Invoices that were already posted one by one.
 	if doc.get("is_consolidated"):
 		return
@@ -72,6 +77,9 @@ def on_pos_invoice_submit(doc, method=None):
 def on_pos_invoice_cancel(doc, method=None):
 	"""Reverse the ledger entries and stock of a cancelled invoice, once."""
 	if doc.docstatus != 2:
+		return
+	# Backfill rollback removes its own ledger entries; do not reverse them a second time.
+	if frappe.flags.get("consignor_backfill") or doc.flags.get("skip_consignor_ledger"):
 		return
 
 	entries = frappe.get_all(

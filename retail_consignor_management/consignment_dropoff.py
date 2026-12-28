@@ -776,6 +776,9 @@ def post_dropoff_stock(doc, method=None):
 	"""Hook: Consignor Dropoff on_submit. Posts stock only for Approved drop-offs."""
 	if doc.get("workflow_state") != "Approved":
 		return  # Rejected drop-offs are submitted too, but must not post stock
+	# Historical documents are archived without creating ERPNext stock movements.
+	if frappe.flags.get("consignor_backfill"):
+		return
 	if not posting_enabled():
 		return
 
@@ -885,6 +888,9 @@ def build_return_stock_entry(doc):
 def post_adjustment_stock(doc, method=None):
 	"""Hook: Consignor Adjustment on_submit. Issues stock out for Approved returns."""
 	if doc.get("workflow_state") != "Approved":
+		return
+	# Historical documents are archived without creating ERPNext stock movements.
+	if frappe.flags.get("consignor_backfill"):
 		return
 	if not posting_enabled():
 		return

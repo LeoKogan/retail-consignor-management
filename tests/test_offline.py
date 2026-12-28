@@ -1153,6 +1153,16 @@ class DiscountAndRateTests(OfflineTest):
 			with self.assertRaises(ValidationError):
 				self.controller.check_rate_change(Doc(self.s, consignor_rate=rate))
 
+	def test_only_managers_can_mark_a_product_as_a_lightspeed_product(self):
+		product = Doc(self.s, vend_product_id="abc", is_new=lambda: True)
+		self.as_role("Consignor")
+		self.assertFalse(self.controller.keeps_sku(product))
+		self.controller.check_manager_changes(product)
+		self.assertIsNone(product.vend_product_id)
+		self.as_role("Consignor Manager")
+		self.assertTrue(self.controller.keeps_sku(Doc(self.s, vend_product_id="abc")))
+		self.assertFalse(self.controller.keeps_sku(Doc(self.s)))
+
 	def test_only_consignor_managers_set_stock_on_the_product(self):
 		check = self.controller.check_manager_changes
 		held = lambda qty, before=4, **kw: Doc(self.s, qty_on_hand=qty, _before=D(qty_on_hand=before), **kw)

@@ -8,6 +8,10 @@ from frappe.utils import flt
 
 class ConsignorLedgerEntry(Document):
 	def after_insert(self):
+		# Bulk backfill recalculates running quantities once per consignor at the end,
+		# instead of rereading the whole ledger after every inserted entry.
+		if frappe.flags.get("consignor_backfill"):
+			return
 		# An entry can be backdated, which changes the balance of every later entry.
 		self.qty_holding = recalculate_holdings(self.consignor).get(self.name)
 
