@@ -25,6 +25,12 @@ def get_link_codes():
 	return {row.name: get_link_code(row.name, row.prefix) for row in rows}
 
 
+def get_display_names():
+	"""Brand names, for pages where the record name would show an email address."""
+	rows = frappe.get_all("Store Consignor", fields=["name", "brand_name", "prefix"], limit_page_length=0)
+	return {row.name: row.brand_name or get_link_code(row.name, row.prefix) for row in rows}
+
+
 def find_consignor(value):
 	"""The Store Consignor for a code from a page address. Older links have the email address, which still works."""
 	value = (value or "").strip()

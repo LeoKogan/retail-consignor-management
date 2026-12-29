@@ -10,7 +10,7 @@ from frappe.utils import get_first_day, today
 from retail_consignor_management.outlets import get_label
 from retail_consignor_management.portal import apply_portal_context, require_consignor_user
 from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import execute, get_allowed_consignor, get_totals
-from retail_consignor_management.sku import find_consignor, get_link_codes
+from retail_consignor_management.sku import find_consignor, get_display_names, get_link_codes
 
 no_cache = 1
 MAX_ROWS = 500  # lines in the table; the totals and the graph use every sale
@@ -55,6 +55,7 @@ def get_context(context):
 
 	_columns, data, _msg, chart, _summary = execute(filters)
 	context.filters = frappe._dict(filters)
+	context.names = get_display_names()
 	context.link_codes = get_link_codes() if allowed is None else {}
 	link_code = context.link_codes.get(consignor, consignor) if allowed is None else None
 	context.download_query = urlencode({key: value for key, value in {**filters, "consignor": link_code}.items() if value})

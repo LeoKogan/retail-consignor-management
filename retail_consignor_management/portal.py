@@ -79,6 +79,10 @@ def apply_portal_context(context, consignor):
 	context.retail_menu_page = True  # the menu, from Retail Store
 	context.consignor_name = consignor
 	context.sku_code = get_consignor_code(consignor) if consignor else None
+	context.consignor_label = (
+		(frappe.db.get_value("Store Consignor", consignor, "brand_name") or get_link_code(consignor, context.sku_code))
+		if consignor else None
+	)
 	context.link_code = get_link_code(consignor, context.sku_code) if consignor else None
 	context.is_staff = is_staff()
 	context.is_manager = is_manager()

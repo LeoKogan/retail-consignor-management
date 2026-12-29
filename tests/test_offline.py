@@ -2290,6 +2290,18 @@ class ConsignorLinkTests(OfflineTest):
 				downloads.download_sales("2026-12-01", "2026-12-31", consignor=value)
 		self.assertEqual(seen, ["a@example.com", "a@example.com", "NOPE", None])
 
+	def test_sales_csv_names_the_brand_not_the_email(self):
+		self.f.local = types.SimpleNamespace(response=D())
+		self.f.user_roles = ["Sales Associate"]
+		downloads = importlib.import_module("retail_consignor_management.downloads")
+		sales = [D(consignor=c, quantity=1) for c in ("a@example.com", "gone@example.com", None)]
+		with mock.patch.object(downloads, "execute", lambda filters: (None, sales)):
+			downloads.download_sales("2026-12-01", "2026-12-31")
+		text = self.f.local.response.filecontent.decode("utf-8-sig")
+		self.assertIn("Artist", text)
+		self.assertIn("Unknown consignor", text)
+		self.assertNotIn("@", text)
+
 
 class DownloadAndSummaryTests(OfflineTest):
 	BASE = "retail_consignor_management.retail_consignor_management.report."
