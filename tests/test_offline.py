@@ -1963,6 +1963,43 @@ class SalesChartTests(OfflineTest):
 		self.assertEqual(self.pos.get_consignor_product_for_item("SKU-1").name, "SKU-1")
 
 
+class ConsignorLinkTests(OfflineTest):
+	"""Page addresses and pickers carry the consignor's code, never the email address that names the record."""
+
+	def setUp(self):
+		super().setUp()
+		self.sku = importlib.import_module("retail_consignor_management.sku")
+		self.s.add("Store Consignor", name="a@example.com", email_id="a@example.com", brand_name="Artist", prefix="ART")
+		self.s.add("Store Consignor", name="old@example.com", email_id="old@example.com", brand_name="Old", prefix=None)
+
+	def test_codes_and_older_email_links_find_the_consignor(self):
+		codes = self.sku.get_link_codes()
+		self.assertEqual(codes["a@example.com"], "ART")
+		self.assertNotIn("@", codes["old@example.com"])
+		for name, code in codes.items():
+			self.assertEqual(self.sku.find_consignor(code), name)
+			self.assertEqual(self.sku.find_consignor(name), name)
+		for value in ("", None, "NOPE", "ref-", "nobody@example.com"):
+			self.assertIsNone(self.sku.find_consignor(value))
+
+	def test_templates_do_not_put_the_record_name_in_values_or_addresses(self):
+		app = ROOT / "retail_consignor_management"
+		for page in [*app.glob("www/**/*.html"), *app.glob("templates/**/*.html")]:
+			text = page.read_text(encoding="utf-8")
+			self.assertNotRegex(text, r'value="\{\{ c\.name', page.name)
+			self.assertNotRegex(text, r"[?;]consignor=\{\{ \(?(r\.)?consignor(_name)?\b", page.name)
+
+	def test_download_takes_a_code_and_an_unknown_one_finds_nothing(self):
+		self.f.local = types.SimpleNamespace(response=D())
+		self.f.user_roles = ["Consignor Manager"]
+		downloads = importlib.import_module("retail_consignor_management.downloads")
+		seen = []
+		with mock.patch.object(downloads, "execute", lambda filters: seen.append(filters["consignor"]) or (None, [])):
+			for value in ("ART", "a@example.com", "NOPE", None):
+				downloads.download_sales("2026-12-01", "2026-12-31", consignor=value)
+		self.assertEqual(seen, ["a@example.com", "a@example.com", "NOPE", None])
+
+
 class DownloadAndSummaryTests(OfflineTest):
 	BASE = "retail_consignor_management.retail_consignor_management.report."
 

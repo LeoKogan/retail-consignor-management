@@ -13,6 +13,7 @@ from retail_consignor_management.retail_consignor_management.report.consignor_sa
 	execute,
 	get_allowed_consignor,
 )
+from retail_consignor_management.sku import find_consignor
 
 
 def to_csv(rows):
@@ -41,6 +42,8 @@ def _send(filename, rows):
 @frappe.whitelist(methods=["GET"])
 def download_sales(from_date=None, to_date=None, consignor=None, outlet=None, product=None, invoice=None):
 	"""Every sale for the filters of the sales page. The report limits consignors to their own sales."""
+	# An unknown consignor finds no sales, rather than everyone's.
+	consignor = find_consignor(consignor) or consignor
 	data = execute(
 		{"from_date": from_date, "to_date": to_date, "consignor": consignor, "outlet": outlet,
 		 "product": product, "invoice": invoice}
