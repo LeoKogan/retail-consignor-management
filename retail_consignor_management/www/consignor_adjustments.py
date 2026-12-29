@@ -13,6 +13,9 @@ def get_context(context):
     apply_portal_context(context, consignor)
     # /consignor-transfer shows the same page for transfers only.
     context.transfer_page = frappe.local.request.path.rstrip("/").endswith("/consignor-transfer")
+    if context.transfer_page:
+        # Store managers can transfer too; adjustments stay with consignor managers.
+        context.can_adjust = context.can_transfer
     context.products = []
     context.products_json = "[]"
     context.recent_adjustments = []
