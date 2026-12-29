@@ -1,0 +1,189 @@
+{% extends "templates/web.html" %}
+
+{% block header %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+
+{% block page_content %}
+<link rel="stylesheet" href="/assets/retail_consignor_management/css/consignor_contract_sign.css?v=1">
+
+<div class="cs-wrap">
+  <div class="cs-brand">CRAFTED</div>
+  <h1>Sign your consignment contract</h1>
+
+  {% if state != "ok" %}
+    <div class="cs-card cs-message" id="cs-state-message">{{ message }}</div>
+  {% else %}
+    <div class="cs-card">
+      <p class="cs-muted">Please read the whole contract{% if brand_name %} for {{ brand_name | e }}{% endif %}. A copy was also attached to your contract email.</p>
+      <iframe class="cs-contract" id="cs-contract" title="Consignment contract" sandbox srcdoc="{{ contract_html | e }}"></iframe>
+    </div>
+
+    <form class="cs-card" id="cs-form" novalidate>
+      <label class="cs-label" for="cs-name">Full legal name</label>
+      <input class="cs-input" id="cs-name" name="signed_name" type="text" maxlength="140" autocomplete="name" required
+        value="{{ suggested_name | e }}">
+
+      <label class="cs-label" for="cs-pad">Draw your signature</label>
+      <canvas class="cs-pad" id="cs-pad" aria-label="Signature pad"></canvas>
+      <div class="cs-row">
+        <button class="cs-btn-light" type="button" id="cs-clear">Clear signature</button>
+        <span class="cs-muted">Use your finger, stylus or mouse.</span>
+      </div>
+
+      <label class="cs-check">
+        <input type="checkbox" id="cs-agree" name="agreed" required>
+        <span>I have read and agree to the terms of this consignment contract, and I agree to sign it electronically.</span>
+      </label>
+
+      <button class="cs-btn" type="submit" id="cs-submit">Sign</button>
+      <p class="cs-error" id="cs-error" role="alert" aria-live="polite"></p>
+      {% if expires_on %}<p class="cs-muted">This signing link expires on {{ frappe.utils.format_datetime(expires_on, "dd MMM yyyy") }}.</p>{% endif %}
+    </form>
+
+    <div class="cs-card cs-message" id="cs-done" hidden></div>
+  {% endif %}
+</div>
+
+{% if state == "ok" %}
+<script>
+(function () {
+  var token = {{ token | tojson }};
+  var canvas = document.getElementById("cs-pad");
+  var ctx = canvas.getContext("2d");
+  var drawn = false;
+  var drawing = false;
+  var last = null;
+
+  function resize() {
+    var ratio = window.devicePixelRatio || 1;
+    var rect = canvas.getBoundingClientRect();
+    var saved = drawn ? canvas.toDataURL("image/png") : null;
+    canvas.width = Math.max(1, Math.round(rect.width * ratio));
+    canvas.height = Math.max(1, Math.round(rect.height * ratio));
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#1f272e";
+    if (saved) {
+      var img = new Image();
+      img.onload = function () { ctx.drawImage(img, 0, 0, rect.width, rect.height); };
+      img.src = saved;
+    }
+  }
+
+  function point(e) {
+    var rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  canvas.addEventListener("pointerdown", function (e) {
+    drawing = true;
+    last = point(e);
+    canvas.setPointerCapture(e.pointerId);
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, 1.1, 0, Math.PI * 2);
+    ctx.fillStyle = "#1f272e";
+    ctx.fill();
+    drawn = true;
+    e.preventDefault();
+  });
+  canvas.addEventListener("pointermove", function (e) {
+    if (!drawing) return;
+    var p = point(e);
+    ctx.beginPath();
+    ctx.moveTo(last.x, last.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    last = p;
+    drawn = true;
+    e.preventDefault();
+  });
+  function stop() { drawing = false; }
+  canvas.addEventListener("pointerup", stop);
+  canvas.addEventListener("pointercancel", stop);
+  canvas.addEventListener("pointerleave", stop);
+
+  function clearPad() {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    drawn = false;
+  }
+  document.getElementById("cs-clear").addEventListener("click", clearPad);
+  window.addEventListener("resize", resize);
+  resize();
+
+  function signaturePng() {
+    // Export on a white background so the signature is visible in the PDF.
+    var out = document.createElement("canvas");
+    out.width = canvas.width;
+    out.height = canvas.height;
+    var octx = out.getContext("2d");
+    octx.fillStyle = "#ffffff";
+    octx.fillRect(0, 0, out.width, out.height);
+    octx.drawImage(canvas, 0, 0);
+    return out.toDataURL("image/png");
+  }
+
+  function errorText(data) {
+    try {
+      if (data && data._server_messages) {
+        var list = JSON.parse(data._server_messages);
+        return list.map(function (m) { try { return JSON.parse(m).message; } catch (e) { return m; } }).join(" ");
+      }
+    } catch (e) {}
+    if (data && data.exc_type === "RateLimitExceededError") return "Too many attempts. Please wait a minute and try again.";
+    return "The contract could not be signed. Please try again or contact CRAFTED.";
+  }
+
+  var form = document.getElementById("cs-form");
+  var error = document.getElementById("cs-error");
+  var submit = document.getElementById("cs-submit");
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    error.textContent = "";
+    var name = document.getElementById("cs-name").value.trim();
+    if (!name) { error.textContent = "Please type your full legal name."; return; }
+    if (!drawn) { error.textContent = "Please draw your signature."; return; }
+    if (!document.getElementById("cs-agree").checked) {
+      error.textContent = "Please tick the box to confirm that you have read and agree to the contract.";
+      return;
+    }
+    submit.disabled = true;
+    submit.textContent = "Signing...";
+    var headers = { "Content-Type": "application/json", "Accept": "application/json" };
+    if (window.frappe && frappe.csrf_token) headers["X-Frappe-CSRF-Token"] = frappe.csrf_token;
+    fetch("/api/method/retail_consignor_management.contract_signing.submit_signature", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: headers,
+      body: JSON.stringify({ token: token, signed_name: name, signature: signaturePng(), agreed: 1 })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) { return { ok: r.ok, data: data }; });
+    }).then(function (res) {
+      var msg = res.data && res.data.message;
+      if (res.ok && msg && msg.ok) {
+        form.hidden = true;
+        var done = document.getElementById("cs-done");
+        done.textContent = msg.message;
+        done.hidden = false;
+        return;
+      }
+      if (res.ok && msg && msg.message) {
+        error.textContent = msg.message;
+      } else {
+        error.textContent = errorText(res.data).replace(/<[^>]*>/g, "");
+      }
+      submit.disabled = false;
+      submit.textContent = "Sign";
+    }).catch(function () {
+      error.textContent = "The contract could not be signed. Please check your connection and try again.";
+      submit.disabled = false;
+      submit.textContent = "Sign";
+    });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

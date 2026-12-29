@@ -6,7 +6,9 @@ from frappe import _
 from frappe.model.document import Document
 from urllib.parse import unquote
 
-from frappe.utils import today
+from frappe.utils import escape_html, today
+
+CONTRACT_PRINT_FORMAT = "Consignor Applicant Contract"
 
 from retail_consignor_management.validation import EMAIL_RE, validate_document
 
@@ -26,12 +28,38 @@ def has_outgoing_email():
 	return bool(frappe.conf.get("mail_server"))
 
 
+def protect_signing_fields(doc):
+	"""Only the signing code writes the signature record and the signing link."""
+	if doc.flags.get("contract_signing") or frappe.flags.in_install or frappe.flags.in_migrate:
+		return
+	fields = (
+		"contract_signing_token",
+		"contract_signing_token_hash",
+		"contract_signing_expires_on",
+		"contract_link_sent_on",
+		"contract_signature",
+		"contract_signed_name",
+		"contract_signed_on",
+		"contract_signed_ip",
+		"contract_signed_user_agent",
+		"contract_document_hash",
+	)
+	before = None if doc.get("__islocal") else doc.get_doc_before_save()
+	for fieldname in fields:
+		if before is not None:
+			doc.set(fieldname, before.get(fieldname))
+		elif doc.get("__islocal") and doc.get(fieldname):
+			doc.set(fieldname, None)
+
+
 class ConsignorApplicant(Document):
 	def validate(self):
 		"""Validate all fields and show all errors at once."""
 		validate_document(self)
 		# Notification conditions are restricted expressions, so store the result in a field.
 		self.notification_email_available = 1 if has_outgoing_email() else 0
+
+		protect_signing_fields(self)
 
 		if self.application_status in ("Contract Signed", "Consignor Created") and (
 			self.has_value_changed("application_status") or self.has_value_changed("signed_contract")
@@ -140,8 +168,10 @@ class ConsignorApplicant(Document):
 				self.create_consignor()
 
 	def send_contract_email(self):
-		"""Send the contract with its PDF, or raise so the save is rolled back."""
-		print_format = "Consignor Applicant Contract"
+		"""Send the contract with its PDF and a private signing link, or raise so the save is rolled back."""
+		from retail_consignor_management import contract_signing
+
+		print_format = CONTRACT_PRINT_FORMAT
 		if not frappe.db.exists("Print Format", print_format):
 			frappe.throw(
 				_("Contract was not sent. The Print Format {0} is missing.").format(print_format)
@@ -176,7 +206,16 @@ class ConsignorApplicant(Document):
 				)
 			)
 
-		context = {"first_name": self.first_name, "doc": self}
+		# A new link every time the contract is sent; any earlier link stops working.
+		token = contract_signing.issue_signing_token(self)
+		signing_link = contract_signing.signing_link(token)
+		context = {
+			"first_name": self.first_name,
+			"doc": self,
+			"signing_link": signing_link,
+			"signing_link_expiry_days": contract_signing.expiry_days(),
+			"signing_link_expires_on": self.contract_signing_expires_on,
+		}
 		today_date = today()
 		subject = f"{today_date} {self.brand_name} Contract for Review"
 		try:
@@ -190,6 +229,9 @@ class ConsignorApplicant(Document):
 					"Please contact us if you have any questions.</p>",
 					context,
 				)
+			if signing_link not in email_content and escape_html(signing_link) not in email_content:
+				# A customized template without the link still gets a working signing button.
+				email_content += contract_signing.signing_link_html(signing_link, context["signing_link_expiry_days"])
 
 			queued = frappe.sendmail(
 				recipients=[self.email_id],
