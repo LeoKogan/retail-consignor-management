@@ -265,3 +265,10 @@ a.cx-tile:hover { background: var(--cx-fill-soft); text-decoration: none; }
 .cx-wrap .cx-check[hidden] { display: none; }
 /* Frappe sets the width of tick boxes with !important, but not the height. */
 .cx-wrap input[type="checkbox"] { width: 16px !important; height: 16px !important; }
+
+/* Printing a page: only what is in it, without menus and buttons */
+@media print {
+  .navbar, .web-footer, .cx-nav, .cx-picker, .cx-toolbar-actions, .cx-filters, .cx-no-print { display: none !important; }
+  .cx-wrap { padding: 0; }
+  .cx-table-wrap { overflow: visible; }
+}

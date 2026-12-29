@@ -7,7 +7,11 @@
     <div class="cx-toolbar">
       <div>
         <h2>Monthly report {{ report.month_of_sales | e }}</h2>
-        <p class="cx-muted"><a href="/consignor-monthly-report">All monthly reports</a></p>
+        <p class="cx-muted cx-no-print"><a href="/consignor-monthly-report">All monthly reports</a></p>
+      </div>
+      <div class="cx-toolbar-actions">
+        <a class="cx-btn cx-btn-secondary" href="/api/method/retail_consignor_management.downloads.download_monthly_report?name={{ report.name | urlencode }}">Download CSV</a>
+        <button class="cx-btn cx-btn-secondary" type="button" onclick="window.print()">Print</button>
       </div>
     </div>
     <div class="cx-card">
