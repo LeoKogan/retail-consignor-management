@@ -65,12 +65,12 @@ def generate_monthly_report(consignor, month):
 		{
 			"email_id": consignor,
 			"consignor_name": sc.brand_name,
-			"artisan_payment_method": sc.payment_method,
+			"consignor_payment_method": sc.payment_method,
 			"consignment_rate": sc.consignor_rate,
 			"month_of_sales": month,
 			"report_date": nowdate(),
 			"total_month_sales": flt(total, 2),
-			"total_payment_to_artisan": flt(payment, 2),
+			"total_payment_to_consignor": flt(payment, 2),
 			"report_status": "New",
 		}
 	)

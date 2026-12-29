@@ -9,14 +9,14 @@
  "field_order": [
   "consignor_name",
   "email_id",
-  "artisan_payment_method",
+  "consignor_payment_method",
   "etransfer_code",
   "report_sent",
   "consignment_rate",
   "column_break_6cy6n",
   "total_month_sales",
   "total_gst",
-  "total_payment_to_artisan",
+  "total_payment_to_consignor",
   "month_of_sales",
   "report_date",
   "report_status",
@@ -45,12 +45,12 @@
   },
   {
    "fetch_from": "email_id.payment_method",
-   "fieldname": "artisan_payment_method",
+   "fieldname": "consignor_payment_method",
    "fieldtype": "Data",
    "label": "Payment Method"
   },
   {
-   "depends_on": "eval:doc.artisan_payment_method=='e-transfer';",
+   "depends_on": "eval:doc.consignor_payment_method=='e-transfer';",
    "fieldname": "etransfer_code",
    "fieldtype": "Data",
    "label": "E-transfer Password"
@@ -93,7 +93,7 @@
   },
   {
    "description": "Net amount; negative when returns exceed sales for the month.",
-   "fieldname": "total_payment_to_artisan",
+   "fieldname": "total_payment_to_consignor",
    "fieldtype": "Currency",
    "label": "Total Payment",
    "precision": "2",

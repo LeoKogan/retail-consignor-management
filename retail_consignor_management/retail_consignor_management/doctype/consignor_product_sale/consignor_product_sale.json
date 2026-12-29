@@ -15,7 +15,7 @@
    "in_list_view": 1
   },
   {
-   "fieldname": "consignor_vend_id",
+   "fieldname": "consignor_external_id",
    "label": "Consignor",
    "fieldtype": "Link",
    "options": "Store Consignor",
@@ -24,7 +24,7 @@
    "in_standard_filter": 1
   },
   {
-   "fieldname": "vend_product_id",
+   "fieldname": "external_product_id",
    "label": "Consignor Product",
    "fieldtype": "Link",
    "options": "Consignor Product",
@@ -34,14 +34,14 @@
    "fieldname": "sku",
    "label": "SKU",
    "fieldtype": "Data",
-   "fetch_from": "vend_product_id.product_sku",
+   "fetch_from": "external_product_id.product_sku",
    "in_list_view": 1
   },
   {
    "fieldname": "product_name",
    "label": "Product Name",
    "fieldtype": "Data",
-   "fetch_from": "vend_product_id.product_name"
+   "fetch_from": "external_product_id.product_name"
   },
   {
    "fieldname": "quantity",
@@ -62,7 +62,7 @@
    "fieldtype": "Currency"
   },
   {
-   "fieldname": "outlet_vend_id",
+   "fieldname": "outlet_external_id",
    "label": "Outlet",
    "fieldtype": "Data",
    "in_standard_filter": 1
@@ -149,14 +149,14 @@
  "track_changes": 1,
  "field_order": [
   "sale_date",
-  "consignor_vend_id",
-  "vend_product_id",
+  "consignor_external_id",
+  "external_product_id",
   "sku",
   "product_name",
   "quantity",
   "unit_price",
   "unit_cost",
-  "outlet_vend_id",
+  "outlet_external_id",
   "outlet_name",
   "sale_receipt_number",
   "store_discount",

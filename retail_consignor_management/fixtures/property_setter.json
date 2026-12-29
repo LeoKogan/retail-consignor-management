@@ -27,11 +27,11 @@
   },
   {
     "doctype": "Property Setter",
-    "name": "Consignor Product-vend_product_id-hidden",
+    "name": "Consignor Product-external_product_id-hidden",
     "doc_type": "Consignor Product",
     "doctype_or_field": "DocField",
     "doc_name": null,
-    "field_name": "vend_product_id",
+    "field_name": "external_product_id",
     "property": "hidden",
     "property_type": "Check",
     "value": "1",
