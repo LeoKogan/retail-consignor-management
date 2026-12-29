@@ -525,7 +525,7 @@
   },
   {
    "default": "0",
-   "description": "This check mark will set the reflect the product status in Vend",
+   "description": "This check mark will set the reflect the product status in External POS",
    "fieldname": "active",
    "fieldtype": "Check",
    "label": "Active"
@@ -559,7 +559,7 @@
  "image_field": "product_image",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 23:30:00.000000",
+ "modified": "2026-12-29 12:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Product",

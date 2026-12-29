@@ -130,12 +130,12 @@
    "mandatory_depends_on": "eval:doc.payment_method == 'EFT';"
   },
   {
-   "description": "If it is a new vendor that you are creating on ERPNEXT. Just place their email here.",
+   "description": "If it is a new consignor that you are creating on ERPNEXT. Just place their email here.",
    "fieldname": "consignor_vend_id",
    "fieldtype": "Data",
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "label": "Consignor Vend id",
+   "label": "External POS Consignor ID",
    "reqd": 0,
    "unique": 1
   },
@@ -439,30 +439,30 @@
   {
    "fieldname": "vend_integration_tab",
    "fieldtype": "Tab Break",
-   "label": "Vend Integration"
+   "label": "External POS Integration"
   },
   {
    "fieldname": "vend_integration_data_section",
    "fieldtype": "Section Break",
-   "label": "Vend Integration Data"
+   "label": "External POS Integration Data"
   },
   {
    "default": "0",
-   "description": "This is consignor is active on Vend",
+   "description": "This is consignor is active on External POS",
    "fieldname": "active_vend",
    "fieldtype": "Check",
-   "label": "Active in Vend",
+   "label": "Active in External POS",
    "reqd": 1
   },
   {
    "fieldname": "vend_supplier_link",
    "fieldtype": "Data",
-   "label": "Link to Supplier in Vend"
+   "label": "Link to Consignor in External POS"
   },
   {
    "fieldname": "vend_product_supplier_link",
    "fieldtype": "Small Text",
-   "label": "Link to Supplier Products in Vend"
+   "label": "Link to Consignor Products in External POS"
   },
   {
    "fieldname": "space_rental_tab",
@@ -504,7 +504,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 00:45:00.000000",
+ "modified": "2026-12-29 12:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Store Consignor",
