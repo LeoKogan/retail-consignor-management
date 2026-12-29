@@ -1856,6 +1856,96 @@ class SalesChartTests(OfflineTest):
 		self.assertEqual(self.pos.get_consignor_product_for_item("SKU-1").name, "SKU-1")
 
 
+class DownloadAndSummaryTests(OfflineTest):
+	BASE = "retail_consignor_management.retail_consignor_management.report."
+
+	def setUp(self):
+		super().setUp()
+		self.f.local = types.SimpleNamespace(response=D())
+		self.downloads = importlib.import_module("retail_consignor_management.downloads")
+
+	def rows(self):
+		import csv
+
+		return list(csv.reader(io.StringIO(self.f.local.response.filecontent.decode("utf-8-sig"))))
+
+	def report(self, **values):
+		return self.s.add(
+			"Consignor Sales Report", name="CSR-1", email_id="artist@example.com", consignor_name="Artist",
+			month_of_sales="2026-12", total_month_sales=-40, total_payment_to_artisan=-20,
+			summary_of_consignor_sales=[D(product_sku="SKU-1", product_name="=HYPERLINK(1)", quantity_sold=-1,
+			                              unit_price=40, total_amount=-40, consignor_share=-20, store_share=-20)], **values)
+
+	def test_text_never_becomes_a_formula_but_numbers_stay_numbers(self):
+		text = self.downloads.to_csv([["=1+1", "@x", "-5", -5, None, "Caf\u00e9"]]).decode("utf-8-sig").strip()
+		self.assertEqual(text, "'=1+1,'@x,'-5,-5,,Caf\u00e9")
+
+	def test_monthly_report_is_only_for_its_consignor_and_staff(self):
+		self.report()
+		self.s.add("Store Consignor", name="artist@example.com", portal_user="artist@example.com")
+		self.s.add("Store Consignor", name="other@example.com", portal_user="other@example.com")
+		for user, roles, allowed in (
+			("staff@example.com", ["Consignor Manager"], True),
+			("artist@example.com", ["Consignor"], True),
+			("other@example.com", ["Consignor"], False),
+			("someone@example.com", ["Employee"], False),
+			("Guest", ["Guest"], False),
+		):
+			self.f.session.user, self.f.user_roles = user, roles
+			self.f.local.response = D()
+			if allowed:
+				self.downloads.download_monthly_report("CSR-1")
+				self.assertEqual(self.rows()[-1], ["SKU-1", "'=HYPERLINK(1)", "-1", "40", "-40", "-20", "-20"])
+			else:
+				with self.assertRaises(PermissionError_):
+					self.downloads.download_monthly_report("CSR-1")
+				self.assertIsNone(self.f.local.response.filecontent)
+
+	def test_sales_download_has_every_sale_and_hides_the_consignor_column_from_consignors(self):
+		sales = [D(sale_date="2026-12-01", invoice_number=f"POS-{n}", consignor="artist@example.com", sku="SKU-1",
+		           product_name="Ring", quantity=1, retail_amount=40, consignor_share=20) for n in range(600)]
+		with mock.patch.object(self.downloads, "execute", lambda filters: ([], sales)):
+			self.downloads.download_sales("2026-12-01", "2026-12-31")
+			self.assertEqual(len(self.rows()), 601)
+			self.assertIn("Consignor", self.rows()[0])
+			with mock.patch.object(self.downloads, "get_allowed_consignor", lambda: "artist@example.com"):
+				self.downloads.download_sales("2026-12-01", "2026-12-31")
+			self.assertNotIn("Consignor", self.rows()[0])
+			self.assertEqual(len(self.rows()[1]), len(self.rows()[0]))
+
+	def test_summary_adds_up_each_consignor(self):
+		module = importlib.import_module(self.BASE + "consignor_sales_summary.consignor_sales_summary")
+		self.s.add("Store Consignor", name="a@example.com", brand_name="A", account_balance=12.5)
+		sales = [D(consignor="a@example.com", quantity=2, retail_amount=80, consignor_share=40),
+		         D(consignor="a@example.com", quantity=-1, retail_amount=-40, consignor_share=-20),
+		         D(consignor="gone@example.com", quantity=1, retail_amount=99.99, consignor_share=60)]
+		with mock.patch.object(module, "get_sales", lambda filters: ([], sales)):
+			_columns, data, _message, chart = module.execute({})
+			self.assertEqual([r.consignor for r in data], ["gone@example.com", "a@example.com"])
+			first = data[1]
+			self.assertEqual((first.quantity, first.retail_amount, first.consignor_share, first.store_share,
+			                  first.account_balance), (1, 40, 20, 20, 12.5))
+			self.assertEqual(chart["data"]["labels"], ["gone@example.com", "A"])
+			self.f.user_roles = ["Consignor"]
+			with self.assertRaises(PermissionError_):
+				module.execute({})
+
+	def test_inventory_values_what_is_in_stock(self):
+		module = importlib.import_module(self.BASE + "consignor_inventory.consignor_inventory")
+		wh = self.consignment(rate=60, stock=3)
+		self.s.find("Consignor Product", "SKU-1")[0].has_variants = 0
+		self.s.add("Consignor Product", name="EMPTY", email_id="artist@example.com", has_variants=0, qty_on_hand=0)
+		self.assertEqual(len(module.execute({"include_empty": 1})[1]), 2)
+		for filters in ({}, {"outlet": wh}):
+			(row,) = module.execute(filters)[1]
+			self.assertEqual((row.product, row.quantity, row.retail_value, row.consignor_share), ("SKU-1", 3, 120, 72))
+			self.assertEqual(row.outlets, "Stores: 3")
+		self.assertEqual(module.execute({"outlet": "Elsewhere"})[1], [])
+		self.f.user_roles = ["Consignor"]
+		with self.assertRaises(PermissionError_):
+			module.execute({})
+
+
 class PortalStyleTests(unittest.TestCase):
 	def test_every_page_uses_the_shared_stylesheet(self):
 		app = ROOT / "retail_consignor_management"

@@ -103,7 +103,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Reports",
-   "link_count": 2,
+   "link_count": 4,
    "link_type": "Report",
    "onboard": 0,
    "type": "Card Break"
@@ -130,6 +130,26 @@
   },
   {
    "hidden": 0,
+   "is_query_report": 1,
+   "label": "Consignor Sales Summary",
+   "link_count": 0,
+   "link_to": "Consignor Sales Summary",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Consignor Inventory",
+   "link_count": 0,
+   "link_to": "Consignor Inventory",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
    "is_query_report": 0,
    "label": "Settings",
    "link_count": 1,
@@ -148,7 +168,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-28 04:30:00.000000",
+ "modified": "2026-12-29 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor",

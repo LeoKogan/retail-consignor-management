@@ -2,6 +2,8 @@
 # Portal wrapper for the "Consignor Sales" Script Report (/consignor-sales).
 # Consignor users are forced to their own Store Consignor by the report itself.
 
+from urllib.parse import urlencode
+
 import frappe
 from frappe.utils import get_first_day, today
 
@@ -50,6 +52,7 @@ def get_context(context):
 
 	_columns, data, _msg, chart, _summary = execute(filters)
 	context.filters = frappe._dict(filters)
+	context.download_query = urlencode({key: value for key, value in filters.items() if value})
 	context.rows = data[::-1][:MAX_ROWS]  # newest first
 	context.invoice_number = (data[0].invoice_number if filters["invoice"] and data else None) or filters["invoice"]
 	context.is_truncated = len(data) > MAX_ROWS
