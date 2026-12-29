@@ -22,6 +22,7 @@ class ConsignorPayout(Document):
         if self.payout_as_store_credit:
             self.payment_method = "Store Credit"
         self.fees_deducted = get_fees_since_last_payout(self.consignor, self.name)
+        self.amount_before_fees = flt(flt(self.payout_amount) + self.fees_deducted, 2)
 
     def calculate_store_credit(self):
         """Calculate store credit bonus if applicable."""

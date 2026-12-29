@@ -59,6 +59,18 @@ def download_sales(from_date=None, to_date=None, consignor=None, outlet=None, pr
 	_send(f"consignor-sales-{invoice}.csv" if invoice else f"consignor-sales-{from_date}-to-{to_date}.csv", rows)
 
 
+def get_rent_rows(report):
+	"""Sales share, less rent, equals payout: only on reports with rent or an amount carried over."""
+	if not (report.fees or report.carried_from_before):
+		return []
+	return [
+		[_("Less rent and fees"), report.total_fees or 0],
+		*([[_("Less carried from earlier months"), report.carried_from_before]] if report.carried_from_before else []),
+		[_("Payout"), report.total_after_fees or 0],
+		*([[_("Carried forward to later sales"), report.carried_forward]] if report.carried_forward else []),
+	]
+
+
 @frappe.whitelist(methods=["GET"])
 def download_monthly_report(name):
 	"""The lines of a monthly report, for staff who can read it and for its own consignor."""
@@ -78,6 +90,7 @@ def download_monthly_report(name):
 		[_("Total sales"), report.total_month_sales],
 		[_("GST"), report.total_gst or 0],
 		[_("Payment"), report.total_payment_to_consignor],
+		*get_rent_rows(report),
 		[],
 		[_("SKU"), _("Product"), _("Qty"), _("Unit price"), _("Sales"), _("Consignor share"), _("Store share")],
 	]

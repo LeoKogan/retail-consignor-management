@@ -108,13 +108,14 @@
    "fieldname": "net_amount",
    "fieldtype": "Currency",
    "label": "Amount before GST",
-   "read_only": 1
+   "read_only": 1,
+   "depends_on": "eval:doc.gst_percent"
   },
   {
    "fieldname": "gst_percent",
    "fieldtype": "Percent",
    "label": "GST (%)",
-   "default": "5",
+   "default": "0",
    "non_negative": 1
   },
   {
@@ -125,7 +126,8 @@
    "fieldname": "gst_amount",
    "fieldtype": "Currency",
    "label": "GST",
-   "read_only": 1
+   "read_only": 1,
+   "depends_on": "eval:doc.gst_percent"
   },
   {
    "fieldname": "total_amount",
@@ -146,7 +148,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-29 18:30:00.000000",
+ "modified": "2026-12-29 22:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Fee",

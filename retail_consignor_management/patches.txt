@@ -18,3 +18,4 @@ retail_consignor_management.patches.ledger_outlets
 retail_consignor_management.patches.ledger_invoice_numbers
 retail_consignor_management.patches.ledger_sale_returns
 retail_consignor_management.patches.product_uom
+retail_consignor_management.patches.keep_rent_text_of_sent_contracts

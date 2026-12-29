@@ -19,7 +19,7 @@
     <p><strong>{{ money(next_charge.total) }}</strong> on {{ frappe.utils.formatdate(next_charge.date, "medium") }}, for the time until {{ frappe.utils.formatdate(next_charge.until, "medium") }}{% if next_charge.gst %} ({{ money(next_charge.net) }} plus {{ money(next_charge.gst) }} GST){% endif %}.</p>
   </div>
   {% endif %}
-  {% if not focus_name %}<p class="cx-muted">Rent and fees are taken off the account balance. If the balance is too low, it goes below zero and later sales pay it back first.</p>{% endif %}
+  {% if not focus_name %}<p class="cx-muted">Rent and fees are deducted from your sales, so there is no bill to pay. If they are more than your sales, the rest is carried forward and deducted from later sales.</p>{% endif %}
   {% for fee in fees %}
   <details class="cx-order"{% if focus_name %} open{% endif %}>
     <summary>
@@ -37,11 +37,11 @@
           {% for line in fee.get("items") %}
           <tr><td>{{ get_line_label(line) | e }}</td><td class="cx-num">{{ "%g" | format(line.qty or 0) }}</td><td class="cx-num">{{ money(line.rate) }}</td><td class="cx-num">{{ money(line.amount) }}</td></tr>
           {% endfor %}
-          <tr><td colspan="3">GST ({{ "%g" | format(fee.gst_percent or 0) }}%)</td><td class="cx-num">{{ money(fee.gst_amount) }}</td></tr>
+          {% if fee.gst_amount %}<tr><td colspan="3">GST ({{ "%g" | format(fee.gst_percent or 0) }}%)</td><td class="cx-num">{{ money(fee.gst_amount) }}</td></tr>{% endif %}
           <tr><td colspan="3"><strong>Total</strong></td><td class="cx-num"><strong>{{ money(fee.total_amount) }}</strong></td></tr>
         </tbody>
       </table></div>
-      {% if store_name %}<p class="cx-muted">Charged by {{ store_name | e }}{% if store_gst_number %}, GST number {{ store_gst_number | e }}{% endif %}</p>{% endif %}
+      {% if store_name %}<p class="cx-muted">Charged by {{ store_name | e }}{% if fee.gst_amount and store_gst_number %}, GST number {{ store_gst_number | e }}{% endif %}</p>{% endif %}
     </div>
   </details>
   {% else %}

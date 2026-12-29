@@ -7,7 +7,7 @@ from frappe import _
 from frappe.utils import flt, get_first_day, get_last_day, nowdate
 
 from retail_consignor_management.permissions import is_manager
-from retail_consignor_management.rent import get_month_fees, set_report_fees
+from retail_consignor_management.rent import get_carried_amount, get_month_fees, set_report_fees
 
 
 @frappe.whitelist(methods=["POST"])
@@ -76,6 +76,6 @@ def generate_monthly_report(consignor, month):
 			"report_status": "New",
 		}
 	)
-	set_report_fees(doc, fees)
+	set_report_fees(doc, fees, get_carried_amount(consignor, start))
 	doc.save(ignore_permissions=True)
 	return doc.name

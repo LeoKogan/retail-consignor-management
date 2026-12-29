@@ -168,15 +168,14 @@
    "fieldtype": "Check",
    "label": "Charge Rent Automatically",
    "default": "0",
-   "description": "Off: nothing is charged. On: rent is taken off each consignor's balance on the first day of their rent period. Periods that already started are never charged. Save, then use Preview Rent to see who pays what."
+   "description": "Off: nothing is charged. On: rent is deducted from what each consignor earns, on the first day of their rent period. Periods that already started are never charged. Save, then use Preview Rent to see who pays what."
   },
   {
    "fieldname": "rent_per_location",
    "fieldtype": "Currency",
    "label": "Rent per Location per Month",
    "default": "25",
-   "non_negative": 1,
-   "description": "Before GST."
+   "non_negative": 1
   },
   {
    "fieldname": "rent_locations",
@@ -202,16 +201,17 @@
    "fieldname": "rent_period_months",
    "fieldtype": "Int",
    "label": "Months per Rent Charge",
-   "default": "3",
+   "default": "1",
    "non_negative": 1,
-   "description": "Each charge is for this many months, paid in advance."
+   "description": "How many months of rent are deducted at once: 1 for every month, 3 for every three months."
   },
   {
    "fieldname": "rent_gst_percent",
    "fieldtype": "Percent",
    "label": "GST on Rent (%)",
-   "default": "5",
-   "non_negative": 1
+   "default": "0",
+   "non_negative": 1,
+   "description": "0 means no GST is added."
   },
   {
    "fieldname": "applicant_notifications_section",
@@ -300,6 +300,6 @@
   "applicant_notification_email",
   "contract_link_expiry_days"
  ],
- "modified": "2026-12-29 19:30:00.000000",
+ "modified": "2026-12-29 22:30:00.000000",
  "icon": "fa fa-cog"
 }
