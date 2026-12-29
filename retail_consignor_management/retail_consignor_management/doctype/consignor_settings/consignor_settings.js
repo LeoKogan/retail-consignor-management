@@ -1,10 +1,10 @@
 // Copyright (c) 2026, Nardo and contributors
 frappe.ui.form.on("Consignor Settings", {
 	setup(frm) {
-		const roots = { payout_bank_account: ["Asset", "Liability"], payout_cash_account: ["Asset"], consignment_cost_account: ["Expense"] };
-		for (const [field, types] of Object.entries(roots)) {
+		const roots = { payout_bank_account: { account_type: "Bank" }, payout_cash_account: { root_type: "Asset" }, consignment_cost_account: { root_type: "Expense" } };
+		for (const [field, kind] of Object.entries(roots)) {
 			frm.set_query(field, () => ({
-				filters: { is_group: 0, disabled: 0, root_type: ["in", types], ...(frm.doc.company ? { company: frm.doc.company } : {}) },
+				filters: { is_group: 0, disabled: 0, ...kind, ...(frm.doc.company ? { company: frm.doc.company } : {}) },
 			}));
 		}
 	},

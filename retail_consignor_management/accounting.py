@@ -124,14 +124,13 @@ def _link(doc, entry):
 
 def validate_accounts(settings, company):
 	"""Consignor Settings validate."""
-	for field, root_type, label in (
-		("payout_bank_account", "Asset", _("Bank Account for Payouts")),
-		("payout_cash_account", "Asset", _("Cash Account for Payouts")),
-		("consignment_cost_account", "Expense", _("Consignment Cost Account")),
+	for field, kind, value, label in (
+		("payout_bank_account", "account_type", "Bank", _("Bank Account for Payouts")),
+		("payout_cash_account", "root_type", "Asset", _("Cash Account for Payouts")),
+		("consignment_cost_account", "root_type", "Expense", _("Consignment Cost Account")),
 	):
 		if not settings.get(field):
 			continue
-		account = frappe.db.get_value("Account", settings.get(field), ["company", "is_group", "root_type", "disabled"], as_dict=True)
-		allowed = (root_type, "Liability") if field == "payout_bank_account" else (root_type,)
-		if not account or account.company != company or account.is_group or account.disabled or account.root_type not in allowed:
-			frappe.throw(_("{0} must be an enabled {1} account of company {2}, and not a group.").format(label, _(root_type), company))
+		account = frappe.db.get_value("Account", settings.get(field), ["company", "is_group", "root_type", "account_type", "disabled"], as_dict=True)
+		if not account or account.company != company or account.is_group or account.disabled or account.get(kind) != value:
+			frappe.throw(_("{0} must be an enabled {1} account of company {2}, and not a group.").format(label, _(value), company))
