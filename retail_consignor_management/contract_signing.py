@@ -159,13 +159,7 @@ class as_administrator:
 
 def render_contract_html(doc):
 	with as_administrator():
-		return frappe.get_print(
-			doctype=DOCTYPE,
-			name=doc.name,
-			print_format=CONTRACT_PRINT_FORMAT,
-			doc=doc,
-			no_letterhead=1,
-		)
+		return applicant_helpers().print_contract(doc, no_letterhead=1)
 
 
 def page_state(token):
@@ -298,13 +292,21 @@ def sign_contract(token=None, signed_name=None, signature=None, agreed=None):
 	# Saving runs the existing Contract Signed logic, which creates or links the Consignor.
 	doc.save(ignore_permissions=True)
 	doc.reload()
+	if not doc.get("contract_signed_on") or doc.application_status not in SIGNED_STATUSES:
+		# Never thank someone for a signature that wasn't saved. This undoes the whole request.
+		frappe.throw(
+			_("The signed contract could not be saved. Nothing was signed. Please try again or contact CRAFTED."),
+			SigningLinkError,
+		)
 
-	send_signed_confirmations(doc, pdf, fname)
+	emailed = send_signed_confirmations(doc, pdf, fname)
 	return {
 		"ok": True,
 		"state": "signed",
 		"already_signed": False,
-		"message": _("Thank you. Your contract is signed. A copy of the signed contract has been emailed to you."),
+		"message": _("Thank you. Your contract is signed. A copy of the signed contract has been emailed to you.")
+		if emailed
+		else _("Thank you. Your contract is signed. You can download it from your consignor portal."),
 	}
 
 
@@ -312,10 +314,12 @@ def send_signed_confirmations(doc, pdf, fname):
 	"""Email the signed PDF to the applicant and notify the configured staff addresses.
 
 	The signature is already saved, so an email problem is logged but never undoes it.
+	Returns whether the applicant's copy was queued.
 	"""
 	helpers = applicant_helpers()
 	if not helpers.has_outgoing_email():
-		return
+		return False
+	emailed = False
 	desk_link = get_url("/app/consignor-applicant/" + quote(str(doc.name), safe=""))
 	signed_on = frappe.utils.format_datetime(doc.contract_signed_on) if hasattr(frappe.utils, "format_datetime") else str(doc.contract_signed_on)
 	try:
@@ -333,6 +337,7 @@ def send_signed_confirmations(doc, pdf, fname):
 		)
 		if not queued:
 			raise RuntimeError("Frappe did not queue the signed contract confirmation.")
+		emailed = True
 	except Exception:
 		frappe.log_error(
 			message=frappe.get_traceback(),
@@ -346,7 +351,7 @@ def send_signed_confirmations(doc, pdf, fname):
 	)
 	recipients = [email for email in recipients if EMAIL_RE.fullmatch(email)]
 	if not recipients:
-		return
+		return emailed
 	try:
 		frappe.sendmail(
 			recipients=recipients,
@@ -373,6 +378,7 @@ def send_signed_confirmations(doc, pdf, fname):
 			reference_doctype=DOCTYPE,
 			reference_name=doc.name,
 		)
+	return emailed
 
 
 def applicant_helpers():

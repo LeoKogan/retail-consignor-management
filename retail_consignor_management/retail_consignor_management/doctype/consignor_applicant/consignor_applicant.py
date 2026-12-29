@@ -62,18 +62,25 @@ def inline_page_assets(html):
 	return re.sub(r"<link\b[^>]*>", stylesheet, html, flags=re.I)
 
 
+def print_contract(doc, no_letterhead=0):
+	"""The contract as a page, with the signature once it is signed."""
+	try:
+		return frappe.get_print(
+			doctype="Consignor Applicant",
+			name=doc.name,
+			print_format=CONTRACT_PRINT_FORMAT,
+			doc=doc,
+			no_letterhead=no_letterhead,
+		)
+	finally:
+		# Frappe marks a printed document, and then silently ignores every save of it.
+		doc.flags.in_print = False
+
+
 def make_contract_pdf(doc):
-	"""The contract as a PDF, with the signature once it is signed."""
 	from frappe.utils.pdf import get_pdf
 
-	html = frappe.get_print(
-		doctype="Consignor Applicant",
-		name=doc.name,
-		print_format=CONTRACT_PRINT_FORMAT,
-		doc=doc,
-		no_letterhead=0,
-	)
-	return get_pdf(inline_page_assets(html))
+	return get_pdf(inline_page_assets(print_contract(doc)))
 
 
 def protect_signing_fields(doc):

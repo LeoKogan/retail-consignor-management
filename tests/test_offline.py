@@ -2851,6 +2851,8 @@ class ContractSigningTests(OfflineTest):
 		def get_print(**kwargs):
 			self.rendered.append(kwargs)
 			doc = kwargs.get("doc")
+			if doc is not None:
+				doc.flags.in_print = True  # as Frappe does; saving it is then silently ignored
 			signed = "signed" if doc is not None and doc.get("contract_signature") else "unsigned"
 			return "%PDF-" + signed
 
@@ -2862,7 +2864,7 @@ class ContractSigningTests(OfflineTest):
 	def sent(self):
 		doc = self.make()
 		doc.reload = lambda: doc
-		doc.save = lambda ignore_permissions=False: self.save(doc)
+		doc.save = lambda ignore_permissions=False: doc if doc.flags.get("in_print") else self.save(doc)
 		self.transition(doc, "Contract Sent")
 		return doc
 
@@ -2979,6 +2981,24 @@ class ContractSigningTests(OfflineTest):
 			self.assertEqual(e["attachments"][0]["fcontent"], b"%PDF-signed")
 		self.assertEqual(self.f.errors, [])
 		self.assertEqual(self.f.session.user, "Guest")
+
+	def test_a_signature_that_was_not_saved_is_an_error(self):
+		doc = self.sent()
+		token = self.token_of(doc)
+		doc.save = lambda ignore_permissions=False: doc
+		stored = dict(doc)
+		doc.reload = lambda: doc.update(contract_signed_on=stored.get("contract_signed_on"), application_status="Contract Sent")
+		self.f.emails.clear()
+		with self.assertRaisesRegex(ValidationError, "Nothing was signed"):
+			self.signing.sign_contract(token, "Test Artist", PNG_1PX, 1)
+		self.assertEqual(self.f.emails, [])
+
+	def test_thank_you_only_mentions_an_email_that_was_sent(self):
+		doc = self.sent()
+		self.s.rows["Email Account"] = []
+		result = self.signing.sign_contract(self.token_of(doc), "Test Artist", PNG_1PX, 1)
+		self.assertTrue(result["ok"])
+		self.assertNotIn("emailed", result["message"])
 
 	def test_second_submit_is_idempotent(self):
 		doc = self.sent()
