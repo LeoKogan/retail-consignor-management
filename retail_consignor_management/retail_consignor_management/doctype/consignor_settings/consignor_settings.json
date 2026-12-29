@@ -156,6 +156,18 @@
    "fieldtype": "Currency",
    "default": "0",
    "description": "Automatically create payout when balance exceeds this amount (0 = disabled)"
+  },
+  {
+   "fieldname": "applicant_notifications_section",
+   "label": "Applicant Notifications",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "applicant_notification_email",
+   "label": "Applicant Notification Email",
+   "fieldtype": "Data",
+   "options": "Email",
+   "description": "Recipient of new Consignor Applicant notifications. Separate multiple addresses with commas. If empty, no notification is sent."
   }
  ],
  "index_web_pages_for_search": 1,
@@ -211,8 +223,10 @@
   "store_credit_bonus_percent",
   "column_break_payout",
   "minimum_payout_amount",
-  "auto_payout_threshold"
+  "auto_payout_threshold",
+  "applicant_notifications_section",
+  "applicant_notification_email"
  ],
- "modified": "2026-12-29 01:00:00.000000",
+ "modified": "2026-12-29 10:45:00.000000",
  "icon": "fa fa-cog"
 }

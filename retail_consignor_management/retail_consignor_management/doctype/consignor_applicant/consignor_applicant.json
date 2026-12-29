@@ -27,6 +27,7 @@
   "application_status",
   "amended_from",
   "consignor_id",
+  "signed_contract",
   "product_image",
   "attach_product_image",
   "address",
@@ -147,6 +148,14 @@
    "fieldname": "consignor_id",
    "fieldtype": "Data",
    "label": "Consignor Id"
+  },
+  {
+   "description": "Upload the signed contract before setting the status to Contract Signed or Consignor Created.",
+   "fieldname": "signed_contract",
+   "fieldtype": "Attach",
+   "label": "Signed Contract",
+   "no_copy": 1,
+   "print_hide": 1
   },
   {
    "fieldname": "product_image",
@@ -308,7 +317,7 @@
  "icon": "fa fa-user-plus",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 23:50:00.000000",
+ "modified": "2026-12-29 10:45:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Applicant",

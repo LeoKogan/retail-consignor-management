@@ -5,6 +5,18 @@ from frappe.model.document import Document
 
 class ConsignorSettings(Document):
 	def validate(self):
+		from retail_consignor_management.retail_consignor_management.doctype.consignor_applicant.consignor_applicant import (
+			parse_notification_emails,
+		)
+		from retail_consignor_management.validation import EMAIL_RE
+
+		emails = parse_notification_emails(self.get("applicant_notification_email"))
+		for email in emails:
+			if not EMAIL_RE.fullmatch(email):
+				frappe.throw(_("Applicant Notification Email '{0}' is not a valid email address.").format(email))
+		if self.get("applicant_notification_email"):
+			self.applicant_notification_email = ", ".join(emails)
+
 		company = self.company
 		if not company:
 			from retail_consignor_management.consignment_dropoff import get_company

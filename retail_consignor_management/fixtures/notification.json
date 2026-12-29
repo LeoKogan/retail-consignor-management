@@ -13,12 +13,7 @@
     "message_type": "Markdown",
     "message": "<b>New Consignor Application Received</b>\n<br>\nYou can review it <a style=\"color: #0001ff\" href=\"/app/consignor-applicant/{{ doc.name | urlencode }}\">here</a>\n<table>\n<tr><th>Details</th></tr>\n<tr><td>Consignor's Brand:</td><td><b>{{ doc.brand_name }}</b></td></tr>\n<tr><td>Contact's Name</td><td><b>{{ doc.first_name }} {{ doc.last_name }}</b></td></tr>\n<tr><td>Instagram:</td><td><b>{{ doc.instagram }}</b></td></tr>\n<tr><td>Web:</td><td><b>{{ doc.website}}</b></td></tr>\n<tr><td>Email Address:</td><td><b>{{ doc.email_id }}</b></td></tr>\n<tr><td>Phone Number:</td><td><b>{{ doc.phone_number }}</b></td></tr>\n<tr><td>Address Details:</td><td><b>{{ doc.address }}, {{ doc.city }}, {{ doc.province }}, {{ doc.postal_code }}.</b></td></tr>\n</table>\n<br><b>Products / Brand description:</b>\n{{ doc.brand_description }}",
     "attach_print": 0,
-    "recipients": [
-      {
-        "doctype": "Notification Recipient",
-        "receiver_by_role": "Consignor Manager"
-      }
-    ],
+    "recipients": [],
     "module": "Retail Consignor Management",
     "condition_type": "Python",
     "is_standard": 0

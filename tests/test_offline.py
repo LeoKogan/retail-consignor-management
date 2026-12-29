@@ -187,7 +187,11 @@ class DB:
 		return row.get(field)
 
 	def set_value(self, doctype, name, field, value=None, **kwargs):
-		self.s.find(doctype, name)[0][field] = value
+		row = self.s.find(doctype, name)[0]
+		if isinstance(field, dict):
+			row.update(field)
+		else:
+			row[field] = value
 
 	def sql(self, *args, **kwargs):
 		return []
@@ -2274,6 +2278,14 @@ class ValidationTests(OfflineTest):
 			self.assertIn("e-transfer", fields["payment_method"]["options"].split("\n"))
 
 
+def template_frappe():
+	db = D(
+		get_single_value=lambda doctype, field: None,
+		get_value=lambda *args: None,
+	)
+	return D(db=db, utils=D(formatdate=lambda *args: "2027-02-01", today=lambda: "2027-02-01"))
+
+
 class ApplicantTests(OfflineTest):
 	def make(self, **overrides):
 		values = dict(contact(**overrides))
@@ -2305,23 +2317,321 @@ class ApplicantTests(OfflineTest):
 			if n["event"] == "New":
 				self.assertTrue(result, n["name"])
 
-	def test_contract_without_email_shows_message(self):
-		doc = self.make()
-		self.applicant.ConsignorApplicant.send_contract_email(doc)
-		self.assertEqual(self.f.emails, [])
-		self.assertIn("Contract email was not sent", self.f.messages[0])
+	def signed(self, **overrides):
+		doc = self.make(signed_contract="/private/files/TEST-signed.pdf", **overrides)
+		self.add_contract_file(doc)
+		return doc
 
-	def test_accepting_applicant_creates_consignor_and_portal_user(self):
-		doc = self.make(consignor_rate=None)
-		name = self.applicant.ConsignorApplicant.create_consignor(doc)
+	def add_contract_file(self, doc, **overrides):
+		values = dict(
+			file_url=doc.signed_contract,
+			attached_to_doctype="Consignor Applicant",
+			attached_to_name=doc.name,
+			attached_to_field="signed_contract",
+			owner="staff@example.com",
+			is_private=1,
+			is_folder=0,
+		)
+		values.update(overrides)
+		file = self.s.add("File", **values)
+
+		def copy(doctype, name, attached_to_field=None, ignore_permissions=False):
+			return self.s.add(
+				"File",
+				file_url=file.file_url,
+				attached_to_doctype=doctype,
+				attached_to_name=name,
+				attached_to_field=attached_to_field,
+				is_private=1,
+			)
+
+		def save(ignore_permissions=False):
+			if file.is_private and file.file_url.startswith("/files/"):
+				file.file_url = "/private" + file.file_url
+			return file
+
+		file.create_attachment_copy = copy
+		file.save = save
+		file.is_private = values["is_private"]
+		return file
+
+	def transition(self, doc, status):
+		previous = D(dict(doc))
+		doc._before = previous
+		doc.application_status = status
+
+		def changed(field):
+			return doc._before.get(field) != doc.get(field)
+
+		doc.has_value_changed = changed
+		cls = self.applicant.ConsignorApplicant
+		doc.get_signed_contract_file = lambda: cls.get_signed_contract_file(doc)
+		doc.copy_signed_contract = lambda file, consignor: cls.copy_signed_contract(doc, file, consignor)
+		doc.create_consignor = lambda: cls.create_consignor(doc)
+		doc.send_contract_email = lambda: cls.send_contract_email(doc)
+		cls.validate(doc)
+		cls.on_update(doc)
+
+	def mail_setup(self):
+		from jinja2 import Environment
+
+		self.s.add("Email Account", name="Outgoing", enable_outgoing=1)
+		self.s.add("Print Format", name="Consignor Applicant Contract")
+		template = json.loads(
+			(ROOT / "retail_consignor_management/fixtures/email_template.json").read_text()
+		)[0]
+		self.s.add("Email Template", **{k: v for k, v in template.items() if k != "doctype"})
+		env = Environment()
+
+		def sendmail(**kwargs):
+			self.f.emails.append(kwargs)
+			return D(name="Email Queue")
+
+		for name, value in {
+			"get_print": mock.Mock(return_value=b"%PDF-test"),
+			"get_traceback": lambda: "test traceback",
+			"render_template": lambda source, context: env.from_string(source).render(
+				**({"frappe": template_frappe()} | context)
+			),
+			"sendmail": sendmail,
+		}.items():
+			patcher = mock.patch.object(self.f, name, value, create=True)
+			patcher.start()
+			self.addCleanup(patcher.stop)
+
+	def test_contract_sent_includes_pdf(self):
+		self.mail_setup()
+		doc = self.make()
+		self.transition(doc, "Contract Sent")
+		self.assertEqual(len(self.f.emails), 1)
+		email = self.f.emails[0]
+		self.assertEqual(email["recipients"], ["artist@example.com"])
+		self.assertEqual(email["attachments"][0]["fcontent"], b"%PDF-test")
+		self.assertIn("Hello Test", email["message"])
+		self.assertEqual(self.f.errors, [])
+
+	def test_contract_without_email_raises(self):
+		self.mail_setup()
+		self.s.rows["Email Account"] = []
+		doc = self.make()
+		with self.assertRaisesRegex(ValidationError, "outgoing Email Account"):
+			self.transition(doc, "Contract Sent")
+		self.assertEqual(self.f.emails, [])
+
+	def test_contract_missing_print_format_raises(self):
+		self.mail_setup()
+		self.s.rows["Print Format"] = []
+		with self.assertRaisesRegex(ValidationError, "Print Format Consignor Applicant Contract is missing"):
+			self.transition(self.make(), "Contract Sent")
+		self.assertEqual(self.f.emails, [])
+
+	def test_contract_pdf_failure_raises(self):
+		self.mail_setup()
+		for failure in (RuntimeError("render failed"), None):
+			with self.subTest(failure=failure):
+				pdf = mock.Mock(side_effect=failure) if failure else mock.Mock(return_value=None)
+				with mock.patch.object(self.f, "get_print", pdf):
+					with self.assertRaisesRegex(ValidationError, "Failed to generate the contract PDF"):
+						self.transition(self.make(), "Contract Sent")
+		self.assertEqual(len(self.f.errors), 2)
+		self.assertEqual(self.f.emails, [])
+
+	def test_contract_email_failure_raises(self):
+		self.mail_setup()
+		for failure in (
+			mock.Mock(side_effect=RuntimeError("mail failed")),
+			mock.Mock(return_value=[]),
+		):
+			with mock.patch.object(self.f, "sendmail", failure):
+				with self.assertRaisesRegex(ValidationError, "contract email could not be sent"):
+					self.transition(self.make(), "Contract Sent")
+		with mock.patch.object(self.f, "render_template", side_effect=RuntimeError("bad template")):
+			with self.assertRaisesRegex(ValidationError, "contract email could not be sent"):
+				self.transition(self.make(), "Contract Sent")
+		self.assertEqual(len(self.f.errors), 3)
+		self.assertEqual(self.f.emails, [])
+
+	def test_accepted_does_not_create_consignor(self):
+		for doc in (self.make(), self.signed()):
+			self.transition(doc, "Accepted")
+			self.assertEqual(doc.application_status, "Accepted")
+		for dt in ("Brand", "Store Consignor", "User"):
+			self.assertEqual(self.s.find(dt), [])
+
+	def test_signing_requires_signed_contract(self):
+		for status in ("Contract Signed", "Consignor Created"):
+			with self.subTest(status=status):
+				with self.assertRaisesRegex(ValidationError, "Attach the signed contract"):
+					self.transition(self.make(), status)
+				self.assertEqual(self.s.find("Store Consignor"), [])
+
+	def test_signed_contract_must_be_attached_to_applicant(self):
+		doc = self.make(signed_contract="/private/files/TEST-missing.pdf")
+		with self.assertRaisesRegex(ValidationError, "signed contract file was not found"):
+			self.transition(doc, "Contract Signed")
+		self.add_contract_file(doc, attached_to_name="another-applicant@example.com")
+		with self.assertRaisesRegex(ValidationError, "signed contract file was not found"):
+			self.transition(doc, "Consignor Created")
+		self.assertEqual(self.s.find("Brand"), [])
+		self.assertEqual(self.s.find("Store Consignor"), [])
+
+	def test_signing_applicant_creates_consignor_and_portal_user(self):
+		doc = self.signed(consignor_rate=None)
+		self.transition(doc, "Contract Signed")
+		name = doc.consignor_id
 		c = self.s.find("Store Consignor", name)[0]
 		self.assertEqual(c.consignor_rate, 50)
 		self.assertEqual(c.portal_user, "artist@example.com")
+		self.assertEqual(c.contract, "/private/files/TEST-signed.pdf")
 		self.assertEqual(self.s.find("User", "artist@example.com")[0].send_welcome_email, 0)
 		self.assertTrue(self.s.find("Brand", "Test Brand"))
 		self.assertEqual(doc.application_status, "Consignor Created")
 		self.applicant.ConsignorApplicant.create_consignor(doc)
 		self.assertEqual(len(self.s.find("Store Consignor")), 1)
+
+	def test_manual_consignor_created_creates_consignor(self):
+		doc = self.signed()
+		self.transition(doc, "Consignor Created")
+		self.assertEqual(len(self.s.find("Store Consignor")), 1)
+		self.assertEqual(doc.consignor_id, self.s.find("Store Consignor")[0].name)
+		self.assertEqual(doc.application_status, "Consignor Created")
+		self.assertTrue(self.s.find("User", "artist@example.com"))
+
+	def test_existing_consignor_is_linked(self):
+		self.s.add("Store Consignor", name="existing-consignor", email_id="artist@example.com")
+		for status in ("Contract Signed", "Consignor Created"):
+			with self.subTest(status=status):
+				with self.assertRaisesRegex(ValidationError, "Attach the signed contract"):
+					self.transition(self.make(), status)
+				doc = self.signed()
+				self.transition(doc, status)
+				self.assertEqual(doc.consignor_id, "existing-consignor")
+				self.assertEqual(doc.application_status, "Consignor Created")
+		self.assertEqual(len(self.s.find("Store Consignor")), 1)
+		self.assertEqual(self.s.find("User"), [])
+
+	def test_public_signed_contract_is_made_private(self):
+		doc = self.make(signed_contract="/files/TEST-public.pdf")
+		self.add_contract_file(doc, attached_to_doctype=None, attached_to_name=None, is_private=0)
+		self.transition(doc, "Contract Signed")
+		self.assertEqual(doc.signed_contract, "/private/files/TEST-public.pdf")
+		self.assertEqual(self.s.find("Store Consignor")[0].contract, "/private/files/TEST-public.pdf")
+
+	def test_other_statuses_and_legacy_records_do_not_create_consignor(self):
+		for status in ("Replied", "Rejected", "Hold", "Contract Received", "Declined Terms"):
+			doc = self.make()
+			self.transition(doc, status)
+			self.assertEqual(doc.application_status, status)
+		legacy = self.make()
+		legacy.application_status = "Consignor Created"
+		self.transition(legacy, "Consignor Created")
+		self.assertEqual(self.s.find("Store Consignor"), [])
+
+	def add_notification(self):
+		notifications = json.loads(
+			(ROOT / "retail_consignor_management/fixtures/notification.json").read_text()
+		)
+		n = notifications[0]
+		return self.s.add("Notification", **{k: v for k, v in n.items() if k != "doctype"})
+
+	def test_new_application_notifies_only_configured_addresses(self):
+		self.mail_setup()
+		notification = self.add_notification()
+		notification.send_system_notification = 0
+		self.s.singles[("Consignor Settings", "applicant_notification_email")] = (
+			"one@example.com, two@example.com, ONE@example.com"
+		)
+		doc = self.make(notification_email_available=1, brand_name="Test Brand")
+		self.applicant.ConsignorApplicant.after_insert(doc)
+		self.assertEqual(len(self.f.emails), 1)
+		self.assertEqual(self.f.emails[0]["recipients"], ["one@example.com", "two@example.com"])
+		self.assertIn("Test Brand", self.f.emails[0]["subject"])
+		self.assertEqual(self.f.errors, [])
+		# The fixture itself must not send another email, including on upgraded sites.
+		self.assertEqual(notification.recipients, [])
+
+	def test_new_application_without_setting_logs_error(self):
+		self.mail_setup()
+		self.add_notification()
+		for value in (None, "", " , "):
+			self.s.singles[("Consignor Settings", "applicant_notification_email")] = value
+			self.applicant.ConsignorApplicant.after_insert(self.make(notification_email_available=1))
+		self.assertEqual(self.f.emails, [])
+		self.assertEqual(len(self.f.errors), 3)
+		self.assertIn("Applicant Notification Email", self.f.errors[0][1]["message"])
+
+	def test_disabled_or_unrelated_application_notification_does_not_send(self):
+		self.mail_setup()
+		notification = self.add_notification()
+		self.s.singles[("Consignor Settings", "applicant_notification_email")] = "one@example.com"
+		accepted = self.make(notification_email_available=1)
+		accepted.application_status = "Accepted"
+		self.applicant.ConsignorApplicant.after_insert(accepted)
+		notification.enabled = 0
+		self.applicant.ConsignorApplicant.after_insert(self.make(notification_email_available=1))
+		self.assertEqual(self.f.emails, [])
+		self.assertEqual(self.f.errors, [])
+
+	def test_new_application_notification_failure_is_logged(self):
+		self.mail_setup()
+		self.add_notification()
+		self.s.singles[("Consignor Settings", "applicant_notification_email")] = "one@example.com"
+		with mock.patch.object(self.f, "sendmail", side_effect=RuntimeError("mail failed")):
+			self.applicant.ConsignorApplicant.after_insert(self.make(notification_email_available=1))
+		self.assertEqual(len(self.f.errors), 1)
+
+	def test_packaged_applicant_records_match_schema(self):
+		app = ROOT / "retail_consignor_management"
+		module = app / "retail_consignor_management"
+		meta = json.loads((module / "doctype/consignor_applicant/consignor_applicant.json").read_text())
+		fields = {f["fieldname"]: f for f in meta["fields"]}
+		webdir = module / "web_form/consignor_applicant"
+		web = json.loads((webdir / "consignor_applicant.json").read_text())
+		self.assertEqual((web["name"], web["route"]), ("consignor-applicant", "consignor-applicant"))
+		self.assertEqual(web["is_standard"], 1)
+		self.assertEqual(web["doc_type"], meta["name"])
+		self.assertEqual(web["module"], meta["module"])
+		for f in web["web_form_fields"]:
+			if f["fieldtype"] in ("Section Break", "Column Break", "Tab Break", "Page Break", "HTML"):
+				continue
+			self.assertIn(f["fieldname"], fields)
+			self.assertEqual(f["fieldtype"], fields[f["fieldname"]]["fieldtype"])
+			if f["fieldtype"] == "Select":
+				allowed = set(fields[f["fieldname"]]["options"].split("\n"))
+				self.assertTrue(set(f["options"].split("\n")) <= allowed)
+		self.assertNotIn("signed_contract", [f.get("fieldname") for f in web["web_form_fields"]])
+		self.assertTrue((webdir / "consignor_applicant.py").exists())
+
+		contract = json.loads(
+			(module / "print_format/consignor_applicant_contract/consignor_applicant_contract.json").read_text()
+		)
+		self.assertEqual(contract["name"], "Consignor Applicant Contract")
+		self.assertEqual(contract["standard"], "Yes")
+		self.assertEqual(contract["module"], meta["module"])
+		self.assertEqual(contract["doc_type"], meta["name"])
+		self.assertEqual(contract["custom_format"], 1)
+		from jinja2 import Environment
+
+		doc = D({name: "" for name in fields})
+		doc.update(consignor_rate=50, payment_method="e-transfer", gst="no")
+		Environment().from_string(contract["html"]).render(doc=doc, frappe=template_frappe())
+
+		import ast
+
+		tree = ast.parse((app / "hooks.py").read_text())
+		fixtures = next(
+			ast.literal_eval(n.value)
+			for n in tree.body
+			if isinstance(n, ast.Assign)
+			and any(isinstance(t, ast.Name) and t.id == "fixtures" for t in n.targets)
+		)
+		entry = next(f for f in fixtures if f["dt"] == "Email Template")
+		self.assertEqual(entry["filters"], [["name", "=", "Contract to New Consignor"]])
+		emails = json.loads((app / "fixtures/email_template.json").read_text())
+		self.assertEqual([e["name"] for e in emails], ["Contract to New Consignor"])
+		for record in (web, contract, emails[0]):
+			for key in ("owner", "modified_by", "creation", "modified", "_user_tags"):
+				self.assertNotIn(key, record)
 
 	def test_migrate_stops_without_retail_store(self):
 		install = importlib.import_module("retail_consignor_management.install")

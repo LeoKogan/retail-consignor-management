@@ -4,9 +4,20 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from urllib.parse import unquote
+
 from frappe.utils import today
 
-from retail_consignor_management.validation import validate_document
+from retail_consignor_management.validation import EMAIL_RE, validate_document
+
+
+def parse_notification_emails(value):
+	emails = []
+	for part in (value or "").replace("\n", ",").split(","):
+		email = part.strip()
+		if email and email.lower() not in [e.lower() for e in emails]:
+			emails.append(email)
+	return emails
 
 
 def has_outgoing_email():
@@ -22,72 +33,260 @@ class ConsignorApplicant(Document):
 		# Notification conditions are restricted expressions, so store the result in a field.
 		self.notification_email_available = 1 if has_outgoing_email() else 0
 
+		if self.application_status in ("Contract Signed", "Consignor Created") and (
+			self.has_value_changed("application_status") or self.has_value_changed("signed_contract")
+		):
+			if not (self.get("signed_contract") or "").strip():
+				frappe.throw(
+					_("Attach the signed contract in Signed Contract before setting the status to {0}.").format(
+						_(self.application_status)
+					)
+				)
+
+	def after_insert(self):
+		"""Notify only the addresses configured in Consignor Settings."""
+		if frappe.flags.in_import or frappe.flags.in_patch or frappe.flags.in_install:
+			return
+
+		notification = None
+		if frappe.db.exists("Notification", "New Consignor Application"):
+			notification = frappe.get_doc("Notification", "New Consignor Application")
+			if not notification.enabled:
+				return
+
+		# Creating a signed applicant changes its status later in this insert.
+		# The original New notification only applied to applications received.
+		if self.application_status != "Received":
+			return
+
+		recipients = parse_notification_emails(
+			frappe.db.get_single_value("Consignor Settings", "applicant_notification_email")
+		)
+		if not recipients or any(not EMAIL_RE.fullmatch(email) for email in recipients):
+			frappe.log_error(
+				title="New Consignor Application Not Notified",
+				message=(
+					"No notification email was sent. Set a valid Applicant Notification Email "
+					"in Consignor Settings (separate multiple addresses with commas)."
+				),
+				reference_doctype=self.doctype,
+				reference_name=self.name,
+			)
+			return
+
+		if not self.notification_email_available:
+			return
+
+		try:
+			from urllib.parse import quote
+
+			if notification:
+				context = {"doc": self}
+				subject = frappe.render_template(notification.subject, context)
+				message = frappe.render_template(notification.message, context)
+			else:
+				from frappe.utils import escape_html
+
+				subject = _("{0} has applied to be a Consignor").format(self.brand_name)
+				message = "<p><b>{0}</b></p><p><a href=\"/app/consignor-applicant/{1}\">{2}</a></p>".format(
+					escape_html(_("New Consignor Application Received")),
+					quote(str(self.name), safe=""),
+					escape_html(_("Review the application")),
+				)
+			queued = frappe.sendmail(
+				recipients=recipients,
+				subject=subject,
+				message=message,
+				reference_doctype=self.doctype,
+				reference_name=self.name,
+			)
+			if not queued:
+				raise RuntimeError("Frappe did not queue the new application notification.")
+
+			if notification and notification.send_system_notification:
+				from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+				users = [
+					frappe.db.get_value("User", {"email": email, "enabled": 1}, "name")
+					for email in recipients
+				]
+				users = [user for user in users if user]
+				if users:
+					enqueue_create_notification(
+						users,
+						{
+							"type": notification.notification_type or "Alert",
+							"document_type": self.doctype,
+							"document_name": self.name,
+							"subject": subject,
+							"email_content": message,
+						},
+					)
+		except Exception:
+			# Keep the applicant's submission even if the staff notification fails.
+			frappe.log_error(
+				message=frappe.get_traceback(),
+				title="New Consignor Application Notification Failed",
+				reference_doctype=self.doctype,
+				reference_name=self.name,
+			)
+
 	def on_update(self):
 		"""Handle status changes: send contract or create consignor."""
 		if self.has_value_changed("application_status"):
 			if self.application_status == "Contract Sent":
 				self.send_contract_email()
-			elif self.application_status in ("Accepted", "Contract Signed"):
+			elif self.application_status in ("Contract Signed", "Consignor Created"):
 				self.create_consignor()
 
 	def send_contract_email(self):
-		"""Send the contract when the status changes to Contract Sent."""
-		if not has_outgoing_email():
-			frappe.msgprint(
-				_("Contract email was not sent. Configure a default outgoing Email Account, then send the contract.")
+		"""Send the contract with its PDF, or raise so the save is rolled back."""
+		print_format = "Consignor Applicant Contract"
+		if not frappe.db.exists("Print Format", print_format):
+			frappe.throw(
+				_("Contract was not sent. The Print Format {0} is missing.").format(print_format)
 			)
-			return
+
+		try:
+			pdf_output = frappe.get_print(
+				doctype="Consignor Applicant",
+				name=self.name,
+				print_format=print_format,
+				as_pdf=True,
+				no_letterhead=0,
+			)
+			if not pdf_output:
+				raise RuntimeError("The print format returned an empty PDF.")
+		except Exception:
+			frappe.log_error(
+				message=frappe.get_traceback(),
+				title="Send Contract Email Failed",
+				defer_insert=True,
+			)
+			frappe.throw(
+				_("Contract was not sent. Failed to generate the contract PDF with Print Format {0}.").format(
+					print_format
+				)
+			)
+
+		if not has_outgoing_email():
+			frappe.throw(
+				_(
+					"Contract was not sent. Configure a default outgoing Email Account, then send the contract again."
+				)
+			)
 
 		context = {"first_name": self.first_name, "doc": self}
-		if frappe.db.exists("Email Template", "Contract to New Consignor"):
-			template = frappe.get_doc("Email Template", "Contract to New Consignor")
-			source = template.response_html if template.use_html else template.response
-			email_content = frappe.render_template(source, context)
-		else:
-			email_content = frappe.render_template(
-				"<p>Hello {{ first_name }},</p><p>Your consignment contract is ready for review. "
-				"Please contact us if you have any questions.</p>",
-				context,
-			)
-
 		today_date = today()
 		subject = f"{today_date} {self.brand_name} Contract for Review"
-		attachments = []
-		if frappe.db.exists("Print Format", "Consignor Applicant Contract"):
-			try:
-				pdf_output = frappe.get_print(
-					doctype="Consignor Applicant",
-					name=self.name,
-					print_format="Consignor Applicant Contract",
-					as_pdf=True,
-					no_letterhead=0,
+		try:
+			if frappe.db.exists("Email Template", "Contract to New Consignor"):
+				template = frappe.get_doc("Email Template", "Contract to New Consignor")
+				source = template.response_html if template.use_html else template.response
+				email_content = frappe.render_template(source, context)
+			else:
+				email_content = frappe.render_template(
+					"<p>Hello {{ first_name }},</p><p>Your consignment contract is ready for review. "
+					"Please contact us if you have any questions.</p>",
+					context,
 				)
-			except Exception:
-				frappe.log_error(
-					message=frappe.get_traceback(),
-					title="Send Contract Email Failed",
+
+			queued = frappe.sendmail(
+				recipients=[self.email_id],
+				subject=subject,
+				message=email_content,
+				attachments=[
+					{
+						"fname": f"{today_date}_{self.brand_name}_Contract.pdf",
+						"fcontent": pdf_output,
+					}
+				],
+				reference_doctype=self.doctype,
+				reference_name=self.name,
+			)
+			if not queued:
+				raise RuntimeError("Frappe did not queue the contract email.")
+		except Exception:
+			frappe.log_error(
+				message=frappe.get_traceback(),
+				title="Send Contract Email Failed",
+				defer_insert=True,
+			)
+			frappe.throw(
+				_(
+					"Contract was not sent because the contract email could not be sent. "
+					"The application status was not changed. Check the Error Log."
 				)
-				frappe.msgprint(_("Failed to generate contract PDF. Check the print format."))
-				return
-			attachments.append(
-				{"fname": f"{today_date}_{self.brand_name}_Contract.pdf", "fcontent": pdf_output}
 			)
 
-		frappe.sendmail(
-			recipients=[self.email_id],
-			subject=subject,
-			message=email_content,
-			attachments=attachments,
-			reference_doctype=self.doctype,
-			reference_name=self.name,
-		)
 		frappe.msgprint(_("Contract email queued for {0}").format(self.email_id))
 
+	def get_signed_contract_file(self):
+		"""Return the uploaded signed contract belonging to this applicant."""
+		url = (self.get("signed_contract") or "").strip()
+		if not url:
+			frappe.throw(
+				_("Attach the signed contract in Signed Contract before creating or linking a Consignor.")
+			)
+
+		url = unquote(url)
+		files = []
+		if url.startswith(("/files/", "/private/files/")):
+			files = frappe.get_all(
+				"File",
+				filters={"file_url": url},
+				fields=["name", "attached_to_doctype", "attached_to_name", "owner", "is_folder"],
+			)
+		for f in files:
+			if (
+				not f.get("is_folder")
+				and f.get("attached_to_doctype") == "Consignor Applicant"
+				and f.get("attached_to_name") == self.name
+			):
+				return frappe.get_doc("File", f.name)
+
+		# Frappe may attach a newly uploaded file only after the controller's on_update.
+		for f in files:
+			if (
+				not f.get("is_folder")
+				and not f.get("attached_to_doctype")
+				and not f.get("attached_to_name")
+				and f.get("owner") == frappe.session.user
+			):
+				file = frappe.get_doc("File", f.name)
+				frappe.db.set_value(
+					"File",
+					file.name,
+					{
+						"attached_to_doctype": "Consignor Applicant",
+						"attached_to_name": self.name,
+						"attached_to_field": "signed_contract",
+					},
+					update_modified=False,
+				)
+				file = frappe.get_doc("File", f.name)
+				return file
+
+		frappe.throw(
+			_("The signed contract file was not found on this application. Upload it again in Signed Contract.")
+		)
+
 	def create_consignor(self):
-		"""Create Brand, Store Consignor, and portal User when an application is accepted."""
+		"""Create or link the Brand, Store Consignor, and portal User after the contract is signed."""
+		file = self.get_signed_contract_file()
+		if file.file_url.startswith("/files/"):
+			file.is_private = 1
+			file.save(ignore_permissions=True)
+		signed_url = file.file_url
+		if signed_url != self.get("signed_contract"):
+			self.db_set("signed_contract", signed_url, update_modified=False)
+
 		existing = frappe.db.get_value("Store Consignor", {"email_id": self.email_id}, "name")
 		if existing:
 			self.db_set("consignor_id", existing, update_modified=False)
+			self.db_set("application_status", "Consignor Created", update_modified=False)
+			if not frappe.db.get_value("Store Consignor", existing, "contract"):
+				self.copy_signed_contract(file, existing)
 			frappe.msgprint(_("Store Consignor with email {0} already exists.").format(self.email_id))
 			return existing
 
@@ -170,8 +369,15 @@ class ConsignorApplicant(Document):
 
 		consignor_doc = frappe.get_doc(values)
 		consignor_doc.insert(ignore_permissions=True)
+		self.copy_signed_contract(file, consignor_doc.name)
 
 		self.db_set("consignor_id", consignor_doc.name, update_modified=False)
 		self.db_set("application_status", "Consignor Created", update_modified=False)
 		frappe.msgprint(_("Consignor '{0}' created successfully!").format(self.brand_name))
 		return consignor_doc.name
+
+	def copy_signed_contract(self, file, consignor):
+		file.create_attachment_copy(
+			"Store Consignor", consignor, attached_to_field="contract", ignore_permissions=True
+		)
+		frappe.db.set_value("Store Consignor", consignor, "contract", file.file_url, update_modified=False)
