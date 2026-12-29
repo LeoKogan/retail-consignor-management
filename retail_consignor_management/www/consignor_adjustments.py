@@ -26,7 +26,7 @@ def get_context(context):
         fields=["name", "product_name", "product_sku", "qty_on_hand", "quantity_in_stock", "item", "email_id",
                 "product_sell_price", "consignor_rate", "variant_of"],
         order_by="product_name asc",
-        limit_page_length=500,
+        limit_page_length=0,
     )
     if context.can_adjust and not context.focus_entry:
         overall = get_consignor_rate(frappe._dict(email_id=consignor))

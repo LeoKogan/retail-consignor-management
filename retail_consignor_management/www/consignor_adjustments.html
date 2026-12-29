@@ -87,14 +87,24 @@
   function esc(value){
     return String(value===null || value===undefined ? "" : value).replace(/[&<>"']/g, function(c){ return "&#"+c.charCodeAt(0)+";"; });
   }
+  var allProducts=null, productByName={};
   function products(){
+    if(!allProducts){
+      allProducts=readProducts();
+      allProducts.forEach(function(p){ productByName[p.name]=p; });
+    }
+    return allProducts;
+  }
+  function productNamed(name){ products(); return productByName[name]; }
+  function readProducts(){
     var el=document.getElementById("adj-products-json");
     if(!el) return [];
     try { return JSON.parse(el.textContent||"[]"); } catch(e) { return []; }
   }
-  function productOptionsHtml(){
+  // With `only`, the list holds just that product. A count can have over a thousand lines.
+  function productOptionsHtml(only){
     var opts='<option value="">— select product —</option>';
-    products().forEach(function(p){
+    (only ? [productNamed(only)].filter(Boolean) : products()).forEach(function(p){
       var hold=cxHeld(p);
       var label=(p.product_sku||"")+" — "+(p.product_name||p.name)+" (on hand "+hold+")";
       opts+='<option value="'+esc(p.name)+'" data-onhand="'+esc(hold)+'">'+esc(label)+'</option>';
@@ -102,7 +112,7 @@
     return opts;
   }
   function onhandFor(name){
-    var p=products().find(function(x){ return x.name===name; });
+    var p=productNamed(name);
     if(!p) return "—";
     return cxHeld(p);
   }
@@ -114,7 +124,7 @@
     if(!isTransfer() && (count ? document.getElementById("adj-pay").checked : ["Lost","Damage"].indexOf(reason())>-1)){
       document.querySelectorAll("#adj-lines tbody tr").forEach(function(tr){
         var name=tr.querySelector(".line-product").value, value=tr.querySelector(".line-qty").value;
-        var p=products().find(function(x){ return x.name===name; });
+        var p=productNamed(name);
         if(!p || value==="") return;
         var missing=count ? Math.max(0, cxHeld(p)-Number(value)) : Math.abs(Number(value));
         qty+=missing;
@@ -151,7 +161,7 @@
     if(!tbody) return;
     var tr=document.createElement("tr");
     tr.innerHTML=
-      '<td><select class="line-product" required>'+productOptionsHtml()+'</select></td>'+
+      '<td><select class="line-product" required>'+productOptionsHtml(name)+'</select></td>'+
       '<td class="line-onhand cx-muted">—</td>'+
       '<td><input class="line-qty" type="number" step="1" '+(isCount()?'min="0"':!isTransfer() && reason()==="Correction"?'value="0"':'min="1"')+' required></td>'+
       '<td><button type="button" class="cx-btn cx-btn-secondary line-remove">Remove</button></td>';
@@ -160,6 +170,7 @@
     var oh=tr.querySelector(".line-onhand");
     sel.addEventListener("change", function(){ oh.textContent=onhandFor(sel.value); });
     if(name){
+      cxFillOnUse(sel, productOptionsHtml);
       sel.value=name;
       oh.textContent=onhandFor(name);
     }

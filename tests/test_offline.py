@@ -2231,6 +2231,11 @@ class ValidationTests(OfflineTest):
 					self.validation.validate_document(doc)
 				self.assertEqual(len(str(ctx.exception).split("<br>")), problems)
 
+	def test_province_codes_become_names(self):
+		for typed, name in (("AB", "Alberta"), ("b.c.", "British Columbia"), (" alberta ", "Alberta"), ("YT", "Yukon"),
+		                    ("PE", "Prince Edward Island"), ("Texas", "Texas"), ("", ""), (None, None)):
+			self.assertEqual(self.validation.normalize_province(typed), name)
+
 	def test_all_errors_are_shown_together(self):
 		doc = contact(
 			phone_number="",
