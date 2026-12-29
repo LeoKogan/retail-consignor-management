@@ -163,8 +163,7 @@
    "fieldname": "summary_of_consignor_sales",
    "fieldtype": "Table",
    "label": "Summary of Consignor Monthly Sales",
-   "options": "Consignor Sales Report Detail",
-   "reqd": 1
+   "options": "Consignor Sales Report Detail"
   },
   {
    "fieldname": "fees_section",
@@ -182,7 +181,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 22:30:00.000000",
+ "modified": "2026-12-29 23:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Sales Report",
