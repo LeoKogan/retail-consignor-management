@@ -2172,6 +2172,7 @@ def contact(**overrides):
 	)
 	doc.update(overrides)
 	doc["set"] = lambda key, value: doc.__setitem__(key, value)
+	doc["is_new"] = lambda: True
 	return doc
 
 
@@ -2214,6 +2215,21 @@ class ValidationTests(OfflineTest):
 
 	def test_store_credit_needs_no_bank_details(self):
 		self.assertEqual(self.errors(payment_method="Store Credit", e_transfer_email=""), [])
+
+	def test_old_details_only_have_to_pass_when_they_change(self):
+		doc = contact(phone_number="1", postal_code="", province="AB", gst="yes", gst_number="5", e_transfer_email="")
+		doc.is_new = lambda: False
+		for changed, problems in (
+			((), 0), (("brand_name",), 0), (("gst_number",), 1), (("phone_number", "province"), 2), (("payment_method",), 1),
+		):
+			doc.has_value_changed = lambda field: field in changed
+			with self.subTest(changed=changed):
+				if not problems:
+					self.validation.validate_document(doc)
+					continue
+				with self.assertRaises(ValidationError) as ctx:
+					self.validation.validate_document(doc)
+				self.assertEqual(len(str(ctx.exception).split("<br>")), problems)
 
 	def test_all_errors_are_shown_together(self):
 		doc = contact(

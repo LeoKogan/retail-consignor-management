@@ -95,7 +95,7 @@
     "name": "Consignor Adjustment-custom_source_warehouse",
     "dt": "Consignor Adjustment",
     "fieldname": "custom_source_warehouse",
-    "label": "Return Warehouse",
+    "label": "Stock Return Warehouse",
     "fieldtype": "Link",
     "options": "Warehouse",
     "insert_after": "date",

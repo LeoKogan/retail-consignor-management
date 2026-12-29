@@ -844,7 +844,7 @@ def _existing_submitted_return_entry(adjustment_name):
 def build_return_stock_entry(doc):
 	"""Build (not insert) the Material Issue for an approved consignor return."""
 	company = get_company()
-	warehouse = _validate_warehouse(doc.get("custom_source_warehouse"), "Return Warehouse", doc.name, company)
+	warehouse = _validate_warehouse(doc.get("custom_source_warehouse"), "Stock Return Warehouse", doc.name, company)
 	account = _require_clearing_account(company)
 
 	se = frappe.new_doc("Stock Entry")

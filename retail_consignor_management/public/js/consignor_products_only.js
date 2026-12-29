@@ -8,11 +8,18 @@
 		"Consignor Adjustment": { products: "product_name" },
 	};
 
+	// The list asks again for every letter typed, so show this once in a while.
+	function ask_for_consignor(frm) {
+		if (Date.now() - (frm.consignor_asked_at || 0) < 7000) return;
+		frm.consignor_asked_at = Date.now();
+		frappe.show_alert({ message: __("Choose the consignor first."), indicator: "orange" });
+	}
+
 	function limit_to_consignor(frm) {
 		for (const [table, field] of Object.entries(CONSIGNOR_PRODUCT_TABLES[frm.doctype])) {
 			frm.set_query(field, table, () => {
 				if (!frm.doc.consignor) {
-					frappe.show_alert({ message: __("Choose the consignor first."), indicator: "orange" });
+					ask_for_consignor(frm);
 				}
 				const filters = { email_id: frm.doc.consignor || "", has_variants: 0 };
 				if (frm.doctype === "Consignor Dropoff") filters.approval_status = "Approved";

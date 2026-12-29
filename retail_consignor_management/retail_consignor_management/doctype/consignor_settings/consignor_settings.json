@@ -17,7 +17,7 @@
    "label": "Post ERPNext Stock Entries",
    "fieldtype": "Check",
    "default": "0",
-   "description": "When enabled, approved drop-offs create Material Receipts and approved returns create Material Issues."
+   "description": "When enabled, approved stock drop-offs create Material Receipts and approved stock returns create Material Issues."
   },
   {
    "fieldname": "default_warehouse",
