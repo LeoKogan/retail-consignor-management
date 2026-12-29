@@ -8,7 +8,7 @@ from frappe.model.document import Document
 from retail_consignor_management.contract import make_private
 from retail_consignor_management.permissions import is_manager
 from retail_consignor_management.store_credit import after_consignor_saved, set_balance_field
-from retail_consignor_management.validation import validate_document
+from retail_consignor_management.validation import normalize_province, validate_document
 
 # What consignors may change on their own record. Everything else, such as the
 # balance, store credit, rate and contract, is for managers.
@@ -20,6 +20,9 @@ CONSIGNOR_FIELDS = {
 
 
 class StoreConsignor(Document):
+	def before_validate(self):
+		self.province = normalize_province(self.province)
+
 	def validate(self):
 		if self.payment_method == "CASH":  # as the old system wrote it
 			self.payment_method = "Cash"

@@ -95,7 +95,11 @@ def execute(filters=None):
 	if filters.get("product"):
 		inv_conditions.append("%(product)s in (cp.name, cp.variant_of)")
 	invoice_rows = []
-	for doctype, extra in (("POS Invoice", ""), ("Sales Invoice", " and ifnull(si.is_consolidated, 0) = 0")):
+	sales_invoice_only = " and ifnull(si.is_consolidated, 0) = 0"
+	if frappe.get_meta("Sales Invoice").has_field("is_backfilled_sale"):
+		# Past sales copied from another system are listed above, as Consignor Product Sales.
+		sales_invoice_only += " and ifnull(si.is_backfilled_sale, 0) = 0"
+	for doctype, extra in (("POS Invoice", ""), ("Sales Invoice", sales_invoice_only)):
 		invoice_rows += frappe.db.sql(
 			f"""
 			select si.posting_date as sale_date, si.docstatus, cp.product_sku as sku, cp.product_name,

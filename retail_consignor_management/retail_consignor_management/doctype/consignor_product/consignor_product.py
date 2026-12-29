@@ -38,8 +38,8 @@ PRICE_FIELDS = ("sale_price", "product_sell_price", "original_price")
 
 
 def keeps_sku(doc):
-	"""Keep existing Lightspeed SKUs exactly as printed on labels and used for syncing.
-	Products imported from Lightspeed carry vend_product_id, which only managers can set.
+	"""Keep existing SKUs of imported products exactly as printed on labels and used for syncing.
+	Products imported from another system carry vend_product_id, which only managers can set.
 	Only products newly created in ERPNext receive the consignor prefix. Staff file imports
 	also keep their SKUs."""
 	return bool(doc.flags.keep_sku or (is_manager() and (doc.get("vend_product_id") or frappe.flags.in_import)))

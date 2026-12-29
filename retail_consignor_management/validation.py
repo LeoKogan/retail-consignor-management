@@ -21,6 +21,18 @@ PROVINCES = (
 	"Yukon",
 )
 
+PROVINCE_CODES = dict(zip(("AB", "BC", "MB", "NB", "NL", "NT", "NS", "NU", "ON", "PE", "QC", "SK", "YT"), PROVINCES))
+PROVINCE_NAMES = {name.lower(): name for name in PROVINCES} | {
+	"québec": "Quebec", "newfoundland": "Newfoundland and Labrador", "pei": "Prince Edward Island",
+}
+
+
+def normalize_province(value):
+	"""AB, Ab. or alberta become Alberta. Anything unknown stays as it is."""
+	text = (value or "").strip()
+	return PROVINCE_CODES.get(text.replace(".", "").upper()) or PROVINCE_NAMES.get(text.lower()) or value
+
+
 EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$")
 
 

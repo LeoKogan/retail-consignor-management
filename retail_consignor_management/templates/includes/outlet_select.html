@@ -13,6 +13,18 @@ function cxHeld(p){
   if(!document.getElementById("cx-outlet")) return Number(p.qty_on_hand||0);
   return (p.held||{})[cxOutlet()]||0;
 }
+// A list that starts with only its chosen product gets the others when someone opens it.
+function cxFillOnUse(select, optionsHtml){
+  select.dataset.partial="1";
+  function fill(){
+    if(!select.dataset.partial) return;
+    var product=select.value;
+    delete select.dataset.partial;
+    select.innerHTML=optionsHtml();
+    select.value=product;
+  }
+  ["pointerdown", "focus", "keydown"].forEach(function(type){ select.addEventListener(type, fill); });
+}
 // Another outlet holds other quantities, so show the products again with theirs.
 function cxRefreshOnOutlet(table, optionsHtml, onLine){
   var select=document.getElementById("cx-outlet");
@@ -20,7 +32,7 @@ function cxRefreshOnOutlet(table, optionsHtml, onLine){
   select.addEventListener("change", function(){
     document.querySelectorAll(table+" tbody tr").forEach(function(tr){
       var line=tr.querySelector(".line-product"), product=line.value;
-      line.innerHTML=optionsHtml();
+      line.innerHTML=optionsHtml(line.dataset.partial ? product : null);
       line.value=product;
       if(onLine) onLine(tr, product);
     });

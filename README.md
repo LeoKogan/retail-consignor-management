@@ -76,6 +76,7 @@ bench --site your-site execute retail_consignor_management.consignment_dropoff.s
 - Cancelling an approved drop-off or adjustment reverses its stock movements.
 - After turning on stock posting on a site where consignors already have stock, run `retail_consignor_management.consignment_dropoff.post_opening_stock` once. It uses **Quantity Per Outlet** on the products to choose the stores, and returns the products it left out. Add `--kwargs "{'preview': 1}"` to see the result without posting. If the products were copied from another system without ERPNext prices, run `retail_consignor_management.pricing.add_missing_item_prices` too, because the till can't sell an Item without a price. Don't also repost earlier documents, or their stock is received twice.
 - Drop-offs, returns and adjustments copied from an older system must have a name that starts with `HIST-`. Approving, cancelling or reposting them never moves stock or changes the ledger, because today's quantities already include them.
+- Past sales copied from another system as Sales Invoices need `is_backfilled_sale = 1`, a field of the Retail Store app. They then credit no consignor, change no stock and stay out of the consignor sales report, because the same sales are copied as **Consignor Product Sale** records.
 - Documents approved while stock posting was disabled can be posted later with `retail_consignor_management.consignment_dropoff.repost_dropoff_stock` or `retail_consignor_management.consignment_dropoff.repost_adjustment_stock`.
 
 ## Portal
