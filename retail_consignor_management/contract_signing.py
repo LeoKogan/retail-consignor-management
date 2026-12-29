@@ -30,6 +30,13 @@ SIGN_ROUTE = "/consignor-contract-sign"
 TOKEN_LENGTH = 64
 DEFAULT_EXPIRY_DAYS = 30
 MAX_SIGNATURE_BYTES = 400 * 1024
+# The contract page is made for paper. Fit it to the signing page, also on a phone.
+SCREEN_STYLE = """<style>
+.action-banner{display:none}
+.print-format-gutter,.print-format,body{padding:0!important;margin:0!important;background:#fff!important}
+.print-format{width:auto!important;min-width:0!important;max-width:none!important;min-height:0!important;box-shadow:none!important}
+.consignment-agreement{padding:16px!important;max-width:none!important;box-shadow:none!important;overflow-wrap:anywhere}
+</style>"""
 PNG_PREFIX = "data:image/png;base64,"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 TOKEN_RE = re.compile(r"^[0-9a-f]{%d}$" % TOKEN_LENGTH)
@@ -159,7 +166,7 @@ class as_administrator:
 
 def render_contract_html(doc):
 	with as_administrator():
-		return applicant_helpers().print_contract(doc, no_letterhead=1)
+		return applicant_helpers().print_contract(doc, no_letterhead=1) + SCREEN_STYLE
 
 
 def page_state(token):

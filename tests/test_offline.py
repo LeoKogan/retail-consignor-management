@@ -2763,6 +2763,8 @@ class ApplicantTests(OfflineTest):
 		)
 		self.assertEqual(contract["name"], "Consignor Applicant Contract")
 		self.assertEqual(contract["standard"], "Yes")
+		# YYYY is the year of the week: the last days of December would show the next year.
+		self.assertNotIn("YYYY", contract["html"])
 		self.assertEqual(contract["module"], meta["module"])
 		self.assertEqual(contract["doc_type"], meta["name"])
 		self.assertEqual(contract["custom_format"], 1)
