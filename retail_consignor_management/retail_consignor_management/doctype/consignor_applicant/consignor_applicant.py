@@ -1,6 +1,9 @@
 # Copyright (c) 2025, Nardo and contributors
 # For license information, please see license.txt
 
+import os
+import re
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -24,6 +27,37 @@ def has_outgoing_email():
 	if frappe.db.exists("Email Account", {"enable_outgoing": 1}):
 		return True
 	return bool(frappe.conf.get("mail_server"))
+
+
+def inline_page_assets(html):
+	"""Put the page's stylesheets inside the HTML and drop its scripts.
+
+	The PDF tool runs on the server and downloads linked files from the address the person
+	typed. A server can't always reach itself there (Docker, port forwarding), and then the
+	PDF fails after a long wait.
+	"""
+
+	def stylesheet(match):
+		tag = match.group(0)
+		href = re.search(r"""href=["']?([^"'\s>]+)""", tag)
+		if "stylesheet" not in tag or not href:
+			return tag
+		path = href.group(1).split("?")[0]
+		if not path.startswith("/assets/"):
+			return tag
+		root = os.path.realpath(os.path.join(frappe.local.sites_path, "assets"))
+		# assets/<app> are links into the apps, so check the address, not the real path
+		file = os.path.normpath(os.path.join(root, path[len("/assets/") :]))
+		if not file.startswith(root + os.sep) or not os.path.isfile(file):
+			return ""
+		with open(file, encoding="utf-8") as f:
+			css = f.read()
+		# Fonts and pictures named in the stylesheet would be downloaded the same way.
+		css = re.sub(r"""url\(\s*["']?(?!["']?data:)[^)]*\)""", "none", css)
+		return "<style>" + css.replace("</", "<\\/") + "</style>"
+
+	html = re.sub(r"<script\b[^>]*>.*?</script>", "", html, flags=re.S | re.I)
+	return re.sub(r"<link\b[^>]*>", stylesheet, html, flags=re.I)
 
 
 class ConsignorApplicant(Document):
@@ -148,13 +182,15 @@ class ConsignorApplicant(Document):
 			)
 
 		try:
-			pdf_output = frappe.get_print(
+			from frappe.utils.pdf import get_pdf
+
+			html = frappe.get_print(
 				doctype="Consignor Applicant",
 				name=self.name,
 				print_format=print_format,
-				as_pdf=True,
 				no_letterhead=0,
 			)
+			pdf_output = get_pdf(inline_page_assets(html))
 			if not pdf_output:
 				raise RuntimeError("The print format returned an empty PDF.")
 		except Exception:

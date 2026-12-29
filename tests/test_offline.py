@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -2424,7 +2425,7 @@ class ApplicantTests(OfflineTest):
 			return D(name="Email Queue")
 
 		for name, value in {
-			"get_print": mock.Mock(return_value=b"%PDF-test"),
+			"get_print": mock.Mock(return_value="<html></html>"),
 			"get_traceback": lambda: "test traceback",
 			"render_template": lambda source, context: env.from_string(source).render(
 				**({"frappe": template_frappe()} | context)
@@ -2434,6 +2435,29 @@ class ApplicantTests(OfflineTest):
 			patcher = mock.patch.object(self.f, name, value, create=True)
 			patcher.start()
 			self.addCleanup(patcher.stop)
+
+		self.get_pdf = mock.Mock(return_value=b"%PDF-test")
+		pdf_module = types.ModuleType("frappe.utils.pdf")
+		pdf_module.get_pdf = self.get_pdf
+		patcher = mock.patch.dict(sys.modules, {"frappe.utils.pdf": pdf_module})
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def test_contract_pdf_downloads_nothing_from_the_site(self):
+		with tempfile.TemporaryDirectory() as sites:
+			css = Path(sites) / "assets/frappe/print.css"
+			css.parent.mkdir(parents=True)
+			css.write_text("@font-face{src:url('/assets/a.woff')} p{color:red;background:url(data:image/png;base64,AA)}")
+			with mock.patch.object(self.f, "local", D(sites_path=sites), create=True):
+				html = self.applicant.inline_page_assets(
+					'<link type="text/css" rel="stylesheet" href="/assets/frappe/print.css">'
+					'<link rel="stylesheet" href="/assets/frappe/gone.css">'
+					'<link rel="stylesheet" href="/assets/../secret.css">'
+					'<script src="/assets/frappe/print.js"></script><b>Contract</b>'
+				)
+		self.assertIn("p{color:red;background:url(data:image/png;base64,AA)}", html)
+		self.assertIn("<b>Contract</b>", html)
+		self.assertNotIn("/assets/", html)
 
 	def test_contract_sent_includes_pdf(self):
 		self.mail_setup()
@@ -2466,7 +2490,7 @@ class ApplicantTests(OfflineTest):
 		for failure in (RuntimeError("render failed"), None):
 			with self.subTest(failure=failure):
 				pdf = mock.Mock(side_effect=failure) if failure else mock.Mock(return_value=None)
-				with mock.patch.object(self.f, "get_print", pdf):
+				with mock.patch.object(sys.modules["frappe.utils.pdf"], "get_pdf", pdf):
 					with self.assertRaisesRegex(ValidationError, "Failed to generate the contract PDF"):
 						self.transition(self.make(), "Contract Sent")
 		self.assertEqual(len(self.f.errors), 2)
@@ -2629,6 +2653,8 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(web["module"], meta["module"])
 		for f in web["web_form_fields"]:
 			if f["fieldtype"] in ("Section Break", "Column Break", "Tab Break", "Page Break", "HTML"):
+				# A required section stops the browser from submitting the form.
+				self.assertFalse(f.get("reqd"), f.get("label"))
 				continue
 			self.assertIn(f["fieldname"], fields)
 			self.assertEqual(f["fieldtype"], fields[f["fieldname"]]["fieldtype"])
