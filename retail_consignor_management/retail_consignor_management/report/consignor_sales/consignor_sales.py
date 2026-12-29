@@ -69,10 +69,14 @@ def execute(filters=None):
 		f"""
 		select cps.sale_date, cps.sku, cps.product_name, cps.quantity, cps.unit_price,
 			cps.outlet_vend_id as outlet, cps.consignor_vend_id as consignor,
-			cps.sale_receipt_number as invoice_number,
+			cps.sale_receipt_number as invoice_number, cps.name as sale_record,
+			coalesce(linked.name, same_sku.name) as product,
 			ifnull(sc.consignor_rate, 0) as consignor_rate
 		from `tabConsignor Product Sale` cps
 		left join `tabStore Consignor` sc on sc.name = cps.consignor_vend_id
+		left join `tabConsignor Product` linked on linked.name = cps.vend_product_id
+		left join `tabConsignor Product` same_sku on same_sku.name = cps.sku
+			and same_sku.email_id = cps.consignor_vend_id
 		where {" and ".join(conditions)}
 		order by cps.sale_date, cps.sku
 		""",
@@ -106,6 +110,7 @@ def execute(filters=None):
 				sii.qty as quantity, sii.net_rate as unit_price,
 				sii.warehouse as outlet, cp.email_id as consignor,
 				si.name as invoice, si.name as invoice_number, sii.item_code,
+				'{doctype}' as sale_doctype, si.name as sale_record, cp.name as product,
 				coalesce(nullif(cp.consignor_rate, 0), nullif(main.consignor_rate, 0), sc.consignor_rate, 0)
 					as consignor_rate
 			from `tab{doctype} Item` sii
