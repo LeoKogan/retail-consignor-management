@@ -20,7 +20,7 @@ CONSIGNOR_FIELD = {
     "Consignor Return": "consignor",
     "Consignor Ledger Entry": "consignor",
     "Consignor Adjustment": "consignor",
-    "Consignor Product Sale": "consignor_vend_id",
+    "Consignor Product Sale": "consignor_external_id",
 }
 
 

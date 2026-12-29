@@ -15,7 +15,7 @@
   "city",
   "postal_code",
   "bank_account_number",
-  "consignor_vend_id",
+  "consignor_external_id",
   "notes",
   "portal_user",
   "consignor_data_section",
@@ -58,11 +58,11 @@
   "consignor_total_products_in_stock",
   "column_break_nced",
   "action_notes",
-  "vend_integration_tab",
-  "vend_integration_data_section",
-  "active_vend",
-  "vend_supplier_link",
-  "vend_product_supplier_link",
+  "external_integration_tab",
+  "external_integration_data_section",
+  "active_external_pos",
+  "external_consignor_link",
+  "external_consignor_products_link",
   "space_rental_tab",
   "services_contracted_section",
   "service_fees_enabled",
@@ -131,7 +131,7 @@
   },
   {
    "description": "If it is a new consignor that you are creating on ERPNEXT. Just place their email here.",
-   "fieldname": "consignor_vend_id",
+   "fieldname": "consignor_external_id",
    "fieldtype": "Data",
    "in_list_view": 1,
    "in_standard_filter": 1,
@@ -437,30 +437,30 @@
    "label": "Action Notes"
   },
   {
-   "fieldname": "vend_integration_tab",
+   "fieldname": "external_integration_tab",
    "fieldtype": "Tab Break",
    "label": "External POS Integration"
   },
   {
-   "fieldname": "vend_integration_data_section",
+   "fieldname": "external_integration_data_section",
    "fieldtype": "Section Break",
    "label": "External POS Integration Data"
   },
   {
    "default": "0",
    "description": "This is consignor is active on External POS",
-   "fieldname": "active_vend",
+   "fieldname": "active_external_pos",
    "fieldtype": "Check",
    "label": "Active in External POS",
    "reqd": 1
   },
   {
-   "fieldname": "vend_supplier_link",
+   "fieldname": "external_consignor_link",
    "fieldtype": "Data",
    "label": "Link to Consignor in External POS"
   },
   {
-   "fieldname": "vend_product_supplier_link",
+   "fieldname": "external_consignor_products_link",
    "fieldtype": "Small Text",
    "label": "Link to Consignor Products in External POS"
   },
@@ -563,7 +563,7 @@
   }
  ],
  "row_format": "Dynamic",
- "search_fields": "first_name,last_name, email_id, brand_name, phone_number, consignor_vend_id",
+ "search_fields": "first_name,last_name, email_id, brand_name, phone_number, consignor_external_id",
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],

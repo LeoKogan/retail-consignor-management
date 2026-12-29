@@ -36,7 +36,7 @@
   "online_tab",
   "section_break_10",
   "can_be_shipped",
-  "vend_product_id",
+  "external_product_id",
   "can_be_sold_online",
   "online_url",
   "status",
@@ -68,13 +68,13 @@
   "quantity_in_stock",
   "quantity_per_outlet",
   "product_barcode",
-  "vend_integration_tab",
-  "vend_syncronization_parameters_section",
-  "consignor_vend_id",
-  "vend_handle",
-  "brand_vend_id",
-  "vend_synchronization_section",
-  "sync_with_vend",
+  "external_integration_tab",
+  "external_synchronization_parameters_section",
+  "consignor_external_id",
+  "external_handle",
+  "brand_external_id",
+  "external_synchronization_section",
+  "sync_with_external_pos",
   "product_latest_state",
   "time_of_last_state",
   "active",
@@ -267,7 +267,7 @@
    "label": "Can be Shipped"
   },
   {
-   "fieldname": "vend_product_id",
+   "fieldname": "external_product_id",
    "fieldtype": "Data",
    "in_filter": 1,
    "in_global_search": 1,
@@ -489,18 +489,18 @@
    "label": "Barcode"
   },
   {
-   "fieldname": "vend_integration_tab",
+   "fieldname": "external_integration_tab",
    "fieldtype": "Tab Break",
    "label": "External POS Integration"
   },
   {
-   "fieldname": "vend_syncronization_parameters_section",
+   "fieldname": "external_synchronization_parameters_section",
    "fieldtype": "Section Break",
    "label": "POS Sync Parameters"
   },
   {
-   "fetch_from": "email_id.consignor_vend_id",
-   "fieldname": "consignor_vend_id",
+   "fetch_from": "email_id.consignor_external_id",
+   "fieldname": "consignor_external_id",
    "fieldtype": "Data",
    "in_filter": 1,
    "in_list_view": 1,
@@ -509,24 +509,24 @@
    "label": "Consignor External ID"
   },
   {
-   "fieldname": "vend_handle",
+   "fieldname": "external_handle",
    "fieldtype": "Data",
    "label": "External Handle"
   },
   {
-   "fieldname": "brand_vend_id",
+   "fieldname": "brand_external_id",
    "fieldtype": "Data",
    "label": "Brand External ID"
   },
   {
-   "fieldname": "vend_synchronization_section",
+   "fieldname": "external_synchronization_section",
    "fieldtype": "Section Break",
    "label": "POS Synchronization"
   },
   {
    "default": "0",
    "description": "Enable to sync this product with your external POS system.",
-   "fieldname": "sync_with_vend",
+   "fieldname": "sync_with_external_pos",
    "fieldtype": "Check",
    "label": "Sync with External POS"
   },
@@ -650,7 +650,7 @@
    "write": 1
   }
  ],
- "search_fields": "email_id,vend_product_id,product_name,product_sku",
+ "search_fields": "email_id,external_product_id,product_name,product_sku",
  "show_preview_popup": 1,
  "sort_field": "product_sku",
  "sort_order": "DESC",

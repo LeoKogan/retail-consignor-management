@@ -397,7 +397,7 @@ class ConsignorApplicant(Document):
 			"doctype": "Store Consignor",
 			"prefix": prefix,
 			"enabled": 1,
-			"active_vend": 0,
+			"active_external_pos": 0,
 		}
 		for fieldname in (
 			"address",
