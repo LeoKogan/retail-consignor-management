@@ -5,6 +5,7 @@ All records below exist only in memory during the tests.
 """
 
 import calendar
+import calendar
 import configparser
 import datetime
 import html
@@ -120,8 +121,8 @@ class Doc(D):
 	def get_doc_before_save(self):
 		return self.get("_before")
 
-	def db_set(self, key, value, update_modified=True):
-		self[key] = value
+	def db_set(self, key, value=None, update_modified=True):
+		self.update(key if isinstance(key, dict) else {key: value})
 
 	def insert(self, ignore_permissions=False):
 		s = self._store
@@ -280,6 +281,9 @@ def make_frappe():
 	utils.get_url = lambda uri=None: "https://test.example.com" + (uri or "")
 	utils.format_datetime = lambda value, fmt=None: str(value)
 	utils.get_first_day = lambda value: utils.getdate(value).replace(day=1)
+	utils.get_last_day = lambda value: utils.getdate(value).replace(
+		day=calendar.monthrange(utils.getdate(value).year, utils.getdate(value).month)[1]
+	)
 	utils.add_months = lambda value, months: add_months(utils.getdate(value), months)
 	utils.date_diff = lambda a, b: (utils.getdate(a) - utils.getdate(b)).days
 	f.utils = utils
@@ -2443,6 +2447,117 @@ class DownloadAndSummaryTests(OfflineTest):
 		self.f.user_roles = ["Consignor"]
 		with self.assertRaises(PermissionError_):
 			module.execute({})
+
+
+class ReportEmailTests(OfflineTest):
+	"""Today is 2027-02-01, so January is the month to send."""
+
+	def setUp(self):
+		super().setUp()
+		self.emails = importlib.import_module("retail_consignor_management.report_emails")
+		self.f.are_emails_muted = lambda: True
+		self.f.render_template = lambda path, context: str(context["report"].email_id)
+		self.f.sendmail = lambda **kwargs: self.f.emails.append(kwargs) or D(sender="store@example.com")
+		self.f.get_traceback = lambda: "traceback"
+		self.f.db.commit = self.f.db.rollback = lambda: None
+		self.f.db.set_single_value = lambda dt, field, value, **kwargs: self.settings.update({field: value})
+		self.settings = Doc(self.s, doctype="Consignor Settings", auto_send_reports=1, auto_send_day=1)
+		self.settings["has_value_changed"] = lambda field: True
+		self.f.get_single = lambda doctype: self.settings
+		self.sales = {}
+		for target, value in (("get_month_sales", lambda month: self.sales), ("get_consignors_with_fees", lambda month: set())):
+			patcher = mock.patch.object(self.emails, target, value)
+			patcher.start()
+			self.addCleanup(patcher.stop)
+
+	def add(self, code, month="2027-01", **consignor):
+		name = f"{code}@example.com"
+		self.s.add("Store Consignor", **{"name": name, "email_id": name, "brand_name": code, "enabled": 1, **consignor})
+		self.sales[name] = [D(retail_amount=40, consignor_share=20)]
+		return self.s.add(
+			"Consignor Sales Report", name=f"CSR-{code}", email_id=name, consignor_name=code, month_of_sales=month,
+			total_month_sales=40, total_payment_to_consignor=20, report_status="New", summary_of_consignor_sales=[],
+		)
+
+	def recipients(self):
+		return [email["recipients"] for email in self.f.emails]
+
+	def test_a_report_goes_to_its_own_consignor_once(self):
+		report = self.add("a")
+		self.add("b")
+		self.emails.send_report("CSR-a")
+		self.assertEqual(self.recipients(), [["a@example.com"]])
+		self.assertIn(b"CSR", self.f.emails[0]["attachments"][0]["fname"].encode())
+		self.assertEqual((report.report_sent, report.report_status, report.sent_to, report.sent_by),
+		                 (1, "Sent", "a@example.com", "staff@example.com"))
+		with self.assertRaisesRegex(ValidationError, "already been sent"):
+			self.emails.send_report("CSR-a")
+		self.assertEqual(len(self.f.emails), 1)
+		self.emails.send_report("CSR-a", resend=1)
+		self.assertEqual(len(self.f.emails), 2)
+
+	def test_send_all_leaves_out_sent_changed_and_unreachable_ones(self):
+		for code in ("ok", "changed", "sent", "unchosen"):
+			self.add(code)
+		self.add("off", enabled=0)
+		self.add("bad", email_id="not an address")
+		self.sales["changed@example.com"].append(D(retail_amount=10, consignor_share=5))
+		self.s.find("Consignor Sales Report", "CSR-sent")[0].report_sent = 1
+		names = ["CSR-ok", "CSR-changed", "CSR-sent", "CSR-off", "CSR-bad"]
+		result = self.emails.send_reports("2027-01", json.dumps(names))
+		self.assertEqual(self.recipients(), [["ok@example.com"]])
+		self.assertEqual((result["sent"], result["skipped"], result["failed"]), (1, ["bad", "changed", "off"], []))
+
+	def test_one_failure_does_not_stop_the_others(self):
+		self.add("a")
+		self.add("b")
+
+		def sendmail(**kwargs):
+			if kwargs["recipients"] == ["a@example.com"]:
+				return None  # unsubscribed
+			self.f.emails.append(kwargs)
+			return D(sender="store@example.com")
+
+		self.f.sendmail = sendmail
+		result = self.emails.send_reports("2027-01", ["CSR-a", "CSR-b"])
+		self.assertEqual((result["sent"], result["failed"]), (1, ["a"]))
+		self.assertFalse(self.s.find("Consignor Sales Report", "CSR-a")[0].report_sent)
+
+	def test_only_consignor_managers_and_only_finished_months(self):
+		self.add("a", month="2027-02")
+		with self.assertRaisesRegex(ValidationError, "isn't over yet"):
+			self.emails.send_report("CSR-a")
+		for role in ("Consignor", "Store Associate", "Store Manager"):
+			self.f.user_roles = [role]
+			for call in (lambda: self.emails.send_report("CSR-a"), lambda: self.emails.send_reports("2027-01", []),
+			             lambda: self.emails.prepare_reports("2027-01")):
+				with self.assertRaises(PermissionError_):
+					call()
+		self.assertEqual(self.f.emails, [])
+
+	def test_automatic_sending_is_off_by_default_and_sends_once(self):
+		path = ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_settings/consignor_settings.json"
+		fields = {f["fieldname"]: f for f in json.loads(path.read_text())["fields"]}
+		self.assertEqual(fields["auto_send_reports"]["default"], "0")
+		report = self.add("a")
+		self.settings.auto_send_reports = 0
+		self.emails.send_scheduled_reports()
+		self.assertEqual(self.f.emails, [])
+		self.settings.update(auto_send_reports=1, auto_send_day=2)
+		self.emails.send_scheduled_reports()  # today is the 1st
+		self.assertEqual(self.f.emails, [])
+		self.settings.auto_send_day = 1
+		self.emails.send_scheduled_reports()
+		self.assertEqual((len(self.f.emails), self.settings.auto_sent_month), (1, "2027-01"))
+		report.update(report_sent=0, report_status="New")
+		self.emails.send_scheduled_reports()
+		self.assertEqual(len(self.f.emails), 1)
+
+	def test_turning_it_on_late_waits_for_next_month(self):
+		self.add("a")
+		self.emails.validate_settings(self.settings)
+		self.emails.send_scheduled_reports()
+		self.assertEqual(self.f.emails, [])
 
 
 class PortalStyleTests(unittest.TestCase):

@@ -74,6 +74,7 @@ def html_to_text(content):
 	if "<" in text:
 		text = re.sub(r"\s+", " ", text)
 		text = re.sub(r"(?i)<br\s*/?>|</(p|div|li|tr|h[1-6]|blockquote)\s*>", "\n", text)
+		text = re.sub(r"(?i)</t[dh]\s*>", "  ", text)  # keep the cells of a row apart
 		text = re.sub(r"<[^>]*>", "", text)
 	lines = [line.strip() for line in html.unescape(text).replace("\xa0", " ").splitlines()]
 	return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()

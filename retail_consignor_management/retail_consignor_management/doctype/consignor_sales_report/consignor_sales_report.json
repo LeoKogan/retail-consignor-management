@@ -24,6 +24,9 @@
   "month_of_sales",
   "report_date",
   "report_status",
+  "sent_on",
+  "sent_to",
+  "sent_by",
   "summary_of_consignor_monthly_sales",
   "summary_of_consignor_sales",
   "fees_section",
@@ -155,6 +158,31 @@
    "options": "New\nSent"
   },
   {
+   "fieldname": "sent_on",
+   "fieldtype": "Datetime",
+   "label": "Emailed On",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "sent_on"
+  },
+  {
+   "fieldname": "sent_to",
+   "fieldtype": "Data",
+   "label": "Emailed To",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "sent_on"
+  },
+  {
+   "fieldname": "sent_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Emailed By",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "sent_on"
+  },
+  {
    "fieldname": "summary_of_consignor_monthly_sales",
    "fieldtype": "Section Break",
    "label": "Summary of Consignor Monthly Sales"
@@ -182,7 +210,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 22:30:00.000000",
+ "modified": "2026-12-30 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Sales Report",

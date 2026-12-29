@@ -68,6 +68,7 @@ def get_portal_rights():
 		"can_set_rate": consignment_manager,
 		"can_create_return": can_move_stock(),
 		"can_transfer": can_move_stock(),
+		"can_send_reports": consignment_manager,
 		"can_see_ledger": manager or not staff,
 		"can_see_sales": manager or not staff or "Sales Associate" in frappe.get_roles(),
 		"can_create_product": manager or not staff,

@@ -103,8 +103,9 @@ Consignors sign in at `/login` and land on `/consignor/home`.
 | Rent and fees | `/consignor-fees` |
 | Sales | `/consignor-sales` |
 | Monthly reports | `/consignor-monthly-report` |
+| Send reports (consignor managers) | `/consignor-send-reports` |
 
-Sales reports combine submitted ERPNext Sales Invoices for linked Items with **Consignor Product Sale** records. Do not record the same sale in both places. Managers generate monthly reports with `retail_consignor_management.monthly_reports.generate_monthly_report` (POST, with `consignor` and `month` as `YYYY-MM`).
+Sales reports combine submitted ERPNext Sales Invoices for linked Items with **Consignor Product Sale** records. Do not record the same sale in both places. Managers generate monthly reports with `retail_consignor_management.monthly_reports.generate_monthly_report` (POST, with `consignor` and `month` as `YYYY-MM`), or for every consignor at once on `/consignor-send-reports`. That page also emails the reports, one or all, and records when and to whom. **Consignor Settings > Monthly Report Emails** can send them automatically each month. This is off by default.
 
 ## Fixtures
 
