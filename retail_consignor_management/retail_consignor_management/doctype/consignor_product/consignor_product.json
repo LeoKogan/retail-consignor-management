@@ -15,6 +15,7 @@
   "variant_options",
   "consignor_code",
   "product_sku",
+  "uom",
   "original_price",
   "product_sell_price",
   "discount_percent",
@@ -112,6 +113,15 @@
    "label": "Product SKU",
    "reqd": 1,
    "unique": 1
+  },
+  {
+   "default": "Unit",
+   "description": "How the product is counted and sold. The Item gets the same unit, and it can't be changed here after that.",
+   "fieldname": "uom",
+   "fieldtype": "Link",
+   "label": "Unit of Measure",
+   "options": "UOM",
+   "read_only_depends_on": "eval:doc.item || doc.variant_of"
   },
   {
    "fieldname": "original_price",
@@ -578,7 +588,7 @@
  "image_field": "product_image",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 20:00:00.000000",
+ "modified": "2026-12-29 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Product",
