@@ -11,11 +11,26 @@ from retail_consignor_management.permissions import is_staff
 from retail_consignor_management.pricing import PRICE_FIELDS, get_consignor_price
 
 
+def can_see_contacts():
+	"""Store Consignor records are named by email address, so only people who can look them up get those names."""
+	return any(frappe.has_permission("Store Consignor", ptype) for ptype in ("read", "select"))
+
+
+@frappe.whitelist(methods=["GET"])
+def get_consignor_names():
+	"""The names for the Consignor filter of staff who can't look up consignors. No contact details."""
+	if not is_staff():
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	names = frappe.get_all("Store Consignor", pluck="brand_name", limit_page_length=0)
+	return sorted({name for name in names if name}, key=str.lower)
+
+
 def execute(filters=None):
 	if not is_staff():
 		frappe.throw(_("Only store staff can see the stock of every consignor."), frappe.PermissionError)
 	filters = frappe._dict(filters or {})
-	data = get_data(filters)
+	by_name = not can_see_contacts()
+	data = get_data(filters, by_name)
 	columns = [
 		{"label": _("SKU"), "fieldname": "product", "fieldtype": "Link", "options": "Consignor Product", "width": 150},
 		{"label": _("Product"), "fieldname": "product_name", "fieldtype": "Data", "width": 220},
@@ -28,6 +43,8 @@ def execute(filters=None):
 		{"label": _("Consignor Share"), "fieldname": "consignor_share", "fieldtype": "Currency", "width": 130},
 		{"label": _("Status"), "fieldname": "approval_status", "fieldtype": "Data", "width": 170},
 	]
+	if by_name:
+		columns[2] = {"label": _("Consignor"), "fieldname": "consignor", "fieldtype": "Data", "width": 200}
 	summary = [
 		{"label": _("Products"), "value": len(data), "datatype": "Int"},
 		{"label": _("Qty"), "value": sum(row.quantity for row in data), "datatype": "Int"},
@@ -36,11 +53,19 @@ def execute(filters=None):
 	return columns, data, None, None, summary
 
 
-def get_data(filters):
+def get_data(filters, by_name=False):
+	names = {}
+	if by_name:
+		names = {
+			c.name: c.brand_name
+			for c in frappe.get_all("Store Consignor", fields=["name", "brand_name"], limit_page_length=0)
+		}
 	# The stock of a product with variants is on its variants.
 	conditions = {"has_variants": 0}
 	if filters.consignor:
 		conditions["email_id"] = filters.consignor
+		if by_name:
+			conditions["email_id"] = ["in", [c for c, name in names.items() if name == filters.consignor] or [""]]
 	if filters.brand:
 		conditions["brand"] = filters.brand
 	products = frappe.get_all(
@@ -64,7 +89,7 @@ def get_data(filters):
 		data.append(frappe._dict(
 			product=product.name,
 			product_name=product.product_name,
-			consignor=product.email_id,
+			consignor=names.get(product.email_id) or "" if by_name else product.email_id,
 			brand=product.brand,
 			quantity=quantity,
 			outlets=", ".join(f"{line['label']}: {line['qty']}" for line in describe(product.held, product.qty_on_hand)),

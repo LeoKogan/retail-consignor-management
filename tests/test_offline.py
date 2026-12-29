@@ -2349,6 +2349,17 @@ class DownloadAndSummaryTests(OfflineTest):
 		product.update(product_sell_price=30, original_price=40, discount_percent=25)  # the store's discount
 		(row,) = module.execute({})[1]
 		self.assertEqual((row.retail_value, row.consignor_share), (90, 72))
+		self.s.find("Store Consignor", "artist@example.com")[0].brand_name = "Artist"
+		with mock.patch.object(self.f, "has_permission", lambda *args, **kwargs: False):  # a Sales Associate
+			self.f.user_roles = ["Sales Associate"]
+			for value, count in ((None, 1), ("Artist", 1), ("artist@example.com", 0), ("Nobody", 0)):
+				columns, data = module.execute({"consignor": value})[:2]
+				self.assertEqual(len(data), count, value)
+				self.assertNotIn("@", str([columns, data]))
+			self.assertEqual(module.get_consignor_names(), ["Artist"])
+		self.f.user_roles = ["Consignor"]
+		with self.assertRaises(PermissionError_):
+			module.get_consignor_names()
 		self.f.user_roles = ["Consignor"]
 		with self.assertRaises(PermissionError_):
 			module.execute({})

@@ -557,7 +557,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 22:10:00.000000",
+ "modified": "2026-12-29 23:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Store Consignor",
@@ -612,10 +612,6 @@
   },
   {
    "role": "Store Associate",
-   "select": 1
-  },
-  {
-   "role": "Sales Associate",
    "select": 1
   }
  ],
