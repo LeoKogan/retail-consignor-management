@@ -24,6 +24,7 @@ CLEARING_PREFERRED_NUMBER = "2220"
 DEFAULT_CONSIGNOR_RATE = 50.0
 STORE_STAFF_ROLE = "Store Associate"
 STORE_MANAGER_ROLE = "Store Manager"
+SALES_ROLE = "Sales Associate"
 DRAFT_EDITOR_ROLES = (STORE_STAFF_ROLE, "Consignor Manager", STORE_MANAGER_ROLE)
 APPROVER_ROLES = ("Consignor Manager", STORE_MANAGER_ROLE, STORE_STAFF_ROLE, "System Manager")
 LEGACY_SCRIPTS = ("Quantity Increase", "Quantity Decrease")
@@ -353,6 +354,15 @@ def ensure_dropoff_permissions():
 				add_permission(dt, role, 0)
 			update_permission_property(dt, role, 0, "read", 1)
 			update_permission_property(dt, role, 0, "select", 1)
+
+	# Frappe opens the Consignor Inventory report only with this right. Sales Associates don't get to
+	# read the product records themselves.
+	if not frappe.db.exists("Custom DocPerm", {"parent": "Consignor Product", "role": SALES_ROLE, "permlevel": 0}):
+		add_permission("Consignor Product", SALES_ROLE, 0, "select")
+		for ptype in ("read", "export", "print", "email", "share"):  # Frappe turns these on in a new rule
+			update_permission_property("Consignor Product", SALES_ROLE, 0, ptype, 0)
+	for role in (STORE_STAFF_ROLE, SALES_ROLE):
+		update_permission_property("Consignor Product", role, 0, "report", 1)
 
 
 WORKFLOWS = (

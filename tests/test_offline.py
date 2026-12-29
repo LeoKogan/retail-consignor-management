@@ -313,7 +313,7 @@ def make_frappe():
 	modules["frappe.custom.doctype.custom_field.custom_field"].create_custom_fields = (
 		lambda fields, **kwargs: f.custom_fields.append(fields)
 	)
-	modules["frappe.permissions"].add_permission = lambda dt, role, level: f.store.add(
+	modules["frappe.permissions"].add_permission = lambda dt, role, level, ptype=None: f.store.add(
 		"Custom DocPerm", parent=dt, role=role, permlevel=level
 	)
 	modules["frappe.permissions"].update_permission_property = lambda *args: None
@@ -477,7 +477,7 @@ class InstallTests(OfflineTest):
 		roles = [r.name for r in self.s.find("Role")]
 		self.assertEqual(sorted(roles), sorted(self.install.ROLES))
 		self.assertEqual(len(self.s.find("Workflow")), 2)
-		self.assertEqual(len(self.s.find("Custom DocPerm")), 9)
+		self.assertEqual(len(self.s.find("Custom DocPerm")), 10)
 		for dt in ("Company", "User", "Store Consignor", "Consignor Product", "Account", "Has Role"):
 			self.assertEqual(self.s.find(dt), [], dt)
 		self.assertEqual(self.s.find("Role", "Consignor")[0].desk_access, 0)
@@ -2248,7 +2248,7 @@ class DownloadAndSummaryTests(OfflineTest):
 	def report(self, **values):
 		return self.s.add(
 			"Consignor Sales Report", name="CSR-1", email_id="artist@example.com", consignor_name="Artist",
-			month_of_sales="2026-12", total_month_sales=-40, total_payment_to_artisan=-20,
+			month_of_sales="2026-12", total_month_sales=-40, total_payment_to_consignor=-20,
 			summary_of_consignor_sales=[D(product_sku="SKU-1", product_name="=HYPERLINK(1)", quantity_sold=-1,
 			                              unit_price=40, total_amount=-40, consignor_share=-20, store_share=-20)], **values)
 
@@ -2305,6 +2305,16 @@ class DownloadAndSummaryTests(OfflineTest):
 			self.f.user_roles = ["Consignor"]
 			with self.assertRaises(PermissionError_):
 				module.execute({})
+
+	def test_downloads_only_use_fields_that_exist(self):
+		"""A misspelt or renamed field would silently be blank in the file."""
+		module = ROOT / "retail_consignor_management/retail_consignor_management/doctype"
+		source = (ROOT / "retail_consignor_management/downloads.py").read_text().split("def to_csv")[1]
+		for prefix, doctype in (("report", "consignor_sales_report"), ("row", "consignor_sales_report_detail")):
+			known = {f["fieldname"] for f in json.loads((module / doctype / f"{doctype}.json").read_text())["fields"]}
+			used = set(re.findall(rf"\b{prefix}\.(\w+)", source))
+			self.assertTrue(used)
+			self.assertFalse(used - known - {"name"}, doctype)
 
 	def test_inventory_values_what_is_in_stock(self):
 		module = importlib.import_module(self.BASE + "consignor_inventory.consignor_inventory")

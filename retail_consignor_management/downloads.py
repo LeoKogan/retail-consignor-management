@@ -73,7 +73,7 @@ def download_monthly_report(name):
 		[_("Report date"), str(report.report_date or "")],
 		[_("Total sales"), report.total_month_sales],
 		[_("GST"), report.total_gst or 0],
-		[_("Payment"), report.total_payment_to_artisan],
+		[_("Payment"), report.total_payment_to_consignor],
 		[],
 		[_("SKU"), _("Product"), _("Qty"), _("Unit price"), _("Sales"), _("Consignor share"), _("Store share")],
 	]
