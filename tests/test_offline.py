@@ -2878,6 +2878,12 @@ class ContractSigningTests(OfflineTest):
 		doc._before = D({k: v for k, v in dict(doc).items() if k != "_before"})
 		return doc
 
+	def test_the_emailed_link_opens_a_page(self):
+		hooks = importlib.import_module("retail_consignor_management.hooks")
+		routes = {r["from_route"]: r["to_route"] for r in hooks.website_route_rules}
+		page = routes[self.signing.SIGN_ROUTE]
+		self.assertTrue((ROOT / "retail_consignor_management/www" / f"{page}.html").is_file())
+
 	def token_of(self, doc):
 		return doc.contract_signing_token
 
