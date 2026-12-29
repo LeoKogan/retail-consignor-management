@@ -48,7 +48,7 @@ def before_migrate():
 
 
 # Files of this app that Frappe only imports when the site's record is older: DocType -> its "standard" field.
-STANDARD_RECORDS = {"Web Form": ("is_standard", 1), "Print Format": ("standard", "Yes"), "Report": ("is_standard", "Yes")}
+STANDARD_RECORDS = {"Web Form": ("is_standard", 1), "Print Format": ("standard", "Yes"), "Report": ("is_standard", "Yes"), "Number Card": ("is_standard", 1), "Dashboard Chart": ("is_standard", 1)}
 
 
 def allow_overdue_updates():

@@ -4011,5 +4011,94 @@ class ContractSigningTests(OfflineTest):
 			self.assertNotRegex(text, r"(?i)vendor|supplier|lightspeed|\bvend\b")
 
 
+
+class IssueRegressionTests(OfflineTest):
+	def test_workspace_number_cards_and_charts_use_standard_subdirectories(self):
+		base = ROOT / "retail_consignor_management/retail_consignor_management"
+		ws = json.loads((base / "workspace/consignor/consignor.json").read_text())
+		self.assertEqual(ws["app"], "retail_consignor_management")
+		for entry in ws["number_cards"]:
+			slug = entry["number_card_name"].lower().replace(" ", "_")
+			path = base / "number_card" / slug / f"{slug}.json"
+			self.assertTrue(path.is_file(), f"Missing standard Number Card path: {path}")
+			data = json.loads(path.read_text())
+			self.assertEqual(data["name"], entry["number_card_name"])
+			self.assertEqual(data["module"], "Retail Consignor Management")
+			self.assertEqual(data.get("is_standard"), 1)
+			self.assertEqual(data.get("is_public"), 1)
+			json.loads(data["filters_json"])
+			json.loads(data["dynamic_filters_json"])
+		for entry in ws["charts"]:
+			slug = entry["chart_name"].lower().replace(" ", "_")
+			path = base / "dashboard_chart" / slug / f"{slug}.json"
+			self.assertTrue(path.is_file(), f"Missing standard Dashboard Chart path: {path}")
+			data = json.loads(path.read_text())
+			self.assertEqual(data["name"], entry["chart_name"])
+			self.assertEqual(data["module"], "Retail Consignor Management")
+			self.assertEqual(data.get("is_standard"), 1)
+			self.assertEqual(data.get("is_public"), 1)
+			json.loads(data["filters_json"])
+			json.loads(data["dynamic_filters_json"])
+
+	def test_no_internal_hdm_sales_or_cosignor_label_typo(self):
+		for path in (ROOT / "retail_consignor_management").rglob("*"):
+			if path.is_file() and path.suffix in {".py", ".js", ".html", ".json"}:
+				content = path.read_text(errors="ignore")
+				self.assertNotIn("HDM-Sales", content, f"Internal script wording left in {path}")
+				self.assertNotIn("In Cosignor Portal", content, f"Misspelled label left in {path}")
+
+	def test_dropoff_default_status_and_draft_sync_patch(self):
+		cd = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_dropoff/consignor_dropoff.json").read_text()
+		)
+		status_field = next(f for f in cd["fields"] if f["fieldname"] == "status")
+		self.assertEqual(status_field["default"], "Received")
+
+		from retail_consignor_management.patches import sync_dropoff_draft_status
+
+		updates = []
+		fake_drafts = [
+			D(name="DROP-1", status="Pending", workflow_state="Received"),
+			D(name="DROP-2", status="Received", workflow_state="Received"),
+			D(name="DROP-3", status="Pending", workflow_state=None),
+		]
+		with mock.patch.object(sync_dropoff_draft_status.frappe.db, "exists", return_value=True), 			mock.patch.object(sync_dropoff_draft_status.frappe, "get_all", return_value=fake_drafts), 			mock.patch.object(sync_dropoff_draft_status.frappe.db, "set_value", side_effect=lambda *a, **kw: updates.append((a, kw))):
+			sync_dropoff_draft_status.execute()
+		self.assertEqual(len(updates), 2)
+		self.assertEqual(updates[0][0], ("Consignor Dropoff", "DROP-1", "status", "Received"))
+		self.assertEqual(
+			updates[1][0],
+			("Consignor Dropoff", "DROP-3", {"workflow_state": "Received", "status": "Received"}),
+		)
+
+	def test_sample_data_has_no_vend_reference(self):
+		csv_text = (ROOT / "sample_data/04_store_consignor.csv").read_text()
+		self.assertNotRegex(csv_text, r"(?i)vend")
+
+	def test_consignment_sidebar_has_distinct_icons_and_stock_has_consignor_product(self):
+		sb = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/sidebar/consignment/consignment.json").read_text()
+		)
+		icons = [item.get("icon") for item in sb["items"]]
+		self.assertTrue(all(icons), "Every sidebar item must define an icon")
+		self.assertNotIn("list", icons, "Do not use generic list icon")
+		self.assertEqual(len(icons), len(set(icons)), "Every sidebar item must have a distinct icon")
+
+		from retail_consignor_management import sidebar
+
+		stock_base = [
+			{"type": "Link", "label": "Home", "link_type": "Workspace", "link_to": "Stock", "child": 0, "icon": "house"},
+			{"type": "Link", "label": "Item", "link_type": "DocType", "link_to": "Item", "child": 0, "icon": "package"},
+			{"type": "Link", "label": "Warehouse", "link_type": "DocType", "link_to": "Warehouse", "child": 0, "icon": "warehouse"},
+		]
+		desired = sidebar._desired_arrangement(stock_base, ["Consignor Product", "Store Consignor"], sidebar="Stock")
+		self.assertIsNotNone(desired)
+		self.assertEqual(desired[2]["link_to"], "Consignor Product")
+		self.assertEqual(desired[2]["child"], 0)
+		self.assertEqual(desired[2]["icon"], "tag")
+		# Idempotent on re-run
+		self.assertIsNone(sidebar._desired_arrangement(desired, ["Consignor Product", "Store Consignor"], sidebar="Stock"))
+
+
 if __name__ == "__main__":
 	unittest.main()

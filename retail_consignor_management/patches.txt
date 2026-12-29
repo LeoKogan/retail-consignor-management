@@ -20,3 +20,4 @@ retail_consignor_management.patches.ledger_sale_returns
 retail_consignor_management.patches.product_uom
 retail_consignor_management.patches.keep_rent_text_of_sent_contracts
 retail_consignor_management.patches.terms_shared
+retail_consignor_management.patches.sync_dropoff_draft_status
