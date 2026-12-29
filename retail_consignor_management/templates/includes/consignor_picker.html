@@ -1,11 +1,11 @@
 {% if is_staff %}
-<form class="mb-3" method="get" action="">
+<form class="cx-picker" method="get" action="">
   <label for="consignor-pick">Consignor</label>
-  <select id="consignor-pick" name="consignor" class="form-control" onchange="this.form.submit()">
+  <select id="consignor-pick" name="consignor" onchange="this.form.submit()">
     <option value="">{% if consignor_name %}Change consignor…{% else %}Select a consignor{% endif %}</option>
     {% for c in consignor_list %}
       <option value="{{ c.name }}" {% if consignor_name == c.name %}selected{% endif %}>
-        {{ c.consignor_name or c.name }}{% if c.consignor_code %} ({{ c.consignor_code }}){% endif %}
+        {{ (c.consignor_name or c.name) | e }}{% if c.consignor_code %} ({{ c.consignor_code | e }}){% endif %}
       </option>
     {% endfor %}
   </select>

@@ -35,10 +35,10 @@ def normalize_phone(value):
 	return f"+1-{sanitized[:3]}-{sanitized[3:6]}-{sanitized[6:]}"
 
 
-def payment_errors(doc):
+def payment_errors(doc, is_checked=lambda *fields: True):
 	errors = []
 	method = doc.get("payment_method")
-	if method == "e-transfer":
+	if method == "e-transfer" and is_checked("payment_method", "e_transfer_email"):
 		email = (doc.get("e_transfer_email") or "").strip()
 		if not email:
 			errors.append(_("E-transfer email is required for e-transfer payments."))
@@ -53,6 +53,8 @@ def payment_errors(doc):
 			("bank_account_number", r"[0-9]{7,12}", _("Bank Account Number must be 7-12 digits.")),
 		)
 		for fieldname, pattern, message in checks:
+			if not is_checked("payment_method", fieldname):
+				continue
 			value = str(doc.get(fieldname) or "").strip()
 			if not re.fullmatch(pattern, value):
 				errors.append(message)
@@ -61,12 +63,17 @@ def payment_errors(doc):
 	return errors
 
 
-def collect_errors(doc):
-	"""Validate and normalize a document, returning every error found."""
+def collect_errors(doc, is_checked=lambda *fields: True):
+	"""Validate and normalize a document, returning every error found.
+
+	is_checked(fieldname, ...) says whether a problem in those fields counts.
+	"""
 	errors = []
 
 	phone = normalize_phone(doc.get("phone_number"))
-	if not (doc.get("phone_number") or "").strip():
+	if not is_checked("phone_number"):
+		pass
+	elif not (doc.get("phone_number") or "").strip():
 		errors.append(_("Phone number cannot be empty."))
 	elif not phone:
 		errors.append(_("Phone number should contain exactly 10 digits (e.g., 403-555-1234)."))
@@ -75,21 +82,23 @@ def collect_errors(doc):
 
 	if doc.get("doctype") == "Store Consignor":
 		mobile = (doc.get("mobile_number") or "").strip()
-		if mobile:
+		if mobile and is_checked("mobile_number"):
 			normalized = normalize_phone(mobile)
 			if not normalized:
 				errors.append(_("Mobile number should contain exactly 10 digits."))
 			else:
 				doc.mobile_number = normalized
-		elif phone:
+		elif phone and not mobile:
 			doc.mobile_number = phone
 
 	email = (doc.get("email_id") or "").strip()
-	if email and not EMAIL_RE.fullmatch(email):
+	if email and is_checked("email_id") and not EMAIL_RE.fullmatch(email):
 		errors.append(_("Email '{0}' is not a valid email address.").format(escape_html(email)))
 
 	postal = (doc.get("postal_code") or "").upper().replace(" ", "")
-	if not postal:
+	if not is_checked("postal_code"):
+		pass
+	elif not postal:
 		errors.append(_("Postal code cannot be empty."))
 	elif not re.fullmatch(r"[A-Z][0-9][A-Z][0-9][A-Z][0-9]", postal):
 		errors.append(_("Postal code should be in the format A1A 1A1."))
@@ -97,17 +106,17 @@ def collect_errors(doc):
 		doc.postal_code = f"{postal[:3]} {postal[3:]}"
 
 	province = doc.get("province")
-	if province and province not in PROVINCES:
+	if province and is_checked("province") and province not in PROVINCES:
 		errors.append(_("Select a valid Canadian province or territory."))
 
 	instagram = (doc.get("instagram") or "").strip()
-	if instagram and not re.fullmatch(r"@?[a-zA-Z0-9._]+", instagram):
+	if instagram and is_checked("instagram") and not re.fullmatch(r"@?[a-zA-Z0-9._]+", instagram):
 		errors.append(
 			_("Instagram handle '{0}' cannot contain special characters.").format(escape_html(instagram))
 		)
 
 	website = (doc.get("website") or "").strip()
-	if website:
+	if website and is_checked("website"):
 		if not re.match(r"^https?://", website, re.IGNORECASE):
 			website = "http://" + website
 		pattern = (
@@ -119,7 +128,7 @@ def collect_errors(doc):
 		else:
 			doc.website = website
 
-	if doc.get("gst") == "yes":
+	if doc.get("gst") == "yes" and is_checked("gst", "gst_number"):
 		gst = (doc.get("gst_number") or "").upper().replace(" ", "")
 		if not gst:
 			errors.append(_("GST/HST Business Number is required when you collect GST."))
@@ -128,13 +137,17 @@ def collect_errors(doc):
 		else:
 			doc.gst_number = f"{gst[:9]} {gst[9:]}"
 
-	errors.extend(payment_errors(doc))
+	errors.extend(payment_errors(doc, is_checked))
 	return errors
 
 
 def validate_document(doc):
 	import frappe
 
-	errors = collect_errors(doc)
+	if doc.get("doctype") == "Store Consignor" and not doc.is_new():
+		# Details copied from an older system may not pass. They only have to when someone changes them.
+		errors = collect_errors(doc, lambda *fields: any(doc.has_value_changed(field) for field in fields))
+	else:
+		errors = collect_errors(doc)
 	if errors:
 		frappe.throw("<br>".join(errors), title=_("Validation Error"))

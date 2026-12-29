@@ -1,23 +1,19 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "includes/portal_style.html" ignore missing %}
 
 {% if access_denied %}
-<div class="cx-wrap">
-  <div class="cx-access-denied" style="text-align: center; padding: 60px 20px;">
-    <h2 style="color: #dc3545; margin-bottom: 20px;">Access Denied</h2>
-    <p style="color: #666; margin-bottom: 30px; max-width: 400px; margin-left: auto; margin-right: auto;">
-      {{ access_message or "You don't have permission to access the Consignor Portal." }}
-    </p>
-    <div>
-      <a href="/" class="btn btn-primary" style="margin-right: 10px;">Go Home</a>
-      <a href="/login" class="btn btn-secondary">Login</a>
-    </div>
+<div class="cx-wrap cx-wrap-plain">
+  <div class="cx-toolbar"><h2>Access denied</h2></div>
+  <div class="cx-empty">{{ (access_message or "You don't have permission to open the consignor portal.") | e }}</div>
+  <div class="cx-actions">
+    <a href="/" class="cx-btn">Go home</a>
+    <a href="/login" class="cx-btn cx-btn-secondary">Log in</a>
   </div>
 </div>
 {% else %}
 
 <div class="cx-wrap">
+  {% include "templates/includes/portal_nav.html" %}
   <div class="cx-toolbar">
     <div>
       <h2>Consignor Portal</h2>
@@ -25,8 +21,8 @@
         <p class="cx-sub">Select a consignor to see their portal.</p>
       {% elif consignor_name %}
         <p class="cx-sub">
-          Welcome, <strong>{{ consignor_name }}</strong>
-          {% if has_pending_returns %}<span class="cx-badge cx-badge-pending">Pending returns</span>{% endif %}
+          Welcome, <strong>{{ consignor_name | e }}</strong>
+          {% if has_pending_returns %}<span class="cx-badge cx-badge-pending">Stock return in review</span>{% endif %}
         </p>
       {% endif %}
     </div>
@@ -35,339 +31,96 @@
     </div>
   </div>
 
-  {% include "includes/consignor_picker.html" ignore missing %}
+  {% include "templates/includes/consignor_picker.html" %}
 
   {% if consignor_name %}
-  <!-- Dashboard Stats -->
-  <div class="cx-dashboard">
-    <div class="cx-stat-row">
-      <div class="cx-stat-card cx-stat-primary">
-        <div class="cx-stat-label">Account Balance</div>
-        <div class="cx-stat-value">${{ "{:,.2f}".format(account_balance) }}</div>
-        {% if can_request_payout %}
-          <div class="cx-stat-action"><a href="/consignor-ledger">Request Payout</a></div>
-        {% else %}
-          <div class="cx-stat-note">Min ${{ "{:,.0f}".format(minimum_payout) }} for payout</div>
-        {% endif %}
-      </div>
-
-      <div class="cx-stat-card">
-        <div class="cx-stat-label">Sales This Month</div>
-        <div class="cx-stat-value">${{ "{:,.2f}".format(sales_this_month) }}</div>
-        {% if sales_last_month > 0 %}
-          {% set change = ((sales_this_month - sales_last_month) / sales_last_month * 100) %}
-          <div class="cx-stat-note {% if change >= 0 %}cx-positive{% else %}cx-negative{% endif %}">
-            {{ "{:+.0f}".format(change) }}% vs last month
-          </div>
-        {% endif %}
-      </div>
-
-      <div class="cx-stat-card">
-        <div class="cx-stat-label">Inventory Value</div>
-        <div class="cx-stat-value">${{ "{:,.2f}".format(total_inventory_value) }}</div>
-        <div class="cx-stat-note">{{ active_products }} active items</div>
-      </div>
-
-      {% if store_credit > 0 %}
-      <div class="cx-stat-card cx-stat-credit">
-        <div class="cx-stat-label">Store Credit</div>
-        <div class="cx-stat-value">${{ "{:,.2f}".format(store_credit) }}</div>
-        <div class="cx-stat-note">Available to use in store</div>
-      </div>
+  <div class="cx-grid">
+    <div class="cx-tile">
+      <span class="cx-muted">Account balance</span>
+      <div class="cx-stat">{{ "-" if (account_balance) < 0 else "" }}${{ "{:,.2f}".format((account_balance) | abs) }}</div>
+      {% if minimum_payout > 0 and not can_request_payout %}<span class="cx-muted">Min ${{ "{:,.0f}".format(minimum_payout) }} for payout</span>{% endif %}
+    </div>
+    <div class="cx-tile">
+      <span class="cx-muted">Sales this month</span>
+      <div class="cx-stat">${{ "{:,.2f}".format(sales_this_month) }}</div>
+      {% if sales_last_month > 0 %}
+      {% set change = ((sales_this_month - sales_last_month) / sales_last_month * 100) %}
+      <span class="{% if change >= 0 %}cx-qty-pos{% else %}cx-qty-neg{% endif %}">{{ "{:+.0f}".format(change) }}% vs last month</span>
       {% endif %}
     </div>
-
-    <!-- Alerts -->
-    {% if expiring_soon > 0 or pending_approval > 0 %}
-    <div class="cx-alerts">
-      {% if expiring_soon > 0 %}
-      <div class="cx-alert cx-alert-warning">
-        <strong>{{ expiring_soon }} item(s) expiring soon</strong> -
-        <a href="/consignor-products?status=Expiring+Soon">View items</a>
-      </div>
-      {% endif %}
-      {% if pending_approval > 0 %}
-      <div class="cx-alert cx-alert-info">
-        <strong>{{ pending_approval }} item(s) pending approval</strong> -
-        <a href="/consignor-products?status=Pending">View items</a>
-      </div>
-      {% endif %}
+    <div class="cx-tile">
+      <span class="cx-muted">Inventory value</span>
+      <div class="cx-stat">${{ "{:,.2f}".format(total_inventory_value) }}</div>
+      <span class="cx-muted">{{ active_products }} active items</span>
     </div>
-    {% endif %}
-
-    <!-- Sales Chart -->
-    {% if sales_trend %}
-    <div class="cx-chart-section">
-      <h3>Sales Trend (Last 6 Months)</h3>
-      <div class="cx-chart">
-        {% set max_sale = sales_trend|map(attribute='total')|max or 1 %}
-        {% for month in sales_trend %}
-        <div class="cx-chart-bar">
-          <div class="cx-bar" style="height: {{ (month.total / max_sale * 100)|int }}%"></div>
-          <div class="cx-bar-label">{{ month.month }}</div>
-          <div class="cx-bar-value">${{ "{:,.0f}".format(month.total) }}</div>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
-    {% endif %}
-
-    <!-- Recent Sales -->
-    {% if recent_sales %}
-    <div class="cx-recent-section">
-      <h3>Recent Sales</h3>
-      <div class="cx-recent-list">
-        {% for sale in recent_sales %}
-        <div class="cx-recent-item">
-          <div class="cx-recent-date">{{ sale.posting_date }}</div>
-          <div class="cx-recent-desc">{{ sale.remarks|truncate(50) if sale.remarks else "Sale" }}</div>
-          <div class="cx-recent-amount">${{ "{:,.2f}".format(sale.amount) }}</div>
-        </div>
-        {% endfor %}
-      </div>
-      <a href="/consignor-sales" class="cx-view-all">View all sales &rarr;</a>
+    {% if store_credit or store_credit_enabled %}
+    <div class="cx-tile">
+      <span class="cx-muted">Store credit</span>
+      <div class="cx-stat">${{ "{:,.2f}".format(store_credit or 0) }}</div>
+      <span class="cx-muted">Available to use in store</span>
     </div>
     {% endif %}
   </div>
+
+  {% if expiring_soon > 0 %}
+  <div class="cx-alert">{{ expiring_soon }} item(s) expiring soon. <a href="/consignor-products">View products</a></div>
+  {% endif %}
+  {% if pending_discounts %}
+  <div class="cx-alert">{{ pending_discounts }} discount(s) in review. <a href="/consignor-products">View products</a></div>
+  {% endif %}
+  {% if pending_approval > 0 %}
+  <div class="cx-alert">{{ pending_approval }} item(s) in review. <a href="/consignor-products">View products</a></div>
   {% endif %}
 
-  <!-- Navigation Grid -->
-  <h3 class="cx-section-title">Quick Links</h3>
+  {% if sales_trend %}
+  <div class="cx-card">
+    <h4>Consignor share of sales, last 6 months</h4>
+    <div class="cx-line-chart" data-name="Consignor share of sales" data-chart="{{ sales_chart | json | e }}"></div>
+  </div>
+  {% endif %}
+
+  {% if recent_sales %}
+  <h3>Recent sales</h3>
+  <div class="cx-table-wrap"><table class="cx-table">
+    <thead><tr><th>Date</th><th>Details</th><th class="cx-num">Your share</th></tr></thead>
+    <tbody>
+    {% for sale in recent_sales %}
+      <tr>
+        <td class="cx-nowrap">{{ sale.posting_date }}</td>
+        <td>{{ (sale.remarks or "Sale") | e }}</td>
+        <td class="cx-num">${{ "{:,.2f}".format(sale.amount or 0) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+  {% endif %}
+
+  <h3>Quick links</h3>
   <div class="cx-grid">
-    <a href="/consignor-details"><strong>My Details</strong><span class="cx-muted">Profile & Settings</span></a>
-    <a href="/consignor-products"><strong>Products</strong><span class="cx-muted">{{ product_count }} items</span></a>
-    <a href="/consignor-products-create"><strong>Add Product</strong><span class="cx-muted">Submit new item</span></a>
-    <a href="/consignor-dropoff"><strong>Dropoffs</strong><span class="cx-muted">{{ dropoff_count }} records</span></a>
-    <a href="/consignor-return"><strong>Returns</strong><span class="cx-muted">{{ return_count }} requests</span></a>
-    <a href="/consignor-adjustments"><strong>Adjustments</strong><span class="cx-muted">Activity log</span></a>
-    <a href="/consignor-ledger"><strong>Ledger</strong><span class="cx-muted">{{ ledger_count }} entries</span></a>
-    <a href="/consignor-sales"><strong>Sales Report</strong><span class="cx-muted">By product</span></a>
-    <a href="/consignor-monthly-report"><strong>Monthly Reports</strong><span class="cx-muted">Settlements</span></a>
+    <a class="cx-tile" href="/consignor-details"><strong>Details</strong><span class="cx-muted">Contact and payment</span></a>
+    <a class="cx-tile" href="/consignor-products"><strong>Products</strong><span class="cx-muted">{{ product_count }} items</span></a>
+    {% if can_create_product %}
+    <a class="cx-tile" href="/consignor-products-create"><strong>New product</strong><span class="cx-muted">Add something new to sell</span></a>
+    {% endif %}
+    <a class="cx-tile" href="/consignor-dropoff"><strong>Stock drop-offs</strong><span class="cx-muted">{{ dropoff_count }} orders</span></a>
+    <a class="cx-tile" href="/consignor-return"><strong>Stock returns</strong><span class="cx-muted">{{ return_count }} orders</span></a>
+    {% if can_adjust %}
+    <a class="cx-tile" href="/consignor-adjustments"><strong>Adjustments</strong><span class="cx-muted">Changes and counts</span></a>
+    {% endif %}
+    {% if can_see_ledger %}
+    <a class="cx-tile" href="/consignor-ledger"><strong>Ledger</strong><span class="cx-muted">{{ ledger_count }} entries</span></a>
+    {% endif %}
+    {% if can_see_sales %}
+    <a class="cx-tile" href="/consignor-sales"><strong>Sales</strong><span class="cx-muted">By product</span></a>
+    {% endif %}
+    <a class="cx-tile" href="/consignor-monthly-report"><strong>Monthly reports</strong><span class="cx-muted">Settlements</span></a>
   </div>
 
   {% if store_credit_enabled and consignor_name %}
-  <div class="cx-info-box">
-    <h4>Store Credit Bonus</h4>
-    <p>Choose to receive your payout as store credit and get a <strong>{{ store_credit_bonus|int }}% bonus</strong>!</p>
-  </div>
+  <div class="cx-card">Take your payout as store credit and get a <strong>{{ store_credit_bonus|int }}% bonus</strong>.</div>
   {% endif %}
 </div>
 
-<style>
-.cx-dashboard { margin: 1.5rem 0; }
-
-.cx-stat-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.cx-stat-card {
-  background: var(--card-bg, #fff);
-  border: 1px solid var(--border-color, #e5e5e5);
-  border-radius: 8px;
-  padding: 1.25rem;
-  text-align: center;
-}
-
-.cx-stat-primary {
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  color: white;
-  border: none;
-}
-
-.cx-stat-primary .cx-stat-label { opacity: 0.9; }
-.cx-stat-primary a { color: white; text-decoration: underline; }
-
-.cx-stat-credit {
-  background: linear-gradient(135deg, #059669 0%, #047857 100%);
-  color: white;
-  border: none;
-}
-
-.cx-stat-credit .cx-stat-label { opacity: 0.9; }
-
-.cx-stat-label {
-  font-size: 0.85rem;
-  color: var(--text-muted, #666);
-  margin-bottom: 0.5rem;
-}
-
-.cx-stat-value {
-  font-size: 1.75rem;
-  font-weight: 700;
-  margin-bottom: 0.25rem;
-}
-
-.cx-stat-note {
-  font-size: 0.8rem;
-  color: var(--text-muted, #666);
-}
-
-.cx-stat-action a {
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-
-.cx-positive { color: #059669; }
-.cx-negative { color: #dc2626; }
-
-.cx-alerts { margin-bottom: 1.5rem; }
-
-.cx-alert {
-  padding: 0.75rem 1rem;
-  border-radius: 6px;
-  margin-bottom: 0.5rem;
-}
-
-.cx-alert-warning {
-  background: #fef3c7;
-  border: 1px solid #f59e0b;
-  color: #92400e;
-}
-
-.cx-alert-info {
-  background: #dbeafe;
-  border: 1px solid #3b82f6;
-  color: #1e40af;
-}
-
-.cx-chart-section {
-  background: var(--card-bg, #fff);
-  border: 1px solid var(--border-color, #e5e5e5);
-  border-radius: 8px;
-  padding: 1.25rem;
-  margin-bottom: 1.5rem;
-}
-
-.cx-chart-section h3 {
-  margin: 0 0 1rem 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.cx-chart {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  height: 150px;
-  gap: 0.5rem;
-}
-
-.cx-chart-bar {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  height: 100%;
-}
-
-.cx-bar {
-  width: 100%;
-  max-width: 50px;
-  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
-  border-radius: 4px 4px 0 0;
-  min-height: 4px;
-  margin-top: auto;
-}
-
-.cx-bar-label {
-  font-size: 0.75rem;
-  color: var(--text-muted, #666);
-  margin-top: 0.5rem;
-}
-
-.cx-bar-value {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--text-color, #333);
-}
-
-.cx-recent-section {
-  background: var(--card-bg, #fff);
-  border: 1px solid var(--border-color, #e5e5e5);
-  border-radius: 8px;
-  padding: 1.25rem;
-  margin-bottom: 1.5rem;
-}
-
-.cx-recent-section h3 {
-  margin: 0 0 1rem 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.cx-recent-item {
-  display: flex;
-  align-items: center;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border-color, #eee);
-}
-
-.cx-recent-item:last-child { border-bottom: none; }
-
-.cx-recent-date {
-  font-size: 0.8rem;
-  color: var(--text-muted, #666);
-  width: 80px;
-}
-
-.cx-recent-desc {
-  flex: 1;
-  font-size: 0.9rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cx-recent-amount {
-  font-weight: 600;
-  color: #059669;
-}
-
-.cx-view-all {
-  display: block;
-  text-align: center;
-  margin-top: 1rem;
-  font-size: 0.9rem;
-}
-
-.cx-section-title {
-  margin: 1.5rem 0 1rem 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.cx-info-box {
-  background: #f0fdf4;
-  border: 1px solid #22c55e;
-  border-radius: 8px;
-  padding: 1rem;
-  margin-top: 1.5rem;
-}
-
-.cx-info-box h4 {
-  margin: 0 0 0.5rem 0;
-  color: #15803d;
-}
-
-.cx-info-box p {
-  margin: 0;
-  color: #166534;
-}
-
-@media (prefers-color-scheme: dark) {
-  .cx-stat-card { background: #1f2937; border-color: #374151; }
-  .cx-stat-label { color: #9ca3af; }
-  .cx-stat-note { color: #9ca3af; }
-  .cx-chart-section, .cx-recent-section { background: #1f2937; border-color: #374151; }
-  .cx-recent-item { border-color: #374151; }
-  .cx-bar-value { color: #e5e7eb; }
-  .cx-info-box { background: #064e3b; border-color: #10b981; }
-  .cx-info-box h4 { color: #6ee7b7; }
-  .cx-info-box p { color: #a7f3d0; }
-}
-</style>
 {% endif %}
 {% endblock %}

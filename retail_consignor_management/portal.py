@@ -4,10 +4,15 @@
 
 import frappe
 from frappe import _
-from frappe.utils import nowdate, flt, cint
+from frappe.utils import nowdate, flt, cint, getdate
 
-from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_associate
-from retail_consignor_management.stock import assert_no_pending_returns, has_pending_returns, adjust_product_stock, create_ledger_entry
+from retail_consignor_management.consignment_dropoff import get_consignor_rate
+from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_consignment_manager, is_associate
+from retail_consignor_management.sku import get_consignor_code, with_consignor_code
+from retail_consignor_management.consignment_dropoff import get_default_store_warehouse
+from retail_consignor_management.outlets import check_available, choose_outlet, get_holdings, transfer
+from retail_consignor_management.stock import assert_no_pending_returns, has_pending_returns, adjust_product_stock, change_account_balance, create_ledger_entry
+from retail_consignor_management.variants import create_variant, get_variants
 
 
 def _cache_key():
@@ -57,6 +62,7 @@ def apply_portal_context(context, consignor):
 	context.no_cache = 1
 	context.show_sidebar = False
 	context.consignor_name = consignor
+	context.sku_code = get_consignor_code(consignor) if consignor else None
 	context.is_staff = is_staff()
 	context.is_manager = is_manager()
 	context.is_associate = is_associate()
@@ -67,9 +73,11 @@ def apply_portal_context(context, consignor):
 	context.has_pending_returns = has_pending_returns(consignor) if consignor else False
 	# nav flags
 	context.can_approve = is_manager()
-	context.can_adjust = is_manager()
-	context.can_create_return = is_manager()
+	context.can_adjust = is_consignment_manager()
+	context.can_set_rate = is_consignment_manager()
+	context.can_create_return = is_consignment_manager()
 	context.can_see_ledger = is_manager() or (not is_staff())
+	context.can_see_sales = is_manager() or (not is_staff()) or "Sales Associate" in frappe.get_roles()
 	context.can_create_product = is_manager() or (not is_staff())
 
 
@@ -135,18 +143,23 @@ def create_portal_user(store_consignor, email=None, send_welcome=1):
 		user.append("roles", {"role": "Consignor"})
 		user.save(ignore_permissions=True)
 
-	if not frappe.utils.cint(send_welcome) and frappe.db.exists("User", email):
-		try:
-			user.reset_password(send_email=True)
-		except Exception:
-			frappe.log_error(frappe.get_traceback(), "create_portal_user reset_password")
-
 	doc.db_set("portal_user", user.name)
 	return {"user": user.name, "store_consignor": doc.name}
 
 
 @frappe.whitelist()
-def create_product(product_name, product_sku=None, sale_price=None, retail_price=None, description=None):
+def create_product(
+	product_name, product_sku=None, sale_price=None, retail_price=None, description=None,
+	barcode=None, options=None, variants=None, sell_online=0,
+):
+	"""Create a product, with its variants if it has options. Everything waits for approval."""
+	return _create_product(product_name, product_sku, sale_price, retail_price, description, barcode, options, variants, sell_online)
+
+
+def _create_product(
+	product_name, product_sku=None, sale_price=None, retail_price=None, description=None,
+	barcode=None, options=None, variants=None, sell_online=0, keep_sku=False,
+):
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -155,6 +168,10 @@ def create_product(product_name, product_sku=None, sale_price=None, retail_price
 	sku = (product_sku or "").strip()
 	if not sku:
 		frappe.throw(_("SKU is required."))
+	if not keep_sku:
+		sku = with_consignor_code(sku, consignor)
+	if frappe.db.exists("Consignor Product", sku):
+		frappe.throw(_("SKU {0} is already used.").format(sku))
 	desc = (description or "").strip()
 	if not desc:
 		frappe.throw(_("Description is required."))
@@ -164,10 +181,15 @@ def create_product(product_name, product_sku=None, sale_price=None, retail_price
 	sc = frappe.db.get_value(
 		"Store Consignor",
 		consignor,
-		["consignor_rate", "prefix"],
+		["prefix"],
 		as_dict=True,
 	)
 	brand = _default_brand_for_consignor(consignor)
+	options, variants = frappe.parse_json(options) or [], frappe.parse_json(variants) or []
+	if options and not variants:
+		frappe.throw(_("Add at least one variant."))
+	if len(variants) > MAX_VARIANTS:
+		frappe.throw(_("A product can have up to {0} variants at once.").format(MAX_VARIANTS))
 	# desc validated above
 	doc = frappe.get_doc({
 		"doctype": "Consignor Product",
@@ -179,7 +201,6 @@ def create_product(product_name, product_sku=None, sale_price=None, retail_price
 		"brand": brand,
 		"product_sell_price": price or 0,
 		"sale_price": price or 0,
-		"consignor_rate": (sc.consignor_rate if sc and sc.consignor_rate is not None else 50),
 		"description": desc,
 		"product_description": desc,
 		"qty_on_hand": 0,
@@ -187,9 +208,50 @@ def create_product(product_name, product_sku=None, sale_price=None, retail_price
 		"approval_status": "Pending Manager Approval",
 		"status": "Pending Manager Approval",
 		"active": 0,
+		"can_be_sold_online": cint(sell_online),
+		"product_barcode": (barcode or "").strip() or None if not options else None,
+		"has_variants": 1 if options else 0,
+		"variant_options": [{"option_name": name} for name in options],
 	})
+	doc.flags.keep_sku = keep_sku
 	doc.insert()
+	for row in variants if options else []:
+		_add_variant(doc, row, keep_sku)
 	return {"name": doc.name, "approval_status": doc.approval_status}
+
+
+MAX_VARIANTS = 100
+
+
+def _add_variant(main, row, keep_sku=False):
+	sku, barcode = (row.get("sku") or "").strip(), (row.get("barcode") or "").strip()
+	if not sku:
+		frappe.throw(_("Each variant needs its own SKU."))
+	if not keep_sku:
+		sku = with_consignor_code(sku, main.email_id)
+	if frappe.db.exists("Consignor Product", sku):
+		frappe.throw(_("SKU {0} is already used.").format(sku))
+	if flt(row.get("price")) <= 0:
+		frappe.throw(_("Give variant {0} a price above zero.").format(sku))
+	if barcode and (
+		frappe.db.exists("Consignor Product", {"product_barcode": barcode})
+		or frappe.db.exists("Item Barcode", {"barcode": barcode})
+	):
+		frappe.throw(_("Barcode {0} is already used.").format(barcode))
+	return create_variant(main, row.get("values"), sku, flt(row.get("price"), 2), barcode, keep_sku)
+
+
+@frappe.whitelist(methods=["POST"])
+def add_variant(product, values, sku, price, barcode=None):
+	"""Add a variant to an existing product with variants."""
+	doc = _get_product(product)
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only consignors and managers can add variants."), frappe.PermissionError)
+	if not doc.has_variants:
+		frappe.throw(_("{0} has no variants.").format(doc.product_name))
+	values = frappe.parse_json(values)
+	variant = _add_variant(doc, {"values": values, "sku": sku, "price": price, "barcode": barcode})
+	return {"name": variant.name, "approval_status": variant.approval_status}
 
 
 @frappe.whitelist()
@@ -218,6 +280,32 @@ def attach_product_photo(product, file_url, caption=None, as_main=0):
 	return {"name": doc.name, "photos": len(doc.photos)}
 
 
+@frappe.whitelist(methods=["POST"])
+def set_sell_online(product, sell_online):
+	"""The consignor chooses whether a product is also sold on the store's website. It needs no new review."""
+	doc = _get_product(product)
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only consignors and managers can change this."), frappe.PermissionError)
+	if doc.variant_of:
+		frappe.throw(_("Choose this on the main product."))
+	doc.can_be_sold_online = cint(sell_online)
+	doc.save(ignore_permissions=True)
+	return {"name": doc.name, "sell_online": doc.can_be_sold_online}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_online_url(product, url=None):
+	"""Staff: save the page of a product on the website, or clear it once it is offline."""
+	if not is_manager():
+		frappe.throw(_("Only store managers can change the website address."), frappe.PermissionError)
+	doc = _get_product(product)
+	if url and (doc.variant_of or doc.approval_status != "Approved" or not doc.can_be_sold_online):
+		frappe.throw(_("Only an approved product that is chosen for the website can have a website address."))
+	doc.online_url = url
+	doc.save(ignore_permissions=True)
+	return {"name": doc.name, "url": doc.online_url}
+
+
 @frappe.whitelist()
 def update_product(product, product_name=None, retail_price=None, description=None):
 	"""Consignor: update their product. Changes require re-approval."""
@@ -235,6 +323,10 @@ def update_product(product, product_name=None, retail_price=None, description=No
 		if price != flt(doc.sale_price):
 			doc.sale_price = price
 			doc.product_sell_price = price
+			doc.original_price = price
+			# The daily job works out any age discount again from the new price.
+			doc.discount_percent = 0
+			doc.discount_tier_applied = None
 			changed = True
 	if description and description != doc.description:
 		doc.description = description
@@ -249,8 +341,98 @@ def update_product(product, product_name=None, retail_price=None, description=No
 	return {"name": doc.name, "approval_status": doc.approval_status}
 
 
+def _get_product(product):
+	consignor = require_consignor_user()
+	doc = frappe.get_doc("Consignor Product", product)
+	if not is_staff() and doc.email_id != consignor:
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	return doc
+
+
+def _with_variants(doc):
+	"""A discount on a main product is for all its variants."""
+	return [doc, *(get_variants(doc.name) if doc.has_variants else [])]
+
+
+def _apply_discount(doc, percent, expiry):
+	doc.use_manual_pricing = 1
+	doc.manual_price_override = 0
+	doc.manual_discount_percent = percent
+	doc.manual_discount_expiry = expiry
+	doc.discount_request, doc.discount_request_expiry = 0, None
+
+
+@frappe.whitelist(methods=["POST"])
+def set_product_discount(product, percent, expiry=None):
+	"""A manager's discount applies at once. A consignor's waits, and the product keeps selling at its price."""
+	doc = _get_product(product)
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only consignors and managers can discount a product."), frappe.PermissionError)
+	percent, expiry = flt(percent, 2), expiry or None
+	if not 0 < percent < 100:
+		frappe.throw(_("The discount must be more than 0% and less than 100%."))
+	if expiry and getdate(expiry) < getdate(nowdate()):
+		frappe.throw(_("The last day of the discount can't be in the past."))
+	for each in _with_variants(doc):
+		if is_manager():
+			_apply_discount(each, percent, expiry)
+		else:
+			each.discount_request, each.discount_request_expiry = percent, expiry
+		each.save()
+	return {"name": doc.name, "applied": is_manager(), "price": doc.product_sell_price}
+
+
+@frappe.whitelist(methods=["POST"])
+def respond_to_discount(product, action):
+	"""Manager: approve or decline the discount a consignor asked for."""
+	if not is_manager():
+		frappe.throw(_("Only managers can approve discounts."), frappe.PermissionError)
+	doc = _get_product(product)
+	if not flt(doc.discount_request):
+		frappe.throw(_("There is no discount waiting for approval."))
+	if action not in ("approve", "decline"):
+		frappe.throw(_("Invalid action"))
+	for each in _with_variants(doc):
+		if not flt(each.discount_request):
+			continue
+		if action == "approve":
+			if each.discount_request_expiry and getdate(each.discount_request_expiry) < getdate(nowdate()):
+				frappe.throw(_("The requested last day has passed. Decline it, or set a new discount."))
+			_apply_discount(each, flt(each.discount_request), each.discount_request_expiry)
+		else:
+			each.discount_request, each.discount_request_expiry = 0, None
+		each.save()
+	return {"name": doc.name, "price": doc.product_sell_price}
+
+
+@frappe.whitelist(methods=["POST"])
+def end_product_discount(product):
+	"""Manager: go back to the original price. Consignor: withdraw a request."""
+	doc = _get_product(product)
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only consignors and managers can discount a product."), frappe.PermissionError)
+	for each in _with_variants(doc):
+		if is_manager():
+			each.use_manual_pricing = each.manual_price_override = each.manual_discount_percent = 0
+			each.manual_discount_expiry = None
+		each.discount_request, each.discount_request_expiry = 0, None
+		each.save()
+	return {"name": doc.name, "price": doc.product_sell_price}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_product_rate(product, rate=None):
+	"""Consignor manager: this product's own rate for new sales. Blank goes back to the overall rate."""
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can change a product's rate."), frappe.PermissionError)
+	doc = _get_product(product)
+	doc.consignor_rate = flt(rate, 2)
+	doc.save()
+	return {"name": doc.name, "rate": get_consignor_rate(doc)}
+
+
 @frappe.whitelist()
-def create_dropoff(items, dropoff_date=None, notes=None, location_name=None):
+def create_dropoff(items, dropoff_date=None, notes=None, location_name=None, outlet=None):
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -263,7 +445,7 @@ def create_dropoff(items, dropoff_date=None, notes=None, location_name=None):
 	for row in items:
 		product = row.get("product")
 		if not product:
-			frappe.throw(_("Each dropoff item needs a product."))
+			frappe.throw(_("Each stock drop-off item needs a product."))
 		prod = frappe.get_doc("Consignor Product", product)
 		if not is_staff() and prod.email_id != consignor:
 			frappe.throw(_("Product is not yours."), frappe.PermissionError)
@@ -284,6 +466,7 @@ def create_dropoff(items, dropoff_date=None, notes=None, location_name=None):
 		"status": "Pending",
 		"notes": notes,
 		"location_name": location_name,
+		"custom_target_warehouse": choose_outlet(outlet),
 		"items_section": rows,
 	})
 	doc.insert()
@@ -294,9 +477,9 @@ def create_dropoff(items, dropoff_date=None, notes=None, location_name=None):
 def approve_dropoff(dropoff, status="Accepted"):
 	"""Staff approve a pending dropoff; stock increases via controller."""
 	if not is_manager():
-		frappe.throw(_("Only store managers can approve dropoffs."), frappe.PermissionError)
+		frappe.throw(_("Only store managers can approve stock drop-offs."), frappe.PermissionError)
 	if status not in ("Accepted", "Completed", "Received", "Cancelled"):
-		frappe.throw(_("Invalid dropoff status"))
+		frappe.throw(_("Invalid stock drop-off status"))
 	doc = frappe.get_doc("Consignor Dropoff", dropoff)
 	doc.flags.ignore_permissions = True
 	if status == "Cancelled":
@@ -310,7 +493,7 @@ def approve_dropoff(dropoff, status="Accepted"):
 	if doc.docstatus == 1:
 		return {"name": doc.name, "status": doc.status}
 	if doc.docstatus == 2:
-		frappe.throw(_("This drop-off is cancelled."))
+		frappe.throw(_("This stock drop-off is cancelled."))
 	doc.received_by = frappe.session.user
 	doc.workflow_state = "Approved"
 	doc.submit()
@@ -318,10 +501,10 @@ def approve_dropoff(dropoff, status="Accepted"):
 
 
 @frappe.whitelist()
-def create_return(items, return_date=None, remarks=None):
-	"""Staff initiates a return; status becomes Pending Consignor Approval."""
-	if not is_manager():
-		frappe.throw(_("Only store managers can initiate returns."), frappe.PermissionError)
+def create_return(items, return_date=None, remarks=None, outlet=None):
+	"""A consignor manager creates a return; status becomes Pending Approval."""
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can create stock returns."), frappe.PermissionError)
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -344,15 +527,19 @@ def create_return(items, return_date=None, remarks=None):
 			"qty": row.get("qty") or 1,
 			"reason": row.get("reason"),
 		})
-	from retail_consignor_management.consignment_dropoff import get_default_store_warehouse
+	outlet = choose_outlet(outlet)
+	wanted = {}
+	for row in rows:
+		wanted[row["product"]] = wanted.get(row["product"], 0) + cint(row["qty"])
+	check_available(wanted, outlet)
 
 	doc = frappe.get_doc({
 		"doctype": "Consignor Return",
 		"naming_series": "RET-.YYYY.-",
 		"consignor": consignor,
 		"return_date": return_date or nowdate(),
-		"return_warehouse": get_default_store_warehouse(),
-		"status": "Pending Consignor Approval",
+		"return_warehouse": outlet or get_default_store_warehouse(),
+		"status": "Pending Approval",
 		"remarks": remarks,
 		"items": rows,
 	})
@@ -362,13 +549,12 @@ def create_return(items, return_date=None, remarks=None):
 
 @frappe.whitelist()
 def respond_to_return(return_name, action):
-	"""Consignor approves or rejects a pending return."""
-	consignor = require_consignor_user()
+	"""A consignor manager approves or rejects a pending return."""
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can approve or reject stock returns."), frappe.PermissionError)
 	doc = frappe.get_doc("Consignor Return", return_name)
-	if not is_staff() and doc.consignor != consignor:
-		frappe.throw(_("Not permitted"), frappe.PermissionError)
-	if doc.status not in ("Draft", "Pending Consignor Approval"):
-		frappe.throw(_("This return is already {0}.").format(_(doc.status)))
+	if doc.status not in ("Draft", "Pending Approval"):
+		frappe.throw(_("This stock return is already {0}.").format(_(doc.status)))
 	action = (action or "").lower()
 	if action == "approve":
 		doc.status = "Approved"
@@ -382,10 +568,17 @@ def respond_to_return(return_name, action):
 
 
 @frappe.whitelist()
-def create_inventory_adjustment(items, notes=None, posting_date=None):
-	"""Staff: adjust qty for one or more products; each line posts a ledger Adjustment."""
-	if not is_manager():
-		frappe.throw(_("Only store managers can post inventory adjustments."), frappe.PermissionError)
+def create_inventory_adjustment(items, notes=None, posting_date=None, warehouse=None, reason=None):
+	"""Staff: adjust qty for one or more products; each line posts a ledger entry.
+
+	The store pays the consignor for Lost and Damage. Found takes that payment back. Correction
+	only changes the quantity.
+	"""
+	from retail_consignor_management.consignment_dropoff import get_consignor_rate, post_quantity_changes
+	from retail_consignor_management.losses import get_found_amount, get_loss_amount
+
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can post inventory adjustments."), frappe.PermissionError)
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -396,8 +589,11 @@ def create_inventory_adjustment(items, notes=None, posting_date=None):
 		items = frappe.parse_json(items)
 	if not items:
 		frappe.throw(_("Add at least one product line."))
+	if reason and reason not in ("Lost", "Damage", "Found", "Correction"):
+		frappe.throw(_("Choose why the quantity changes."))
 
-	posted = []
+	outlet = choose_outlet(warehouse)
+	posted, changes, removed = [], [], {}
 	for row in items:
 		product = row.get("product")
 		qty_delta = cint(row.get("qty_delta") or 0)
@@ -408,32 +604,130 @@ def create_inventory_adjustment(items, notes=None, posting_date=None):
 		prod = frappe.get_doc("Consignor Product", product)
 		if prod.email_id != consignor:
 			frappe.throw(_("Product {0} does not belong to this consignor.").format(product), frappe.PermissionError)
+		if qty_delta < 0:
+			removed[product] = removed.get(product, 0) - qty_delta
 		adjust_product_stock(product, qty_delta)
+		changes.append((prod, qty_delta))
 		label = prod.product_name or product
-		adj_type = (row.get("entry_type") or row.get("type") or "").strip()
-		if adj_type not in ("Add", "Lost", "Damage", "Sale", "Return"):
-			# positive delta = add stock; negative = lost unless notes say damage
+		adj_type = reason or ("Add" if qty_delta > 0 else "Damage" if "damage" in notes.lower() else "Lost")
+		amount, remarks = 0, f"{notes} · {label}"
+		if adj_type in ("Lost", "Damage"):
 			if qty_delta > 0:
-				adj_type = "Add"
-			elif "damage" in notes.lower():
-				adj_type = "Damage"
-			else:
-				adj_type = "Lost"
+				frappe.throw(_("Lost and damaged products lower the quantity. Use a quantity below zero."))
+			amount = get_loss_amount(prod, -qty_delta)
+			remarks += " · paid by the store"
+		elif adj_type == "Found":
+			if qty_delta < 0:
+				frappe.throw(_("Found products raise the quantity. Use a quantity above zero."))
+			adj_type, amount = "Lost", get_found_amount(prod, qty_delta)
+			remarks += " · found again, payment taken back"
+		elif adj_type == "Correction":
+			adj_type = "Adjustment"
 		entry = create_ledger_entry(
 			consignor=consignor,
 			entry_type=adj_type,
 			qty=qty_delta,
-			amount=0,
+			amount=amount,
 			reference_doctype="Consignor Product",
 			reference_name=product,
-			remarks=notes + " · " + label,
+			remarks=remarks,
 			posting_date=posting_date or nowdate(),
+			consignor_rate=get_consignor_rate(prod) if amount else None,
+			outlet=outlet,
 		)
-		posted.append({"product": product, "qty_delta": qty_delta, "ledger": entry})
+		if amount:
+			change_account_balance(consignor, amount)
+		posted.append({"product": product, "qty_delta": qty_delta, "amount": amount, "ledger": entry})
 
 	if not posted:
 		frappe.throw(_("Add at least one product with a non-zero qty change."))
-	return {"count": len(posted), "entries": posted}
+	check_available(removed, outlet)
+	stock_entries = post_quantity_changes(changes, outlet, _("Consignment adjustment: {0}").format(notes))
+	return {"count": len(posted), "entries": posted, "stock_entries": stock_entries}
+
+
+@frappe.whitelist(methods=["POST"])
+def create_inventory_count(items, notes=None, warehouse=None, pay_missing=1):
+	"""Set stock to the counted quantities and record every count in the ledger, even without a difference.
+
+	With outlets, a count is of one outlet and leaves the others as they are.
+	The store pays the consignor for what is missing, unless pay_missing is off.
+	"""
+	from retail_consignor_management.consignment_dropoff import get_consignor_rate, post_quantity_changes
+	from retail_consignor_management.losses import get_loss_amount
+
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can post inventory counts."), frappe.PermissionError)
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	if isinstance(items, str):
+		items = frappe.parse_json(items)
+	if not items:
+		frappe.throw(_("Add at least one product line."))
+
+	notes = (notes or "").strip()
+	outlet = choose_outlet(warehouse)
+	holdings = get_holdings([row.get("product") for row in items]) if outlet else {}
+	seen, changes = set(), []
+	for row in items:
+		product, counted = row.get("product"), str(row.get("counted") or "0").strip()
+		if row.get("counted") in (None, "") or not counted.isdecimal():
+			frappe.throw(_("Enter the counted quantity as a whole number for each product."))
+		if product in seen:
+			frappe.throw(_("Product {0} is listed twice.").format(product))
+		seen.add(product)
+		prod = frappe.get_doc("Consignor Product", product)
+		if prod.email_id != consignor:
+			frappe.throw(_("Product {0} does not belong to this consignor.").format(product), frappe.PermissionError)
+		counted, expected = cint(counted), holdings[product].get(outlet, 0) if outlet else cint(prod.qty_on_hand)
+		if counted != expected:
+			adjust_product_stock(product, counted - expected)
+			changes.append((prod, counted - expected))
+		remarks = f"{prod.product_name or product}: counted {counted}, expected {expected}"
+		amount = 0
+		if counted < expected and cint(pay_missing):
+			amount = get_loss_amount(prod, expected - counted)
+			remarks += " · missing, paid by the store"
+		create_ledger_entry(
+			consignor=consignor,
+			entry_type="Inventory Count",
+			qty=counted - expected,
+			amount=amount,
+			consignor_rate=get_consignor_rate(prod) if amount else None,
+			reference_doctype="Consignor Product",
+			reference_name=product,
+			remarks=f"{remarks} · {notes}" if notes else remarks,
+			outlet=outlet,
+		)
+		if amount:
+			change_account_balance(consignor, amount)
+	stock_entries = post_quantity_changes(changes, outlet, _("Consignment inventory count"))
+	return {"count": len(items), "stock_entries": stock_entries}
+
+
+@frappe.whitelist(methods=["POST"])
+def transfer_stock(items, from_outlet, to_outlet, notes=None):
+	"""Move a consignor's products from one outlet to another."""
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can transfer stock."), frappe.PermissionError)
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	source, target = choose_outlet(from_outlet), choose_outlet(to_outlet)
+	if not source:
+		frappe.throw(_("Turn on stock posting in Consignor Settings to use outlets."))
+	quantities = {}
+	for row in frappe.parse_json(items) or []:
+		product, qty = row.get("product"), str(row.get("qty") or "").strip()
+		if not qty.isdecimal() or not cint(qty):
+			frappe.throw(_("Enter a whole number above zero for each product."))
+		if frappe.db.get_value("Consignor Product", product, "email_id") != consignor:
+			frappe.throw(_("Product {0} does not belong to this consignor.").format(product), frappe.PermissionError)
+		quantities[product] = quantities.get(product, 0) + cint(qty)
+	if not quantities:
+		frappe.throw(_("Add at least one product line."))
+	return {"stock_entry": transfer(quantities, source, target, (notes or "").strip())}
 
 
 def update_website_context(context):
@@ -451,3 +745,96 @@ def update_website_context(context):
 		i for i in (context.get("top_bar_items") or [])
 		if (getattr(i, "label", None) or (i.get("label") if isinstance(i, dict) else None)) != "Products"
 	]
+
+
+@frappe.whitelist(methods=["POST"])
+def import_products(create=0, only=None, sell_online=0):
+	"""Check an uploaded product file, or create its products.
+
+	In our own template one bad row stops the whole file. A Shopify export is taken as it is: products that
+	don't fit are skipped with a reason, and `only` lists the SKUs to create.
+	"""
+	from retail_consignor_management.order_import import read_rows
+	from retail_consignor_management.product_import import match_products
+	from retail_consignor_management.shopify_import import is_shopify_file, read_shopify
+
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only consignors and managers can create products."), frappe.PermissionError)
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	upload = frappe.request.files.get("file")
+	if not upload:
+		frappe.throw(_("Choose a file first."))
+	rows, error = read_rows(upload.filename, upload.stream, max_bytes=15 * 1024 * 1024, max_rows=20000)
+	# Staff bring in products that already have labels, so their SKUs stay as they are.
+	keep_sku = is_manager()
+	if not error and is_shopify_file(rows):
+		products, skipped = read_shopify(rows, consignor, keep_sku)
+		if cint(create):
+			wanted = set(frappe.parse_json(only) or [])
+			products = [p for p in products if p["sku"] in wanted]
+			_create_products([{**p, "sell_online": cint(sell_online)} for p in products], keep_sku)
+		return {"shopify": 1, "products": products, "skipped": skipped, "errors": [], "created": cint(create)}
+	products, errors = ([], [error]) if error else match_products(rows, consignor, keep_sku)
+	if errors:
+		return {"products": [], "errors": errors}
+	if cint(create):
+		_create_products(products, keep_sku)
+	return {"products": products, "errors": [], "created": cint(create)}
+
+
+def _create_products(products, keep_sku=False):
+	for product in products:
+		if product["existing"]:
+			main = _get_product(product["sku"])
+			for variant in product["variants"]:
+				_add_variant(main, variant, keep_sku)
+		else:
+			_create_product(
+				product["name"], product["sku"], retail_price=product["price"], description=product["description"],
+				barcode=product["barcode"], options=product["options"], variants=product["variants"],
+				sell_online=product.get("sell_online"), keep_sku=keep_sku,
+			)
+
+
+@frappe.whitelist(methods=["POST"])
+def copy_shopify_picture(product, url):
+	"""Copy one picture of an imported product from Shopify's server."""
+	from retail_consignor_management.shopify_import import download_picture
+
+	doc = _get_product(product)
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only consignors and managers can add pictures."), frappe.PermissionError)
+	filename, content = download_picture(url)
+	picture = frappe.get_doc({
+		"doctype": "File",
+		"file_name": filename,
+		"attached_to_doctype": "Consignor Product",
+		"attached_to_name": doc.name,
+		"is_private": 0,
+		"content": content,
+	}).insert(ignore_permissions=True)
+	return attach_product_photo(doc.name, picture.file_url)
+
+
+@frappe.whitelist(methods=["POST"])
+def read_order_file(order_type, outlet=None):
+	"""Read an uploaded SKU and Qty file into order lines. Nothing is saved."""
+	from retail_consignor_management.order_import import match_rows, read_rows
+
+	if order_type not in ("Dropoff", "Return"):
+		frappe.throw(_("Invalid order type"))
+	if order_type == "Return" and not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can create stock returns."), frappe.PermissionError)
+	consignor = require_consignor_user()
+	if not consignor:
+		frappe.throw(_("Pick a consignor first."))
+	upload = frappe.request.files.get("file")
+	if not upload:
+		frappe.throw(_("Choose a file first."))
+	rows, error = read_rows(upload.filename, upload.stream)
+	if error:
+		return {"items": [], "errors": [error]}
+	items, errors = match_rows(rows, consignor, order_type, choose_outlet(outlet) if order_type == "Return" else None)
+	return {"items": [] if errors else items, "errors": errors}

@@ -4,17 +4,23 @@ Consignment management for Frappe v16 and ERPNext v16. Consignors sign in to a w
 
 ## Fresh install
 
-Requirements: Frappe v16 and ERPNext v16. The `retail` app is optional. If both are installed, `retail` owns the staff portal (`/staff`, `/clock`, `/manage-shifts`) and Consignor owns the consignor portal.
+Requirements: Frappe v16, ERPNext v16, Frappe HR (`hrms`) v16 and the [Retail Store app](https://github.com/LeoKogan/retail-store) (`retail_store`). This app can't be installed without them. Retail Store owns the staff portal (`/staff`, `/clock`, `/manage-shifts`) and Consignor owns the consignor portal.
 
-On a bench that already has ERPNext:
+On a bench that already has ERPNext, get the apps in this order:
 
 ```bash
-bench get-app https://github.com/LeoKogan/Consignor.git --branch version-16
-bench --site your-site install-app consignor
+bench get-app hrms --branch version-16
+bench get-app https://github.com/LeoKogan/retail-store.git --branch develop
+bench get-app https://github.com/LeoKogan/retail-consignor-management.git --branch develop
+bench --site your-site install-app hrms
+bench --site your-site install-app retail_store
+bench --site your-site install-app retail_consignor_management
 bench --site your-site migrate
 ```
 
-Use the branch or release that contains this version if it has not yet been merged into `version-16`. On Frappe Cloud, add the app to the bench, deploy, and install **Consignor** on the new site.
+If a site already has this app without Retail Store, back it up and install `hrms` and `retail_store` before you run `migrate`. Until then `migrate` stops with a message that says so.
+
+Use `version-16` instead of `develop` once this version has been merged there. On Frappe Cloud, add all three apps to the bench, deploy, and install Frappe HR, Retail Store and then **Retail Consignor Management** on the new site.
 
 The app can be installed before the ERPNext setup wizard creates a Company. Installation creates only configuration:
 
@@ -31,7 +37,7 @@ No sample consignors, products, users, or transactions are installed. To load an
 
 1. Complete the ERPNext setup wizard, or create a **Company** with a chart of accounts and at least one enabled, non-group **Warehouse**. Set the default company in **Global Defaults**.
 2. Open **Consignor Settings** and select the Company. Optionally set a default warehouse, restrict the allowed warehouses, and choose a different clearing account. If Company is left blank, the app uses the site configuration value `consignor_company`, then Global Defaults, then the only company on the site.
-3. Assign **Consignor Manager** or **Store Associate** to staff who handle consignment. A staff member's default warehouse comes from their Warehouse user permission, user default, POS Profile, or Employee branch matching a warehouse name, then from Consignor Settings.
+3. Assign **Consignor Manager**, **Store Manager**, or **Store Associate** to staff who handle consignment. All three can receive and approve drop-offs in Desk. Only **Consignor Manager** can create and approve returns and inventory adjustments. A staff member's default warehouse comes from their Warehouse user permission, user default, POS Profile, or Employee branch matching a warehouse name, then from Consignor Settings.
 4. Create a default outgoing **Email Account**. Applicant notifications and contract emails are skipped until outgoing email is available. Review the four notifications for **Consignor Applicant** and adjust their text if needed.
 5. Optionally create **Consignor Category** records.
 6. Add consignors in either of these ways:
@@ -49,15 +55,28 @@ Optional configuration:
 To rerun the idempotent setup manually:
 
 ```bash
-bench --site your-site execute consignor.consignment_dropoff.setup_stage3
+bench --site your-site execute retail_consignor_management.consignment_dropoff.setup_stage3
 ```
 
 ## Drop-offs and returns
 
 - An approved **Consignor Dropoff** increases the consignor's stock and writes a ledger entry. When stock posting is enabled, it also creates a Material Receipt at the retail price multiplied by the consignor rate (default 50%).
+- The **ledger** lists all of a consignor's activity: sales, sale returns, payouts, stock drop-offs, stock returns, adjustments and inventory counts, and cancellations of them. A **stock return** goes back to the consignor. A **sale return** is a product that a customer brings back: it goes back into the store's stock, and the consignor's share is taken back at the rate of the original sale. After a payout this can make the balance negative, which comes off the next payout. Sales show the invoice number, or the receipt number of a sale copied from an older till. POS and Sales Invoice sales add the consignor's share to **Account Balance**, and payouts are taken from it.
+- **Store credit** is held by the Retail Store app on the consignor's **Customer** record, so it can be spent at the till. A payout as store credit adds the amount plus the bonus. It needs **Set Up Store Credit** in Retail Store Settings first. The customer is found by email or created with the first such payout. A payout can't be cancelled once its credit is spent.
+- The **Details** page shows the emails logged on the Store Consignor as a conversation. Consignors only see emails they sent or received. Managers see all of them. Comments and notes are never shown.
+- When a manager approves an edited price, the Item Price in the default selling price list changes to match. Manual prices, their end date, and automatic age and expiry discounts change it too.
+- Outlets are ERPNext warehouses. Set **Outlet Warehouse Group** in Consignor Settings to a group warehouse, and every enabled warehouse under it is an outlet. Without a group, list them under **Outlets** there. With neither, the app uses the warehouses under a group named **Retail**, or all warehouses when there is no such group. With stock posting enabled, drop-offs, returns, adjustments and counts ask for the outlet, and products show what each outlet holds. Quantities come from ERPNext stock, less sales of tills that are still open. Without stock posting there is only a total.
+- A Consignor Manager moves products between outlets at `/consignor-adjustments`, which submits a Material Transfer. Transfers made directly in ERPNext appear in the consignor's ledger too.
+- Products can be imported from the app's own template or from a Shopify product export. A Shopify file is copied once: products that don't fit are skipped with a reason, stock figures are ignored, and new products wait for approval.
+- Consignors tick which products to sell on the store's website too. Staff save the page address on the product once it is online, and the consignor sees the link. The app does not publish products by itself.
+- Inventory counts are entered at `/consignor-adjustments` by a Consignor Manager. When stock posting is enabled, adjustments and counts also create a Material Receipt or Material Issue in the chosen store, so warehouse stock follows.
+- The store pays the consignor for **lost and damaged** products, and for products missing in a count: the consignor's share of today's price goes on their balance and in the ledger. **Found again** takes that payment back. **Correct the quantity**, or a count with **Pay the consignor for missing products** off, changes stock without a payment.
+- Drop-off and return forms in the portal can be filled from a CSV or Excel file with the columns **SKU** and **Qty**. The form has a template to download. If any row has a problem, nothing is imported and each problem is listed with its row.
 - Approving a portal **Consignor Return** creates and submits a **Consignor Adjustment**. Staff can also create a Consignor Adjustment directly. When stock posting is enabled, an approved adjustment creates a Material Issue.
 - Cancelling an approved drop-off or adjustment reverses its stock movements.
-- Documents approved while stock posting was disabled can be posted later with `consignor.consignment_dropoff.repost_dropoff_stock` or `consignor.consignment_dropoff.repost_adjustment_stock`.
+- After turning on stock posting on a site where consignors already have stock, run `retail_consignor_management.consignment_dropoff.post_opening_stock` once. It uses **Quantity Per Outlet** on the products to choose the stores, and returns the products it left out. Add `--kwargs "{'preview': 1}"` to see the result without posting. If the products were copied from another system without ERPNext prices, run `retail_consignor_management.pricing.add_missing_item_prices` too, because the till can't sell an Item without a price. Don't also repost earlier documents, or their stock is received twice.
+- Drop-offs, returns and adjustments copied from an older system must have a name that starts with `HIST-`. Approving, cancelling or reposting them never moves stock or changes the ledger, because today's quantities already include them.
+- Documents approved while stock posting was disabled can be posted later with `retail_consignor_management.consignment_dropoff.repost_dropoff_stock` or `retail_consignor_management.consignment_dropoff.repost_adjustment_stock`.
 
 ## Portal
 
@@ -73,11 +92,11 @@ Consignors sign in at `/login` and land on `/consignor/home`.
 | Sales | `/consignor-sales` |
 | Monthly reports | `/consignor-monthly-report` |
 
-Sales reports combine submitted ERPNext Sales Invoices for linked Items with **Consignor Product Sale** records. Do not record the same sale in both places. Managers generate monthly reports with `consignor.monthly_reports.generate_monthly_report` (POST, with `consignor` and `month` as `YYYY-MM`).
+Sales reports combine submitted ERPNext Sales Invoices for linked Items with **Consignor Product Sale** records. Do not record the same sale in both places. Managers generate monthly reports with `retail_consignor_management.monthly_reports.generate_monthly_report` (POST, with `consignor` and `month` as `YYYY-MM`).
 
 ## Fixtures
 
-`consignor/hooks.py` registers only the configuration fixtures shipped in `consignor/fixtures/`. The Item and Consignor Product Custom Fields and Property Setters moved here from the `retail` app and belong to the **Consignor** module.
+`retail_consignor_management/hooks.py` registers only the configuration fixtures shipped in `retail_consignor_management/fixtures/`. The Item and Consignor Product Custom Fields and Property Setters moved here from the `retail` app and belong to the **Retail Consignor Management** module.
 
 ## Local checks
 
@@ -85,6 +104,6 @@ These checks do not need a Frappe site:
 
 ```bash
 python3 scripts/verify_fresh_install.py
-python3 scripts/verify_fresh_install.py --retail /path/to/retail
+python3 scripts/verify_fresh_install.py --retail /path/to/retail-store
 python3 -m unittest discover -s tests -v
 ```

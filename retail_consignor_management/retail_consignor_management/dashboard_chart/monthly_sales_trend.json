@@ -10,7 +10,7 @@
  "module": "Retail Consignor Management",
  "type": "Line",
  "color": "#7B68EE",
- "filters_json": "[[\"Consignor Ledger Entry\", \"entry_type\", \"=\", \"Sale\"]]",
+ "filters_json": "[[\"Consignor Ledger Entry\", \"entry_type\", \"in\", [\"Sale\", \"Sale Return\"]]]",
  "timeseries": 1,
  "time_interval": "Monthly",
  "timespan": "Last Year"

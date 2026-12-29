@@ -5,11 +5,6 @@ from retail_consignor_management.portal import require_consignor_user, apply_por
 
 
 def get_context(context):
-    from retail_consignor_management.permissions import is_staff
-    if is_staff() and not frappe.form_dict.get("stay") and "retail" in frappe.get_installed_apps():
-        frappe.local.flags.redirect_location = "/staff"
-        raise frappe.Redirect
-
     # Handle access denied gracefully instead of HTTP 500
     try:
         consignor = require_consignor_user()
@@ -33,9 +28,12 @@ def get_context(context):
     drop_filters = {"consignor": consignor}
 
     # Basic counts
-    context.product_count = frappe.db.count("Consignor Product", filters)
+    context.product_count = frappe.db.count("Consignor Product", {**filters, "variant_of": ["is", "not set"]})
     context.dropoff_count = frappe.db.count("Consignor Dropoff", drop_filters)
-    context.return_count = frappe.db.count("Consignor Return", drop_filters) if frappe.db.exists("DocType", "Consignor Return") else 0
+    # The same returns the Returns page lists: made in the portal or directly in Desk.
+    context.return_count = frappe.db.count("Consignor Return", drop_filters) + frappe.db.count(
+        "Consignor Adjustment", {**drop_filters, "consignor_return": ["is", "not set"]}
+    )
     context.ledger_count = frappe.db.count("Consignor Ledger Entry", drop_filters) if frappe.db.exists("DocType", "Consignor Ledger Entry") else 0
 
     # Account summary
@@ -47,12 +45,13 @@ def get_context(context):
     # Inventory summary
     products = frappe.get_all(
         "Consignor Product",
-        filters={"email_id": consignor, "approval_status": "Approved"},
+        filters={"email_id": consignor, "approval_status": "Approved", "has_variants": 0},
         fields=["product_sell_price", "original_price", "expiry_status", "qty_on_hand"],
     )
-    context.total_inventory_value = sum(flt(p.product_sell_price) * max(1, flt(p.qty_on_hand)) for p in products)
+    context.total_inventory_value = sum(flt(p.product_sell_price) * flt(p.qty_on_hand) for p in products)
     context.active_products = len([p for p in products if p.expiry_status in ["Active", "Expiring Soon", None]])
     context.expiring_soon = len([p for p in products if p.expiry_status == "Expiring Soon"])
+    context.pending_discounts = frappe.db.count("Consignor Product", {**filters, "discount_request": [">", 0]})
     context.pending_approval = frappe.db.count("Consignor Product", {
         "email_id": consignor,
         "approval_status": "Pending Manager Approval"
@@ -67,7 +66,7 @@ def get_context(context):
         "Consignor Ledger Entry",
         filters={
             "consignor": consignor,
-            "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+            "entry_type": ["in", ["Sale", "Sale Return", "POS Sale", "Sales Invoice"]],
             "posting_date": ["between", [this_month_start, this_month_end]],
         },
         fields=["amount"],
@@ -81,7 +80,7 @@ def get_context(context):
         "Consignor Ledger Entry",
         filters={
             "consignor": consignor,
-            "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+            "entry_type": ["in", ["Sale", "Sale Return", "POS Sale", "Sales Invoice"]],
             "posting_date": ["between", [last_month_start, last_month_end]],
         },
         fields=["amount"],
@@ -90,13 +89,17 @@ def get_context(context):
 
     # Sales trend (last 6 months for chart)
     context.sales_trend = get_sales_trend(consignor, 6)
+    context.sales_chart = {
+        "labels": [f"{m['month']} {m['year']}" for m in context.sales_trend],
+        "datasets": [{"values": [m["total"] for m in context.sales_trend]}],
+    }
 
     # Recent activity
     context.recent_sales = frappe.get_all(
         "Consignor Ledger Entry",
         filters={
             "consignor": consignor,
-            "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+            "entry_type": ["in", ["Sale", "Sale Return", "POS Sale", "Sales Invoice"]],
         },
         fields=["posting_date", "remarks", "amount"],
         order_by="posting_date desc, creation desc",
@@ -129,7 +132,7 @@ def get_sales_trend(consignor, months):
             "Consignor Ledger Entry",
             filters={
                 "consignor": consignor,
-                "entry_type": ["in", ["Sale", "POS Sale", "Sales Invoice"]],
+                "entry_type": ["in", ["Sale", "Sale Return", "POS Sale", "Sales Invoice"]],
                 "posting_date": ["between", [month_start, month_end]],
             },
             fields=["amount"],

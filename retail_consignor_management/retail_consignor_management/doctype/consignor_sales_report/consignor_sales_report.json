@@ -77,10 +77,10 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "Net amount; negative when returns exceed sales for the month.",
    "fieldname": "total_month_sales",
    "fieldtype": "Currency",
    "label": "Total Vendor Sales",
-   "non_negative": 1,
    "precision": "2",
    "reqd": 1
   },
@@ -92,10 +92,10 @@
    "precision": "2"
   },
   {
+   "description": "Net amount; negative when returns exceed sales for the month.",
    "fieldname": "total_payment_to_artisan",
    "fieldtype": "Currency",
    "label": "Total Payment",
-   "non_negative": 1,
    "precision": "2",
    "reqd": 1
   },
@@ -135,7 +135,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 19:30:00.000000",
+ "modified": "2026-12-29 00:03:08.506921",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Sales Report",

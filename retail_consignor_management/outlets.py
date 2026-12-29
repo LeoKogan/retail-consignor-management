@@ -1,0 +1,180 @@
+# Copyright (c) 2026, Nardo and contributors
+"""Consignment stock by outlet.
+
+An outlet is one of the store warehouses in Consignor Settings. Quantities come from ERPNext's own
+stock, so a till sale or a transfer between stores shows here without a second count to maintain.
+Without stock posting there are no outlets, only the total each product holds.
+"""
+
+import frappe
+from frappe import _
+from frappe.utils import cint, flt
+
+from retail_consignor_management.consignment_dropoff import (
+	get_allowed_warehouses,
+	get_company,
+	get_default_store_warehouse,
+	posting_enabled,
+	resolve_item_code,
+)
+from retail_consignor_management.stock import create_ledger_entry
+
+
+def get_label(warehouse):
+	"""CFM West, for the warehouse CFM West - CGS."""
+	return (frappe.db.get_value("Warehouse", warehouse, "warehouse_name", cache=True) if warehouse else None) or warehouse or ""
+
+
+def get_outlets():
+	if not posting_enabled():
+		return []
+	return [frappe._dict(name=name, label=get_label(name)) for name in get_allowed_warehouses()]
+
+
+def add_outlets(context):
+	"""The outlets to choose from, with the one that fits this person."""
+	context.outlets = get_outlets()
+	context.default_outlet = _get_default(context.outlets)
+
+
+def _get_default(outlets):
+	default = get_default_store_warehouse() if outlets else None
+	return default or (outlets[0].name if len(outlets) == 1 else None)
+
+
+def choose_outlet(outlet=None):
+	"""The outlet of a new entry, or None where outlets are not used."""
+	outlets = get_outlets()
+	if not outlets:
+		return None
+	outlet = outlet or _get_default(outlets)
+	if not outlet:
+		frappe.throw(_("Choose the outlet."))
+	if outlet not in [o.name for o in outlets]:
+		frappe.throw(_("{0} is not one of the outlets.").format(outlet))
+	return outlet
+
+
+def get_holdings(products):
+	"""Return {product: {warehouse: quantity}} for the names of consignor products."""
+	products = list(products)
+	holdings = {name: {} for name in products}
+	if not products or not posting_enabled():
+		return holdings
+	items = {
+		p.item: p.name
+		for p in frappe.get_all("Consignor Product", filters={"name": ["in", products]}, fields=["name", "item"], limit_page_length=0)
+		if p.item
+	}
+	if not items:
+		return holdings
+
+	def add(item, warehouse, qty):
+		held = holdings[items[item]]
+		held[warehouse] = held.get(warehouse, 0) + flt(qty)
+
+	for row in frappe.get_all(
+		"Bin", filters={"item_code": ["in", list(items)]}, fields=["item_code", "warehouse", "actual_qty"], limit_page_length=0
+	):
+		add(row.item_code, row.warehouse, row.actual_qty)
+	# ERPNext moves the stock of a POS Invoice only when the till is closed.
+	still_open = frappe.get_all(
+		"POS Invoice", filters={"docstatus": 1, "consolidated_invoice": ["is", "not set"]}, pluck="name", limit_page_length=0
+	)
+	if still_open:
+		for row in frappe.get_all(
+			"POS Invoice Item",
+			filters={"parent": ["in", still_open], "item_code": ["in", list(items)]},
+			fields=["item_code", "warehouse", "qty", "stock_qty"],
+			limit_page_length=0,
+		):
+			add(row.item_code, row.warehouse, -flt(row.stock_qty or row.qty))
+	return {name: {wh: cint(qty) for wh, qty in held.items() if cint(qty)} for name, held in holdings.items()}
+
+
+def add_holdings(rows):
+	"""Give each product row `held`, its quantity by warehouse."""
+	holdings = get_holdings([row.name for row in rows])
+	for row in rows:
+		row.held = holdings[row.name]
+	return rows
+
+
+def describe(held, total):
+	"""Lines such as {"label": "CFM West", "qty": 4}, with what no outlet has yet at the end."""
+	if not posting_enabled():
+		return []
+	lines = sorted(({"label": get_label(wh), "qty": qty} for wh, qty in held.items()), key=lambda line: line["label"])
+	missing = cint(total) - sum(held.values())
+	if missing > 0:
+		lines.append({"label": _("No outlet yet"), "qty": missing})
+	return lines
+
+
+def add_held_together(held, more):
+	for warehouse, qty in more.items():
+		held[warehouse] = held.get(warehouse, 0) + qty
+	return held
+
+
+def check_available(quantities, outlet):
+	"""Stop when more would leave the outlet than it holds. `quantities` is {product: quantity}."""
+	if not outlet:
+		return
+	holdings = get_holdings(quantities)
+	for product, wanted in quantities.items():
+		held = holdings[product].get(outlet, 0)
+		if wanted > held:
+			frappe.throw(_("{0}: only {1} at {2}, so {3} can't be taken out.").format(product, held, get_label(outlet), wanted))
+
+
+def transfer(quantities, source, target, notes=None):
+	"""Move {product: quantity} from one outlet to another. The consignor's total stays the same."""
+	if source == target:
+		frappe.throw(_("Choose two different outlets."))
+	check_available(quantities, source)
+	company = get_company()
+	entry = frappe.new_doc("Stock Entry")
+	entry.stock_entry_type = entry.purpose = "Material Transfer"
+	entry.company = company
+	entry.remarks = notes
+	for product, qty in quantities.items():
+		entry.append("items", {
+			"item_code": resolve_item_code(frappe.get_doc("Consignor Product", product)),
+			"qty": qty,
+			"s_warehouse": source,
+			"t_warehouse": target,
+			"cost_center": frappe.db.get_value("Company", company, "cost_center"),
+		})
+	entry.flags.ignore_permissions = True
+	entry.insert(ignore_permissions=True)  # the caller checks the role
+	entry.submit()
+	return entry.name
+
+
+def record_transfer(doc, method=None):
+	"""Hook: Stock Entry on_submit and on_cancel. Show transfers in the ledger, also those made in ERPNext."""
+	if doc.purpose != "Material Transfer":
+		return
+	cancelled = doc.docstatus == 2
+	for row in doc.get("items") or []:
+		if not row.s_warehouse or not row.t_warehouse or row.s_warehouse == row.t_warehouse:
+			continue
+		product = frappe.db.get_value(
+			"Consignor Product", {"item": row.item_code}, ["name", "email_id", "product_name"], as_dict=True
+		)
+		if not product or not product.email_id:
+			continue
+		qty = flt(row.get("transfer_qty") or row.qty) * (-1 if cancelled else 1)
+		remarks = f"{product.product_name or product.name}: {get_label(row.s_warehouse)} to {get_label(row.t_warehouse)} · {doc.name}"
+		for outlet, change in ((row.s_warehouse, -qty), (row.t_warehouse, qty)):
+			create_ledger_entry(
+				consignor=product.email_id,
+				entry_type="Transfer",
+				qty=change,
+				reference_doctype="Consignor Product",
+				reference_name=product.name,
+				remarks=f"Cancelled: {remarks}" if cancelled else remarks,
+				posting_date=None if cancelled else doc.posting_date,
+				outlet=outlet,
+			)

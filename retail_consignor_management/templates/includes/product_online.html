@@ -1,0 +1,36 @@
+{# Sell a product on the store's website. Expects `view`. Variants follow their main product. #}
+{% if not view.variant_of and (can_create_product or view.online_url) %}
+<div class="cx-card" id="product-online">
+  <h4>Our website</h4>
+  {% if view.online_url %}<p><a href="{{ view.online_url | e }}" target="_blank" rel="noopener">See this product online</a></p>{% endif %}
+  {% if can_create_product %}
+  <label class="cx-check"><input type="checkbox" id="sell-online"{% if view.can_be_sold_online %} checked{% endif %}> Sell this product on our website too</label>
+  {% endif %}
+  <p class="cx-muted">
+    {%- if view.can_be_sold_online and view.online_url %}It is online now.
+    {%- elif view.can_be_sold_online and view.approval_status == "Approved" %}Our staff will put it online. The link appears here once it is there.
+    {%- elif view.can_be_sold_online %}It can go online once it is approved.
+    {%- elif view.online_url %}Our staff will take it off the website.
+    {%- else %}It is sold in our stores only.{% endif -%}
+  </p>
+  {% if is_manager and (view.online_url or (view.can_be_sold_online and view.approval_status == "Approved")) %}
+  <form id="online-form" class="cx-filters">
+    <label>Address on the website <input name="url" type="url" maxlength="140" placeholder="https://" value="{{ (view.online_url or "") | e }}"></label>
+    <button class="cx-btn" type="submit">Save address</button>
+  </form>
+  <p class="cx-muted">Leave it blank when the product is no longer online.</p>
+  {% endif %}
+</div>
+<script>
+frappe.ready(function(){
+  var product={{ view.name | json }}, box=document.getElementById("sell-online"), form=document.getElementById("online-form");
+  function send(method, args){
+    args.product=product;
+    frappe.call({method:"retail_consignor_management.portal."+method, type:"POST", args:args,
+      callback:function(r){ if(r && r.message) location.reload(); }});
+  }
+  if(box) box.addEventListener("change", function(){ send("set_sell_online", {sell_online:box.checked ? 1 : 0}); });
+  if(form) form.addEventListener("submit", function(e){ e.preventDefault(); send("set_online_url", {url:form.url.value.trim()}); });
+});
+</script>
+{% endif %}

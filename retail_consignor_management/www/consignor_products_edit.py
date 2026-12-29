@@ -18,7 +18,7 @@ def get_context(context):
         "Consignor Product",
         {"name": product_name, "email_id": consignor},
         ["name", "product_name", "product_sku", "sale_price", "product_sell_price",
-         "description", "product_description", "approval_status"],
+         "description", "product_description", "approval_status", "product_image", "has_variants"],
         as_dict=True
     )
 
@@ -27,10 +27,14 @@ def get_context(context):
 
     context.product = product
 
-    # Get photos
-    context.photos = frappe.get_all(
+    # The main picture is on the product; the photo table can list it again.
+    images = [product.product_image] if product.product_image else []
+    images += frappe.get_all(
         "Consignor Product Photo",
-        filters={"parent": product_name},
-        fields=["image", "is_main", "caption"],
-        order_by="is_main desc, idx asc"
+        filters={"parent": product.name, "parenttype": "Consignor Product"},
+        order_by="idx asc",
+        pluck="image",
     )
+    context.photos = [
+        {"image": image, "is_main": image == product.product_image} for image in dict.fromkeys(images) if image
+    ]

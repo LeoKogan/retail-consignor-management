@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "retail_consignor_management"
+MODULE = "Retail Consignor Management"
 
 # DocTypes provided by Frappe and ERPNext that this app links to.
 CORE_DOCTYPES = {
@@ -23,7 +24,7 @@ CORE_DOCTYPES = {
 	"Cost Center", "Supplier", "Customer", "Mode of Payment", "Branch", "Employee",
 }
 STANDARD_ROLES = {"System Manager", "Administrator", "All", "Guest", "Desk User"}
-ALLOWED_FIXTURES = {"Custom Field", "Property Setter", "Notification", "Role"}
+ALLOWED_FIXTURES = {"Custom Field", "Property Setter", "Notification", "Role", "Workspace Link"}
 LAYOUT = {"Section Break", "Column Break", "Tab Break", "HTML", "Button", "Fold", "Heading"}
 
 
@@ -96,7 +97,7 @@ def main():
 			others.append((p, d))
 
 	hooks = load_hooks(APP / "hooks.py")
-	check(hooks.get("required_apps") == ["frappe", "erpnext"], "required_apps must be ['frappe', 'erpnext']")
+	check(hooks.get("required_apps") == ["frappe", "erpnext", "retail_store"], "required_apps must be frappe, erpnext and retail_store")
 
 	registered = {}
 	for spec in hooks.get("fixtures", []):
@@ -106,6 +107,8 @@ def main():
 			for flt in spec.get("filters", []):
 				if len(flt) == 3 and flt[0] == "name" and flt[1] == "in":
 					names.update(flt[2])
+				elif len(flt) == 3 and flt[0] == "name" and flt[1] == "=":
+					names.add(flt[2])
 		registered[dt] = names
 
 	fixtures = []
@@ -128,7 +131,7 @@ def main():
 	for r in fixtures:
 		if r["doctype"] == "Custom Field":
 			custom.setdefault(r["dt"], {})[r["fieldname"]] = r
-			check(r.get("module") == "Consignor", f"custom field {r['name']} module is not Consignor")
+			check(r.get("module") == MODULE, f"custom field {r['name']} module is not {MODULE}")
 			check(r["dt"] in docs or r["dt"] in CORE_DOCTYPES, f"custom field {r['name']} targets unknown DocType {r['dt']}")
 			if r.get("fieldtype") == "Link":
 				check(r.get("options") in docs or r.get("options") in CORE_DOCTYPES,
@@ -148,7 +151,7 @@ def main():
 			roles.update(ast.literal_eval(node.value))
 
 	for name, d in docs.items():
-		check(d.get("module") == "Consignor", f"{name}: module is {d.get('module')}")
+		check(d.get("module") == MODULE, f"{name}: module is {d.get('module')}")
 		fs = [f["fieldname"] for f in d.get("fields", [])]
 		check(len(fs) == len(set(fs)), f"{name}: duplicate fields")
 		if "field_order" in d:
@@ -180,7 +183,7 @@ def main():
 
 	for r in fixtures:
 		if r["doctype"] == "Property Setter":
-			check(r.get("module") == "Consignor", f"property setter {r['name']} module is not Consignor")
+			check(r.get("module") == MODULE, f"property setter {r['name']} module is not {MODULE}")
 			dt = r["doc_type"]
 			check(dt in docs or dt in CORE_DOCTYPES, f"property setter {r['name']}: unknown DocType {dt}")
 			if dt in docs and r.get("field_name"):
@@ -219,16 +222,18 @@ def main():
 				yield from walk_strings(v)
 
 	for key in ("before_install", "before_migrate", "after_install", "after_sync", "after_migrate",
-	            "doc_events", "permission_query_conditions", "has_permission", "update_website_context"):
+	            "doc_events", "permission_query_conditions", "has_permission", "update_website_context",
+	            "scheduler_events", "get_website_user_home_page"):
 		for value in walk_strings(hooks.get(key)):
 			check(resolve(value), f"hooks.py {key}: cannot resolve {value}")
 
 	for dt, path in (hooks.get("doctype_js") or {}).items():
-		check((APP / path).is_file(), f"doctype_js {dt}: missing {path}")
+		for script in [path] if isinstance(path, str) else path:
+			check((APP / script).is_file(), f"doctype_js {dt}: missing {script}")
 	for key in ("web_include_css", "web_include_js", "app_include_css", "app_include_js"):
 		for value in walk_strings(hooks.get(key)):
 			if value.startswith("/assets/retail_consignor_management/"):
-				check((APP / "public" / value[len("/assets/retail_consignor_management/"):]).is_file(), f"{key}: missing {value}")
+				check((APP / "public" / value[len("/assets/retail_consignor_management/"):].split("?")[0]).is_file(), f"{key}: missing {value}")
 
 	def routes(app):
 		out = set()
@@ -282,9 +287,9 @@ def main():
 
 	if args.retail:
 		retail = args.retail.resolve()
-		rhooks = load_hooks(retail / "retail" / "hooks.py")
+		rhooks = load_hooks(retail / "retail_store" / "hooks.py")
 		retail_docs = set()
-		for p in (retail / "retail").rglob("*.json"):
+		for p in (retail / "retail_store").rglob("*.json"):
 			try:
 				d = json.loads(p.read_text(encoding="utf-8"))
 			except Exception:
@@ -293,14 +298,14 @@ def main():
 				retail_docs.add(d["name"])
 		for name in sorted(set(docs) & retail_docs):
 			errors.append(f"DocType {name} is defined by both Consignor and retail")
-		for route in sorted(own_routes & routes(retail / "retail")):
+		for route in sorted(own_routes & routes(retail / "retail_store")):
 			errors.append(f"website route /{route} exists in both apps")
 		r_rules = {r["from_route"] for r in rhooks.get("website_route_rules", [])}
 		for rule in hooks.get("website_route_rules", []):
 			check(rule["from_route"] not in r_rules, f"route rule {rule['from_route']} conflicts with retail")
 		for role in set(hooks.get("role_home_page", {})) & set(rhooks.get("role_home_page", {})):
 			errors.append(f"role_home_page for {role} conflicts with retail")
-		for p in (retail / "retail" / "fixtures").glob("*.json"):
+		for p in (retail / "retail_store" / "fixtures").glob("*.json"):
 			for r in json.loads(p.read_text(encoding="utf-8")):
 				if (r.get("doctype"), r.get("name")) in seen:
 					errors.append(f"fixture {r.get('doctype')} {r.get('name')} also exists in retail")

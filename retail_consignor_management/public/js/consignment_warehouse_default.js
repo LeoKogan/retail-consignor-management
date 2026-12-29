@@ -5,19 +5,6 @@
 function setup_consignment_warehouse(frm, fieldname) {
 	if (!frm.fields_dict[fieldname]) return;
 
-	if (
-		frm.doc.docstatus === 0 &&
-		!frm.is_new() &&
-		(frappe.user.has_role("Consignor Manager") || frappe.user.has_role("System Manager"))
-	) {
-		// Workflow states name a single editing role; managers may edit drafts too.
-		setTimeout(() => {
-			if (frm.doc.docstatus === 0 && frm.perm && frm.perm[0] && frm.perm[0].write) {
-				frm.enable_form();
-			}
-		}, 0);
-	}
-
 	frappe.call({
 		method: "retail_consignor_management.consignment_dropoff.get_warehouse_options",
 		callback(r) {
@@ -30,12 +17,14 @@ function setup_consignment_warehouse(frm, fieldname) {
 		},
 	});
 
-	if (frm.doc.docstatus === 0 && !frm.doc[fieldname] && !frm._consignment_wh_checked) {
+	// Saved drafts are left alone: changing them here would hide the Approve button.
+	// The server fills in a missing warehouse on approval.
+	if (frm.is_new() && !frm.doc[fieldname] && !frm._consignment_wh_checked) {
 		frm._consignment_wh_checked = true;
 		frappe.call({
 			method: "retail_consignor_management.consignment_dropoff.get_default_store_warehouse",
 			callback(r) {
-				if (r && r.message && frm.doc.docstatus === 0 && !frm.doc[fieldname]) {
+				if (r && r.message && frm.is_new() && !frm.doc[fieldname]) {
 					frm.set_value(fieldname, r.message);
 				}
 			},

@@ -1,11 +1,14 @@
 # Copyright (c) 2026, Nardo and contributors
 # Consignor Sales: Consignor Product Sale lines with the consignor's share.
-# Share = qty x unit_price x Store Consignor.consignor_rate / 100 (same field the
-# monthly Create-Vendor-Sales-Reports script uses for the artisan percentage).
+# Share = the amount credited in the consignor ledger when the sale was made. Sales that were
+# never posted there use qty x unit_price x the current rate of the product or its consignor.
 
 import frappe
 from frappe import _
-from frappe.utils import flt, get_first_day, getdate, today
+from frappe.utils import add_days, flt, get_first_day, getdate, today
+
+from retail_consignor_management.consignment_dropoff import _normalise_rate
+from retail_consignor_management.pos_integration import get_sale_remark
 
 # Roles that may see every consignor. Anyone else is limited to their own Store Consignor.
 ALL_CONSIGNOR_ROLES = {"System Manager", "Consignor Manager", "Store Manager", "Sales Associate"}
@@ -44,13 +47,29 @@ def execute(filters=None):
 		conditions.append("cps.outlet_vend_id = %(outlet)s")
 		values["outlet"] = filters.outlet
 	if filters.get("product"):
-		conditions.append("cps.vend_product_id = %(product)s")
+		conditions.append("(cps.vend_product_id = %(product)s or cps.vend_product_id in"
+			" (select name from `tabConsignor Product` where variant_of = %(product)s))")
 		values["product"] = filters.product
 
+	invoice = filters.get("invoice")  # one sale, opened from the ledger
+	if invoice:
+		conditions[0] = "cps.name = %(invoice)s"
+		values["invoice"] = invoice
+		# A sale from the old till has one record for each line of the receipt.
+		sale = frappe.db.get_value(
+			"Consignor Product Sale", invoice, ["sale_receipt_number", "sale_date", "outlet_vend_id"], as_dict=True
+		)
+		if sale and sale.sale_receipt_number and sale.sale_date:
+			conditions[0] = """cps.sale_receipt_number = %(receipt)s and cps.sale_date = %(receipt_date)s
+				and ifnull(cps.outlet_vend_id, '') = %(receipt_outlet)s"""
+			values.update(
+				receipt=sale.sale_receipt_number, receipt_date=sale.sale_date, receipt_outlet=sale.outlet_vend_id or ""
+			)
 	rows = frappe.db.sql(
 		f"""
 		select cps.sale_date, cps.sku, cps.product_name, cps.quantity, cps.unit_price,
 			cps.outlet_vend_id as outlet, cps.consignor_vend_id as consignor,
+			cps.sale_receipt_number as invoice_number,
 			ifnull(sc.consignor_rate, 0) as consignor_rate
 		from `tabConsignor Product Sale` cps
 		left join `tabStore Consignor` sc on sc.name = cps.consignor_vend_id
@@ -61,56 +80,74 @@ def execute(filters=None):
 		as_dict=True,
 	)
 
-	# Submitted ERPNext sales invoices for Items linked to consignor products.
-	inv_conditions = ["si.docstatus = 1", "si.posting_date between %(from_date)s and %(to_date)s"]
+	# Submitted ERPNext sales of Items linked to consignor products. Closing the till merges
+	# POS Invoices into a consolidated Sales Invoice, so that one is left out: the POS Invoices
+	# are there from the moment of sale and keep their own date.
+	if invoice:
+		# Any date, and cancelled ones too: the ledger keeps both the sale and its cancellation.
+		inv_conditions = ["si.docstatus in (1, 2)", "si.name = %(invoice)s"]
+	else:
+		inv_conditions = ["si.docstatus = 1", "si.posting_date between %(from_date)s and %(to_date)s"]
 	if consignor:
 		inv_conditions.append("cp.email_id = %(consignor)s")
 	if filters.get("outlet"):
 		inv_conditions.append("sii.warehouse = %(outlet)s")
 	if filters.get("product"):
-		inv_conditions.append("cp.name = %(product)s")
-	invoice_sql = '''
-		select si.posting_date as sale_date, cp.product_sku as sku, cp.product_name,
-			sii.qty as quantity, sii.net_rate as unit_price,
-			sii.warehouse as outlet, cp.email_id as consignor,
-			ifnull(sc.consignor_rate, 0) as consignor_rate
-		from `tabSales Invoice Item` sii
-		join `tabSales Invoice` si on si.name = sii.parent
-		join `tabConsignor Product` cp on cp.item = sii.item_code
-		left join `tabStore Consignor` sc on sc.name = cp.email_id
-		where ''' + " and ".join(inv_conditions) + '''
-		order by si.posting_date, cp.product_sku
-	'''
-	invoice_rows = frappe.db.sql(invoice_sql, values, as_dict=True)
+		inv_conditions.append("%(product)s in (cp.name, cp.variant_of)")
+	invoice_rows = []
+	for doctype, extra in (("POS Invoice", ""), ("Sales Invoice", " and ifnull(si.is_consolidated, 0) = 0")):
+		invoice_rows += frappe.db.sql(
+			f"""
+			select si.posting_date as sale_date, si.docstatus, cp.product_sku as sku, cp.product_name,
+				sii.qty as quantity, sii.net_rate as unit_price,
+				sii.warehouse as outlet, cp.email_id as consignor,
+				si.name as invoice, si.name as invoice_number, sii.item_code,
+				coalesce(nullif(cp.consignor_rate, 0), nullif(main.consignor_rate, 0), sc.consignor_rate, 0)
+					as consignor_rate
+			from `tab{doctype} Item` sii
+			join `tab{doctype}` si on si.name = sii.parent
+			join `tabConsignor Product` cp on cp.item = sii.item_code
+			left join `tabConsignor Product` main on main.name = cp.variant_of
+			left join `tabStore Consignor` sc on sc.name = cp.email_id
+			where {" and ".join(inv_conditions)}{extra}
+			order by si.posting_date, si.name, sii.idx
+			""",
+			values,
+			as_dict=True,
+		)
+	add_recorded_shares(invoice_rows)
 	rows = sorted(list(rows) + list(invoice_rows), key=lambda r: (str(r.sale_date), str(r.sku or "")))
 
 	data = []
 	for r in rows:
 		amount = flt(r.quantity) * flt(r.unit_price)
 		r.retail_amount = flt(amount, 2)
-		r.consignor_share = flt(amount * flt(r.consignor_rate) / 100, 2)
+		if r.consignor_share is None:
+			r.consignor_rate = _normalise_rate(r.consignor_rate)
+			r.consignor_share = flt(amount * r.consignor_rate / 100, 2)
+		elif not r.consignor_rate and amount:
+			# Entries made before the rate was recorded on them
+			r.consignor_rate = flt(r.consignor_share / amount * 100, 1)
 		data.append(r)
 
 	columns = [
 		{"label": _("Date"), "fieldname": "sale_date", "fieldtype": "Date", "width": 100},
+		{"label": _("Invoice Number"), "fieldname": "invoice_number", "fieldtype": "Data", "width": 150},
 		{"label": _("SKU"), "fieldname": "sku", "fieldtype": "Data", "width": 130},
 		{"label": _("Product"), "fieldname": "product_name", "fieldtype": "Data", "width": 220},
 		{"label": _("Qty"), "fieldname": "quantity", "fieldtype": "Int", "width": 60},
 		{"label": _("Retail Amount"), "fieldname": "retail_amount", "fieldtype": "Currency", "width": 120},
 		{"label": _("Consignor %"), "fieldname": "consignor_rate", "fieldtype": "Percent", "width": 100},
 		{"label": _("Consignor Share"), "fieldname": "consignor_share", "fieldtype": "Currency", "width": 130},
-		{"label": _("Outlet"), "fieldname": "outlet", "fieldtype": "Data", "width": 110},
+		{"label": _("Store"), "fieldname": "outlet", "fieldtype": "Data", "width": 110},
 	]
 	if not allowed:
 		columns.insert(1, {"label": _("Consignor"), "fieldname": "consignor", "fieldtype": "Link", "options": "Store Consignor", "width": 200})
 
-	by_day = {}
-	for r in data:
-		k = str(r.sale_date)
-		by_day[k] = flt(by_day.get(k, 0) + r.retail_amount, 2)
+	labels, amounts = sales_over_time(data, from_date, to_date)
 	chart = {
-		"data": {"labels": list(by_day.keys()), "datasets": [{"name": _("Retail Amount"), "values": list(by_day.values())}]},
-		"type": "bar",
+		"data": {"labels": labels, "datasets": [{"name": _("Retail Amount"), "values": amounts}]},
+		"type": "line",
 	}
 	totals = get_totals(data)
 	summary = [
@@ -121,9 +158,53 @@ def execute(filters=None):
 	return columns, data, None, chart, summary
 
 
+def add_recorded_shares(rows):
+	"""Use the share and rate recorded at the time of sale, so a later rate change leaves past sales alone."""
+	invoices = list({r.invoice for r in rows})
+	if not invoices:
+		return
+	recorded = {}
+	for entry in frappe.get_all(
+		"Consignor Ledger Entry",
+		filters={
+			"entry_type": ["in", ["Sale", "Sale Return"]],
+			"reference_doctype": ["in", ["POS Invoice", "Sales Invoice"]],
+			"reference_name": ["in", invoices],
+		},
+		fields=["reference_name", "consignor", "remarks", "amount", "consignor_rate"],
+		order_by="creation asc",
+		limit_page_length=0,
+	):
+		recorded.setdefault((entry.reference_name, entry.consignor, entry.remarks), []).append(entry)
+	for row in rows:
+		# The remark that pos_integration writes for each invoice line
+		entries = recorded.get((row.invoice, row.consignor, get_sale_remark(row.item_code, flt(row.quantity))))
+		if entries:
+			entry = entries.pop(0)
+			row.consignor_share, row.consignor_rate = flt(entry.amount, 2), flt(entry.consignor_rate)
+
+
 def get_totals(data):
 	return {
 		"quantity": sum(int(flt(r.quantity)) for r in data),
 		"retail_amount": flt(sum(r.retail_amount for r in data), 2),
 		"consignor_share": flt(sum(r.consignor_share for r in data), 2),
 	}
+
+
+# Longer date ranges are drawn by month instead of by day.
+MAX_DAILY_POINTS = 92
+
+
+def sales_over_time(data, from_date, to_date):
+	"""Retail amount for every day or month in the range. Periods without sales are zero, not left out."""
+	from_date, to_date = getdate(from_date), getdate(to_date)
+	length = 10 if (to_date - from_date).days < MAX_DAILY_POINTS else 7
+	amounts, day = {}, from_date
+	while day <= to_date:
+		amounts[str(day)[:length]] = 0
+		day = getdate(add_days(day, 1))
+	for row in data:
+		period = str(row.sale_date)[:length]
+		amounts[period] = flt(amounts.get(period, 0) + row.retail_amount, 2)
+	return list(amounts), list(amounts.values())

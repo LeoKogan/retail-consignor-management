@@ -10,7 +10,7 @@ frappe.ui.form.on("Store Consignor", {
                     {fieldname: "send_welcome", fieldtype: "Check", label: "Send welcome / password email", default: 1}
                 ], function(values) {
                     frappe.call({
-                        method: "consignor.portal.create_portal_user",
+                        method: "retail_consignor_management.portal.create_portal_user",
                         args: {
                             store_consignor: frm.doc.name,
                             email: values.email,

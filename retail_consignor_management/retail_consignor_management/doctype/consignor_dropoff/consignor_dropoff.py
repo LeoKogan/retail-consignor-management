@@ -17,16 +17,25 @@ def _pairs(rows, key):
 	return [(r.get(key), cint(r.get("quantity"))) for r in (rows or [])]
 
 
+def _initial_workflow_state(doctype):
+	from frappe.model.workflow import get_workflow, get_workflow_name
+
+	if not get_workflow_name(doctype):
+		return None
+	return get_workflow(doctype).states[0].state
+
+
 class ConsignorDropoff(Document):
 	def validate(self):
 		self._sync_items()
 		self._validate_products()
 		if self.docstatus == 0:
-			# Sync status with workflow_state for drafts
-			if self.workflow_state == "Received":
-				self.status = "Received"
-			elif self.workflow_state == "Processing":
-				self.status = "Processing"
+			# Frappe sets the first workflow state after validate, so set it here
+			# to keep status and workflow_state equal from the first save.
+			if not self.get("workflow_state"):
+				self.workflow_state = _initial_workflow_state(self.doctype)
+			if self.workflow_state in ("Received", "Processing"):
+				self.status = self.workflow_state
 			elif self.status not in ("Pending", "Received", "Processing"):
 				self.status = "Pending"
 		if self.is_new() or self.docstatus == 1 and self.workflow_state != "Rejected":
@@ -93,19 +102,21 @@ class ConsignorDropoff(Document):
 	def _validate_products(self):
 		for row in self.items_section or []:
 			if cint(row.quantity) < 0:
-				frappe.throw(_("Drop-off quantity cannot be negative."))
+				frappe.throw(_("Stock drop-off quantity cannot be negative."))
 			if not row.product:
 				continue
 			prod = frappe.db.get_value(
 				"Consignor Product",
 				row.product,
-				["email_id", "approval_status", "product_name"],
+				["email_id", "approval_status", "product_name", "has_variants"],
 				as_dict=True,
 			)
 			if not prod:
 				frappe.throw(_("Product {0} not found").format(row.product))
 			if prod.email_id != self.consignor:
 				frappe.throw(_("Product {0} does not belong to this consignor").format(row.product))
+			if prod.has_variants:
+				frappe.throw(_("{0} has variants. Choose one of its variants instead.").format(row.product))
 			if (prod.approval_status or "") != "Approved":
 				frappe.throw(
 					_("Only Approved products can be dropped off. {0} is {1}.").format(

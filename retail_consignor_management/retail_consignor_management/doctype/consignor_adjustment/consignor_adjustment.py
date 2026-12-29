@@ -3,14 +3,19 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint
 
-from retail_consignor_management.stock import adjust_product_stock, create_ledger_entry, reverse_portal_stock
+from retail_consignor_management.stock import (
+	adjust_product_stock,
+	create_ledger_entry,
+	is_historical,
+	reverse_portal_stock,
+)
 
 
 class ConsignorAdjustment(Document):
 	def validate(self):
 		for row in self.products or []:
 			if cint(row.quantity) <= 0:
-				frappe.throw(_("Return quantity must be greater than zero."))
+				frappe.throw(_("Stock return quantity must be greater than zero."))
 			owner = frappe.db.get_value("Consignor Product", row.product_name, "email_id")
 			if owner != self.consignor:
 				frappe.throw(
@@ -24,6 +29,8 @@ class ConsignorAdjustment(Document):
 		self.status = "Approved"
 
 	def on_submit(self):
+		if is_historical(self):
+			return
 		total = 0
 		for row in self.products or []:
 			qty = cint(row.quantity)
@@ -36,8 +43,9 @@ class ConsignorAdjustment(Document):
 			amount=0,
 			reference_doctype=self.doctype,
 			reference_name=self.name,
-			remarks="Return to consignor approved",
+			remarks="Stock return approved",
 			posting_date=self.date,
+			outlet=self.get("custom_source_warehouse"),
 		)
 
 	def on_cancel(self):

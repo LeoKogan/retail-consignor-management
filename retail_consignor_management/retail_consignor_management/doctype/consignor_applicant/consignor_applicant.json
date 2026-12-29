@@ -223,7 +223,7 @@
    "fieldname": "payment_method",
    "fieldtype": "Select",
    "label": "Payment method",
-   "options": "e-transfer\nEFT\nStore Credit\nCredit Card",
+   "options": "e-transfer\nEFT\nCash\nStore Credit\nCredit Card",
    "reqd": 1,
    "sort_options": 1
   },
@@ -308,7 +308,7 @@
  "icon": "fa fa-user-plus",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-27 20:40:00.000000",
+ "modified": "2026-12-28 23:50:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Applicant",

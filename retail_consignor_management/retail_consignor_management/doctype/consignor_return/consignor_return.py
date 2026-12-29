@@ -3,10 +3,10 @@
 
 import frappe
 from frappe import _
-from frappe import _
 from frappe.model.document import Document
+from frappe.utils import cint
 
-from retail_consignor_management.stock import apply_return_stock
+from retail_consignor_management.stock import is_historical
 from retail_consignor_management.permissions import is_staff
 
 
@@ -16,19 +16,19 @@ class ConsignorReturn(Document):
 		prev = self.get_doc_before_save()
 		if prev and prev.status in ("Approved", "Rejected", "Cancelled"):
 			if self.status != prev.status or self.get("consignor_adjustment") != prev.get("consignor_adjustment"):
-				frappe.throw(_("This return is already {0}.").format(_(prev.status)))
-		if self.is_new() and not is_staff() and self.status not in ("Draft", "Pending Consignor Approval"):
-			frappe.throw(_("A new return must be pending approval."))
+				frappe.throw(_("This stock return is already {0}.").format(_(prev.status)))
+		if self.is_new() and not is_staff() and self.status not in ("Draft", "Pending Approval"):
+			frappe.throw(_("A new stock return must be pending approval."))
 
 	def before_insert(self):
 		if is_staff() and self.status == "Draft":
-			self.status = "Pending Consignor Approval"
+			self.status = "Pending Approval"
 
 	def on_update(self):
 		prev = self.get_doc_before_save()
 		prev_status = prev.status if prev else None
 		if self.status == "Approved" and prev_status != "Approved":
-			if not self.flags.get("stock_applied"):
+			if not self.flags.get("stock_applied") and not is_historical(self):
 				self.flags.stock_applied = True
 				self._create_adjustment()
 
@@ -64,14 +64,18 @@ class ConsignorReturn(Document):
 		for row in self.items or []:
 			if not row.product:
 				continue
+			if cint(row.qty) <= 0:
+				frappe.throw(_("Stock return quantity must be greater than zero."))
 			prod = frappe.db.get_value(
 				"Consignor Product",
 				row.product,
-				["email_id", "product_name"],
+				["email_id", "product_name", "has_variants"],
 				as_dict=True,
 			)
 			if not prod:
 				frappe.throw(_("Product {0} not found").format(row.product))
 			if prod.email_id != self.consignor:
 				frappe.throw(_("Product {0} does not belong to this consignor").format(row.product))
+			if prod.has_variants:
+				frappe.throw(_("{0} has variants. Choose one of its variants instead.").format(row.product))
 			row.product_name = prod.product_name or row.product_name

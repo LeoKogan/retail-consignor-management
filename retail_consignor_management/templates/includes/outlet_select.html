@@ -1,0 +1,29 @@
+{# Choose the outlet of an order. Expects `outlets`, `default_outlet` and `outlet_label`. #}
+{% if outlets %}
+<label for="cx-outlet">{{ outlet_label or "Outlet" }}</label>
+<select id="cx-outlet" required>
+  {% if not default_outlet %}<option value="">Choose an outlet</option>{% endif %}
+  {% for o in outlets %}<option value="{{ o.name | e }}"{% if o.name == default_outlet %} selected{% endif %}>{{ o.label | e }}</option>{% endfor %}
+</select>
+{% endif %}
+<script>
+function cxOutlet(){ var select=document.getElementById("cx-outlet"); return select ? select.value : ""; }
+// What a product holds at the chosen outlet, or in total where outlets are not used.
+function cxHeld(p){
+  if(!document.getElementById("cx-outlet")) return Number(p.qty_on_hand||0);
+  return (p.held||{})[cxOutlet()]||0;
+}
+// Another outlet holds other quantities, so show the products again with theirs.
+function cxRefreshOnOutlet(table, optionsHtml, onLine){
+  var select=document.getElementById("cx-outlet");
+  if(!select) return;
+  select.addEventListener("change", function(){
+    document.querySelectorAll(table+" tbody tr").forEach(function(tr){
+      var line=tr.querySelector(".line-product"), product=line.value;
+      line.innerHTML=optionsHtml();
+      line.value=product;
+      if(onLine) onLine(tr, product);
+    });
+  });
+}
+</script>

@@ -1,7 +1,10 @@
 """Scheduled tasks for Retail Consignor Management."""
 
 import frappe
-from frappe.utils import getdate, date_diff, today, add_days
+from frappe.utils import cint, getdate, date_diff, today
+
+from retail_consignor_management.outlets import get_holdings
+from retail_consignor_management.pricing import MANUAL, end_expired_manual_prices, sync_item_price
 
 
 def process_consignment_pricing():
@@ -13,6 +16,7 @@ def process_consignment_pricing():
 	- Updates expiry status and sends notifications
 	"""
 	settings = frappe.get_single("Consignor Settings")
+	end_expired_manual_prices()
 
 	products = frappe.get_all(
 		"Consignor Product",
@@ -23,7 +27,7 @@ def process_consignment_pricing():
 		},
 		fields=["name", "email_id", "product_name", "original_price", "product_sell_price",
 				"dropoff_date", "expiry_date", "days_on_floor", "discount_percent",
-				"expiry_status", "expiry_notified", "discount_tier_applied"],
+				"expiry_status", "expiry_notified", "discount_tier_applied", "qty_on_hand", "item"],
 	)
 
 	discount_tiers = []
@@ -60,15 +64,17 @@ def update_product_pricing_and_expiry(product, settings, discount_tiers, today_d
 	if days != product.days_on_floor:
 		updates["days_on_floor"] = days
 
+	expired = False
+
 	# Check expiry
 	if product.expiry_date:
 		expiry = getdate(product.expiry_date)
 		days_until_expiry = date_diff(expiry, today_date)
 
 		if days_until_expiry < 0:
+			expired = True
 			if product.expiry_status != "Expired":
-				updates["expiry_status"] = "Expired"
-				handle_expiry_action(product, settings)
+				updates["expiry_status"] = handle_expiry_action(product, settings) or "Expired"
 		elif days_until_expiry <= settings.expiry_warning_days:
 			if product.expiry_status != "Expiring Soon":
 				updates["expiry_status"] = "Expiring Soon"
@@ -79,8 +85,9 @@ def update_product_pricing_and_expiry(product, settings, discount_tiers, today_d
 			if product.expiry_status != "Active":
 				updates["expiry_status"] = "Active"
 
-	# Apply tiered discount
-	if discount_tiers and product.original_price:
+	# Apply tiered discount, unless a manager set the price
+	is_manual = product.get("discount_tier_applied") == MANUAL
+	if not expired and not is_manual and discount_tiers and product.original_price:
 		applicable_tier = None
 		for tier in discount_tiers:
 			if days >= tier.days_on_floor:
@@ -102,18 +109,21 @@ def update_product_pricing_and_expiry(product, settings, discount_tiers, today_d
 
 	if updates:
 		frappe.db.set_value("Consignor Product", product.name, updates)
+		if "product_sell_price" in updates:
+			sync_item_price(product.get("item"), updates["product_sell_price"])
 
 
 def handle_expiry_action(product, settings):
-	"""Handle expired product based on settings."""
+	"""Handle expired product based on settings. Return its final status, if not Expired."""
 	action = settings.expiry_action
 
 	if action == "Notify Only":
 		send_expiry_notification(product)
 	elif action == "Auto Return":
-		create_auto_return(product)
+		return create_auto_return(product)
 	elif action == "Auto Donate":
 		mark_as_donated(product, settings.donation_discount_percent)
+		return "Donated"
 	elif action == "Auto Discount":
 		apply_final_discount(product, settings.donation_discount_percent)
 
@@ -185,21 +195,28 @@ def send_discount_notification(product, discount_percent, new_price):
 
 
 def create_auto_return(product):
-	"""Create a return request for expired product."""
-	return_doc = frappe.get_doc({
-		"doctype": "Consignor Return",
-		"consignor": product.email_id,
-		"return_reason": "Consignment Period Expired",
-		"status": "Pending Pickup",
-		"items": [{
-			"product": product.name,
-			"product_name": product.product_name,
-			"quantity": 1,
-		}],
-	})
-	return_doc.insert(ignore_permissions=True)
-
-	frappe.db.set_value("Consignor Product", product.name, "expiry_status", "Returned")
+	"""Create a return for the stock on hand, for the consignor to approve."""
+	qty = cint(product.qty_on_hand)
+	if qty <= 0:
+		return None
+	# One return for each outlet that holds the product.
+	held = {outlet: at for outlet, at in get_holdings([product.name])[product.name].items() if at > 0}
+	for outlet, at_outlet in (held or {None: qty}).items():
+		frappe.get_doc({
+			"doctype": "Consignor Return",
+			"naming_series": "RET-.YYYY.-",
+			"consignor": product.email_id,
+			"return_date": today(),
+			"return_warehouse": outlet,
+			"status": "Pending Approval",
+			"items": [{
+				"product": product.name,
+				"product_name": product.product_name,
+				"qty": at_outlet,
+				"reason": "Consignment Period Expired",
+			}],
+		}).insert(ignore_permissions=True)
+	return "Returned"
 
 
 def mark_as_donated(product, final_discount_percent):
@@ -220,3 +237,4 @@ def apply_final_discount(product, final_discount_percent):
 			"discount_percent": final_discount_percent,
 			"discount_tier_applied": f"Final - {int(final_discount_percent)}%",
 		})
+		sync_item_price(product.get("item"), new_price)

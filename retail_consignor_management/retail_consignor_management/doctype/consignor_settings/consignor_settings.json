@@ -17,11 +17,11 @@
    "label": "Post ERPNext Stock Entries",
    "fieldtype": "Check",
    "default": "0",
-   "description": "When enabled, approved drop-offs create Material Receipts and approved returns create Material Issues."
+   "description": "When enabled, approved stock drop-offs create Material Receipts and approved stock returns create Material Issues."
   },
   {
    "fieldname": "default_warehouse",
-   "label": "Default Consignment Warehouse",
+   "label": "Default Outlet",
    "fieldtype": "Link",
    "options": "Warehouse"
   },
@@ -33,11 +33,20 @@
    "description": "Liability account. Leave empty to use or create Consignment Stock Clearing for the selected company."
   },
   {
+   "fieldname": "outlet_warehouse_group",
+   "label": "Outlet Warehouse Group",
+   "fieldtype": "Link",
+   "options": "Warehouse",
+   "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",1]]",
+   "description": "Every enabled warehouse under this group is an outlet, so a new store only has to be added to the group."
+  },
+  {
    "fieldname": "allowed_warehouses",
-   "label": "Allowed Warehouses",
+   "label": "Outlets",
    "fieldtype": "Table",
    "options": "Consignor Settings Warehouse",
-   "description": "Optional. If empty, every enabled non-group warehouse of the company can be used."
+   "description": "Used when there is no Outlet Warehouse Group. The stores that hold consignment products. If both are empty, the warehouses under a group named Retail are the outlets, or every enabled warehouse of the company when there is no such group.",
+   "depends_on": "eval:!doc.outlet_warehouse_group"
   },
   {
    "fieldname": "pricing_section",
@@ -138,8 +147,8 @@
    "fieldname": "minimum_payout_amount",
    "label": "Minimum Payout Amount",
    "fieldtype": "Currency",
-   "default": "25",
-   "description": "Minimum balance required before payout can be requested"
+   "default": "0",
+   "description": "Shown to consignors, and where a new batch payout starts. Zero means no minimum."
   },
   {
    "fieldname": "auto_payout_threshold",
@@ -184,6 +193,7 @@
   "enable_stock_posting",
   "default_warehouse",
   "clearing_account",
+  "outlet_warehouse_group",
   "allowed_warehouses",
   "pricing_section",
   "enable_tiered_discounts",
@@ -203,6 +213,6 @@
   "minimum_payout_amount",
   "auto_payout_threshold"
  ],
- "modified": "2026-12-28 00:00:00.000000",
+ "modified": "2026-12-29 01:00:00.000000",
  "icon": "fa fa-cog"
 }

@@ -15,12 +15,20 @@ ROLES = {
 
 
 def ensure_roles():
-	"""Create missing roles before DocTypes are synced. Preserve existing roles."""
+	"""Create missing roles before DocTypes are synced, and keep consignors out of Desk.
+
+	Frappe makes anyone with a Desk role a System User, so one ticked box on a
+	consignor role would open Desk to every consignor. Other roles are left as they are.
+	"""
 	for role, desk_access in ROLES.items():
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc(
 				{"doctype": "Role", "role_name": role, "desk_access": desk_access}
 			).insert(ignore_permissions=True)
+		elif not desk_access and frappe.db.get_value("Role", role, "desk_access"):
+			doc = frappe.get_doc("Role", role)
+			doc.desk_access = 0
+			doc.save(ignore_permissions=True)  # also updates the users who have it
 
 
 def ensure_consignor_role():
@@ -32,7 +40,17 @@ def before_install():
 
 
 def before_migrate():
+	check_retail_store()
 	ensure_roles()
+
+
+def check_retail_store():
+	"""Frappe installs required apps only with a new install, so an older site can lack Retail Store."""
+	if "retail_store" not in frappe.get_installed_apps():
+		frappe.throw(
+			"Retail Consignor Management now needs the Retail Store app. Back up the site, install hrms "
+			"and retail_store on it, then run migrate again. Nothing was changed by this app."
+		)
 
 
 def after_install():

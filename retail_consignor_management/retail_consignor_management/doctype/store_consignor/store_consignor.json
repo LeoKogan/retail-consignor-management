@@ -38,11 +38,12 @@
   "bank_institution_number",
   "bank_transit_number",
   "column_break_hjbd",
-  "store_credit",
   "gst",
   "gst_number",
   "section_break_dggg",
   "account_balance",
+  "store_credit",
+  "customer",
   "transaction_log",
   "tab_break_mlyg",
   "internal_notes",
@@ -104,7 +105,7 @@
    "fieldname": "payment_method",
    "fieldtype": "Select",
    "label": "Payment Method",
-   "options": "e-transfer\nEFT\nStore Credit\nCredit Card",
+   "options": "e-transfer\nEFT\nCash\nStore Credit\nCredit Card",
    "reqd": 1
   },
   {
@@ -297,13 +298,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "store_credit",
-   "fieldtype": "Currency",
-   "label": "Consignor Store Credit",
-   "non_negative": 1,
-   "precision": "2"
-  },
-  {
    "default": "no",
    "fieldname": "gst",
    "fieldtype": "Select",
@@ -328,6 +322,25 @@
    "fieldtype": "Currency",
    "label": "Account Balance",
    "precision": "2"
+  },
+  {
+   "fieldname": "store_credit",
+   "fieldtype": "Currency",
+   "label": "Store Credit Balance",
+   "description": "What the consignor can spend at the till. A payout as store credit adds to it, with the bonus from Consignor Settings. To change it by hand, open the customer and use the Store Credit menu.",
+   "no_copy": 1,
+   "non_negative": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Customer",
+   "description": "Holds the store credit, and is who to choose at the till when the consignor pays with it. Found by email or created with the first payout as store credit.",
+   "no_copy": 1,
+   "options": "Customer",
+   "unique": 1
   },
   {
    "description": "Consignor Transaction Log\n",
@@ -400,7 +413,8 @@
   {
    "fieldname": "contract",
    "fieldtype": "Attach",
-   "label": "Contract"
+   "label": "Signed Contract",
+   "description": "Kept private. The consignor can download it from their Details page."
   },
   {
    "fieldname": "consignor_stock_value",
@@ -490,7 +504,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 19:30:00.000000",
+ "modified": "2026-12-29 00:45:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Store Consignor",
@@ -538,6 +552,14 @@
    "report": 1,
    "role": "Consignor",
    "write": 1
+  },
+  {
+   "role": "Store Manager",
+   "select": 1
+  },
+  {
+   "role": "Store Associate",
+   "select": 1
   }
  ],
  "row_format": "Dynamic",

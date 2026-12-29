@@ -4,13 +4,20 @@ Frappe is replaced by a small in-memory fake; no site or database is needed.
 All records below exist only in memory during the tests.
 """
 
+import configparser
+import datetime
 import html
 import importlib
+import io
 import json
+import re
+import shutil
+import subprocess
 import sys
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -53,6 +60,11 @@ class Store:
 		self.rows.setdefault(doctype, []).append(doc)
 		return doc
 
+	def move_stock(self, item, warehouse, qty):
+		bins = self.find("Bin", {"item_code": item, "warehouse": warehouse})
+		stock = bins[0] if bins else self.add("Bin", item_code=item, warehouse=warehouse, actual_qty=0)
+		stock.actual_qty += qty
+
 	def find(self, doctype, filters=None):
 		rows = self.rows.get(doctype, [])
 		if filters is None:
@@ -69,6 +81,10 @@ def matches(actual, expected):
 			return actual in value
 		if op == "!=":
 			return actual != value
+		if op == "is":
+			return bool(actual) == (value == "set")
+		if op == ">":
+			return actual is not None and actual > value
 		if op == "<":
 			return actual is not None and actual < value
 		raise AssertionError(f"Unsupported operator {op}")
@@ -98,6 +114,9 @@ class Doc(D):
 		row = D(value)
 		self[key].append(row)
 		return row
+
+	def get_doc_before_save(self):
+		return self.get("_before")
 
 	def db_set(self, key, value, update_modified=True):
 		self[key] = value
@@ -129,6 +148,11 @@ class Doc(D):
 
 	def submit(self):
 		self.docstatus = 1
+		if self.doctype == "Stock Entry":
+			for line in self["items"]:
+				for field, sign in (("t_warehouse", 1), ("s_warehouse", -1)):
+					if line.get(field):
+						self._store.move_stock(line.item_code, line[field], sign * line.qty)
 		if self.doctype == "Consignor Adjustment":
 			from retail_consignor_management.retail_consignor_management.doctype.consignor_adjustment.consignor_adjustment import ConsignorAdjustment
 			from retail_consignor_management.consignment_dropoff import post_adjustment_stock
@@ -152,7 +176,7 @@ class DB:
 	def get_single_value(self, doctype, field):
 		return self.s.singles.get((doctype, field))
 
-	def get_value(self, doctype, filters, field="name", as_dict=False):
+	def get_value(self, doctype, filters, field="name", as_dict=False, for_update=False, order_by=None, cache=False):
 		rows = self.s.find(doctype, filters)
 		if not rows:
 			return None
@@ -174,8 +198,10 @@ class DB:
 
 def make_frappe():
 	f = types.ModuleType("frappe")
+	f._dict = D
 	f.ValidationError = ValidationError
 	f.PermissionError = PermissionError_
+	f.DoesNotExistError = type("DoesNotExistError", (Exception,), {})
 	f.Redirect = type("Redirect", (Exception,), {})
 
 	def throw(message, exc=ValidationError, **kwargs):
@@ -200,6 +226,7 @@ def make_frappe():
 		return lambda fn: fn
 
 	f.throw = throw
+	f.parse_json = lambda value: json.loads(value) if isinstance(value, str) and value else value
 	f._ = lambda text: text
 	f.bold = lambda text: text
 	f.whitelist = whitelist
@@ -217,6 +244,11 @@ def make_frappe():
 	utils.nowdate = lambda: "2027-02-01"
 	utils.today = utils.nowdate
 	utils.escape_html = html.escape
+	utils.cstr = lambda value: "" if value is None else str(value)
+	utils.getdate = lambda value: datetime.date.fromisoformat(str(value))
+	utils.add_days = lambda value, days: utils.getdate(value) + datetime.timedelta(days=days)
+	utils.get_first_day = lambda value: utils.getdate(value).replace(day=1)
+	utils.date_diff = lambda a, b: (utils.getdate(a) - utils.getdate(b)).days
 	f.utils = utils
 
 	modules = {"frappe": f, "frappe.utils": utils}
@@ -228,6 +260,7 @@ def make_frappe():
 		"frappe.permissions",
 		"frappe.model",
 		"frappe.model.document",
+		"frappe.model.workflow",
 	):
 		modules[name] = types.ModuleType(name)
 
@@ -239,6 +272,9 @@ def make_frappe():
 	)
 	modules["frappe.permissions"].update_permission_property = lambda *args: None
 	modules["frappe.model.document"].Document = Doc
+	modules["frappe.utils"].strip_html = lambda text: re.sub(r"<[^>]*>", "", text)
+	modules["frappe.model.workflow"].get_workflow_name = lambda dt: f.db.exists("Workflow", {"document_type": dt})
+	modules["frappe.model.workflow"].get_workflow = lambda dt: f.store.find("Workflow", {"document_type": dt})[0]
 
 	def get_all(doctype, filters=None, fields=None, pluck=None, order_by=None, limit_page_length=None, **kwargs):
 		rows = f.store.find(doctype, filters)
@@ -269,6 +305,7 @@ def make_frappe():
 		f.store = Store()
 		f.db = DB(f.store)
 		f.conf = D()
+		f.flags = D()
 		f.session = D(user="staff@example.com")
 		f.form_dict = D()
 		f.user_roles = ["Consignor Manager"]
@@ -302,6 +339,10 @@ class OfflineTest(unittest.TestCase):
 			"retail_consignor_management.retail_consignor_management.doctype.consignor_dropoff.consignor_dropoff"
 		)
 		cls.stock = importlib.import_module("retail_consignor_management.stock")
+		cls.pos = importlib.import_module("retail_consignor_management.pos_integration")
+		cls.tasks = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.scheduled_tasks"
+		)
 
 	@staticmethod
 	def _clear_app():
@@ -355,6 +396,8 @@ class OfflineTest(unittest.TestCase):
 			quantity_in_stock=stock,
 		)
 		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 1
+		if stock:
+			self.s.move_stock("SKU-1", wh, stock)
 		return wh
 
 	def dropoff(self, wh, state="Approved"):
@@ -387,7 +430,7 @@ class InstallTests(OfflineTest):
 		roles = [r.name for r in self.s.find("Role")]
 		self.assertEqual(sorted(roles), sorted(self.install.ROLES))
 		self.assertEqual(len(self.s.find("Workflow")), 2)
-		self.assertEqual(len(self.s.find("Custom DocPerm")), 2)
+		self.assertEqual(len(self.s.find("Custom DocPerm")), 9)
 		for dt in ("Company", "User", "Store Consignor", "Consignor Product", "Account", "Has Role"):
 			self.assertEqual(self.s.find(dt), [], dt)
 		self.assertEqual(self.s.find("Role", "Consignor")[0].desk_access, 0)
@@ -477,6 +520,1494 @@ class ResolutionTests(OfflineTest):
 		self.assertIsNone(self.drop.get_default_store_warehouse())
 
 
+class DropoffFixTests(OfflineTest):
+	def new_dropoff(self):
+		self.consignment()
+		doc = self.dropoffs.ConsignorDropoff(
+			self.s,
+			doctype="Consignor Dropoff",
+			consignor="artist@example.com",
+			status="Pending",
+			items_section=[D(product="SKU-1", quantity=1)],
+		)
+		doc.get_doc_before_save = lambda: None
+		doc.is_new = lambda: True
+		return doc
+
+	def test_new_dropoff_status_matches_first_workflow_state(self):
+		doc = self.new_dropoff()
+		self.drop.ensure_workflows()
+		doc.validate()
+		self.assertEqual((doc.workflow_state, doc.status), ("Received", "Received"))
+
+	def test_new_dropoff_without_workflow_stays_pending(self):
+		doc = self.new_dropoff()
+		doc.validate()
+		self.assertEqual(doc.status, "Pending")
+
+	def test_approval_fills_in_the_missing_warehouse(self):
+		wh = self.consignment()
+		doc = self.dropoff(None)
+		doc.docstatus = 1
+		self.drop.set_default_dropoff_warehouse(doc)
+		self.assertIsNone(doc.custom_target_warehouse)
+		doc._action = "submit"
+		self.drop.set_default_dropoff_warehouse(doc)
+		self.assertEqual(doc.custom_target_warehouse, wh)
+
+	def test_only_consignor_managers_approve_returns(self):
+		self.drop.ensure_workflows()
+		roles = {w.name: {t.allowed for t in w.transitions} for w in self.s.find("Workflow")}
+		self.assertEqual(roles["Consignor Dropoff Workflow"], set(self.drop.APPROVER_ROLES))
+		self.assertEqual(roles["Consignor Return Workflow"], {"Consignor Manager", "System Manager"})
+
+	def test_patch_removes_store_roles_from_the_return_workflow(self):
+		self.drop.ensure_workflows()
+		workflow = self.s.find("Workflow", "Consignor Return Workflow")[0]
+		expected = self.drop._workflow_roles(workflow)
+		workflow.append("states", {**workflow.states[0], "allow_edit": "Store Associate"})
+		workflow.append("transitions", {**workflow.transitions[0], "allowed": "Store Manager"})
+		with mock.patch.object(Doc, "save", lambda doc, ignore_permissions=False: None, create=True):
+			self.drop.update_workflow_roles()
+		self.assertEqual(self.drop._workflow_roles(workflow), expected)
+
+	def test_patch_puts_the_starting_state_first(self):
+		self.drop.ensure_workflows()
+		workflow = self.s.find("Workflow", "Consignor Return Workflow")[0]
+		workflow.states.append(workflow.states.pop(0))  # Approved, Cancelled, Prepared
+		saves = []
+		with mock.patch.object(Doc, "save", lambda doc, ignore_permissions=False: saves.append(1), create=True):
+			self.drop.update_workflow_roles()
+		self.assertEqual([(s.state, s.idx) for s in workflow.states], [("Prepared", 1), ("Approved", 2), ("Cancelled", 3)])
+		self.assertEqual(saves, [1])
+
+	def test_patch_adds_store_manager_to_existing_workflow_once(self):
+		self.drop.ensure_workflows()
+		workflow = self.s.find("Workflow", "Consignor Dropoff Workflow")[0]
+		total = len(workflow.transitions)
+		rows = len(workflow.states)
+		workflow.transitions = [t for t in workflow.transitions if t.allowed != "Store Manager"]
+		workflow.states = [s for s in workflow.states if s.state != "Received" or s.allow_edit == "Store Associate"]
+		saves = []
+		save = lambda doc, ignore_permissions=False: saves.append(doc.name)
+		with mock.patch.object(Doc, "save", save, create=True):
+			self.drop.update_workflow_roles()
+			self.drop.update_workflow_roles()
+		self.assertEqual((len(workflow.transitions), len(workflow.states)), (total, rows))
+		self.assertEqual(saves, ["Consignor Dropoff Workflow"])
+
+
+class PackagingTests(OfflineTest):
+	def test_patches_file_has_both_sections_frappe_requires(self):
+		parser = configparser.ConfigParser(allow_no_value=True, delimiters="\n")
+		parser.optionxform = str
+		parser.read(ROOT / "retail_consignor_management" / "patches.txt")
+		self.assertEqual(parser.sections(), ["pre_model_sync", "post_model_sync"])
+		for section in parser.sections():
+			for path in parser[section]:
+				self.assertTrue(callable(importlib.import_module(path).execute))
+
+	def test_sidebar_finds_the_app_doctypes(self):
+		sidebar = importlib.import_module("retail_consignor_management.sidebar")
+		module = (ROOT / "retail_consignor_management" / "modules.txt").read_text().strip()
+		self.s.add("DocType", name="Consignor Dropoff", module=module, istable=0)
+		self.assertEqual(sidebar.get_consignor_doctypes(), ["Consignor Dropoff"])
+
+
+class MenuTests(unittest.TestCase):
+	def test_every_portal_page_shows_the_menu(self):
+		for page in (ROOT / "retail_consignor_management" / "www").rglob("*.html"):
+			text = page.read_text(encoding="utf-8")
+			if "cx-wrap" in text or "consignor_picker" in text:
+				self.assertIn("includes/portal_nav.html", text, page.name)
+
+	def test_desk_sidebar_lists_every_top_level_doctype(self):
+		module = ROOT / "retail_consignor_management" / "retail_consignor_management"
+		sidebar = json.loads((module / "sidebar" / "consignment" / "consignment.json").read_text())
+		listed = {i["link_to"] for i in sidebar["items"] if i.get("link_type") == "DocType" and i.get("link_to")}
+		docs = [json.loads(p.read_text()) for p in (module / "doctype").glob("*/*.json")]
+		self.assertEqual(listed, {d["name"] for d in docs if not d.get("istable")})
+
+
+class PageScriptTests(unittest.TestCase):
+	@unittest.skipUnless(shutil.which("node"), "node is not installed")
+	def test_page_scripts_parse(self):
+		app = ROOT / "retail_consignor_management"
+		for page in [*(app / "www").rglob("*.html"), *(app / "templates").rglob("*.html")]:
+			for script in re.findall(r"<script>(.*?)</script>", page.read_text(encoding="utf-8"), re.S):
+				source = re.sub(r"\{\{.*?\}\}", "0", re.sub(r"\{%.*?%\}", "", script, flags=re.S), flags=re.S)
+				result = subprocess.run(["node", "--check", "-"], input=source, capture_output=True, text=True)
+				self.assertEqual(result.returncode, 0, f"{page.name}: {result.stderr}")
+
+
+class ProductTests(OfflineTest):
+	def test_portal_product_has_every_required_field(self):
+		path = "retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
+		product_class = importlib.import_module(path).ConsignorProduct
+		portal = importlib.import_module("retail_consignor_management.portal")
+		self.f.user_roles = ["Consignor"]
+		self.f.session.user = "artist@example.com"
+		self.s.add("Brand", name="Artist")
+		self.s.add(
+			"Store Consignor", name="artist@example.com", portal_user="artist@example.com",
+			prefix="ART", brand_name="Artist", consignor_rate=60,
+		)
+		name = portal.create_product("Mug", "MUG-1", retail_price="12.50", description="A mug")["name"]
+		product = self.s.find("Consignor Product", name)[0]
+		product_class.before_insert(product)
+		product.is_new = lambda: True
+		product_class.validate(product)
+		meta = json.loads(ROOT.joinpath(*path.split(".")).with_suffix(".json").read_text())
+		missing = [f["fieldname"] for f in meta["fields"] if f.get("reqd") and not product.get(f["fieldname"])]
+		self.assertEqual(missing, [])
+		self.assertEqual((product.original_price, product.approval_status), (12.5, "Pending Manager Approval"))
+
+
+class OrderListTests(unittest.TestCase):
+	def test_orders_are_expandable_and_escape_names(self):
+		folder = ROOT / "retail_consignor_management" / "templates" / "includes"
+		for page, name in (("consignor_dropoff", "dropoff_order"), ("consignor_return", "return_order")):
+			text = (ROOT / "retail_consignor_management" / "www" / f"{page}.html").read_text(encoding="utf-8")
+			self.assertEqual(text.count(f"includes/{name}.html"), 2)
+			row = (folder / f"{name}.html").read_text(encoding="utf-8")
+			self.assertIn("<summary>", row)
+			self.assertRegex(row, r"it\.product_name or .*\| e")
+
+
+class ManagerOnlyTests(OfflineTest):
+	def test_returns_and_adjustments_need_a_consignor_manager(self):
+		portal = importlib.import_module("retail_consignor_management.portal")
+		for role in ("Consignor", "Store Associate", "Store Manager"):
+			self.f.user_roles = [role]
+			for call in (
+				lambda: portal.create_return([]),
+				lambda: portal.respond_to_return("RET-1", "approve"),
+				lambda: portal.create_inventory_adjustment([]),
+				lambda: portal.create_inventory_count([]),
+				lambda: portal.read_order_file("Return"),
+			):
+				with self.assertRaisesRegex(PermissionError_, "consignor managers"):
+					call()
+
+	def test_documents_are_writable_by_consignor_managers_only(self):
+		folder = ROOT / "retail_consignor_management" / "retail_consignor_management" / "doctype"
+		for name in ("consignor_return", "consignor_adjustment", "consignor_ledger_entry"):
+			permissions = json.loads((folder / name / f"{name}.json").read_text())["permissions"]
+			writers = {p["role"] for p in permissions if p.get("write") or p.get("create") or p.get("submit")}
+			self.assertEqual(writers, {"System Manager", "Consignor Manager"}, name)
+
+
+class TemplateTests(unittest.TestCase):
+	def test_included_templates_exist(self):
+		"""Frappe looks templates up from the app folder, so includes need the full path."""
+		app = ROOT / "retail_consignor_management"
+		for page in [*app.glob("www/**/*.html"), *app.glob("templates/**/*.html")]:
+			text = page.read_text()
+			self.assertNotIn("ignore missing", text, page.name)
+			for path in re.findall(r'{%-?\s*include\s+"([^"]+)"', text):
+				self.assertTrue((app / path).is_file(), f"{page.name}: {path}")
+
+
+class ActivityLedgerTests(OfflineTest):
+	def entries(self):
+		return [(e.entry_type, e.qty, e.amount) for e in self.s.find("Consignor Ledger Entry")]
+
+	def test_types_match_the_ledger_field(self):
+		path = ROOT / "retail_consignor_management/retail_consignor_management/doctype"
+		fields = json.loads((path / "consignor_ledger_entry/consignor_ledger_entry.json").read_text())["fields"]
+		options = next(f["options"] for f in fields if f["fieldname"] == "entry_type").split("\n")
+		self.assertEqual(set(options), set(self.stock.ACTIVITY_LABELS))
+
+	def test_sales_keep_the_number_on_the_receipt(self):
+		ledger = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry"
+		)
+		self.s.add("Consignor Product Sale", name="abc123", sale_receipt_number="10457")
+		for doctype, name, number in (
+			("POS Invoice", "ACC-PSINV-1", "ACC-PSINV-1"), ("Sales Invoice", "ACC-SINV-1", "ACC-SINV-1"),
+			("Consignor Product Sale", "abc123", "10457"), ("Consignor Dropoff", "DROP-1", None),
+		):
+			entry = Doc(self.s, reference_doctype=doctype, reference_name=name)
+			ledger.ConsignorLedgerEntry.before_insert(entry)
+			self.assertEqual(entry.invoice_number, number)
+
+	def test_payout_and_its_cancellation_are_recorded(self):
+		self.consignment()
+		payouts = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_payout.consignor_payout"
+		)
+		payout = self.s.add("Consignor Payout", consignor="artist@example.com", payout_amount=30,
+		                    payment_method="Cheque", payout_date="2026-12-01")
+		payouts.ConsignorPayout.create_ledger_entry(payout)
+		payouts.ConsignorPayout.create_ledger_entry(payout, cancelled=True)
+		self.assertEqual(self.entries(), [("Payout", 0, -30), ("Payout", 0, 30)])
+		self.assertEqual(self.s.find("Consignor Ledger Entry")[0].posting_date, "2026-12-01")
+
+	def test_batch_payout_uses_payment_methods_that_payouts_know(self):
+		folder = ROOT / "retail_consignor_management/retail_consignor_management/doctype"
+		def options(doctype):
+			fields = json.loads((folder / doctype / f"{doctype}.json").read_text())["fields"]
+			return next(f["options"] for f in fields if f["fieldname"] == "payment_method").split("\n")
+		batch = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_batch_payout.consignor_batch_payout"
+		)
+		for method in options("store_consignor"):
+			self.s.add("Store Consignor", name=method, payment_method=method)
+			doc = Doc(self.s, consignors=[D(consignor=method), D(consignor=method, payment_method=method)])
+			batch.ConsignorBatchPayout.set_payment_methods(doc)
+			for row in doc.consignors:
+				self.assertIn(row.payment_method, options("consignor_batch_payout_item"))
+				self.assertIn(row.payment_method, options("consignor_payout"))
+				self.assertEqual(bool(row.payout_as_store_credit), method == "Store Credit")
+		self.assertEqual(batch.get_payout_method("EFT"), "Direct Deposit")
+
+	def test_sale_is_owed_to_the_consignor_until_cancelled(self):
+		self.consignment(stock=5)
+		invoice = Doc(self.s, doctype="POS Invoice", name="POS-1", docstatus=1, posting_date="2026-12-01",
+		            items=[D(item_code="SKU-1", qty=2, amount=80)])
+		consignor = self.s.find("Store Consignor", "artist@example.com")[0]
+		self.pos.on_pos_invoice_submit(invoice)
+		self.assertEqual(consignor.account_balance, 40)
+		invoice["docstatus"] = 2
+		self.pos.on_pos_invoice_cancel(invoice)
+		self.assertEqual(consignor.account_balance, 0)
+		self.assertEqual(self.entries(), [("Sale", -2, 40), ("Sale", 2, -40)])
+
+	def test_sale_return_takes_back_what_the_sale_gave(self):
+		report = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
+		)
+		self.consignment(stock=5)
+		consignor = self.s.find("Store Consignor", "artist@example.com")[0]
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		product.consignor_rate = 60
+		self.pos.on_pos_invoice_submit(Doc(self.s, doctype="POS Invoice", name="POS-1", docstatus=1,
+			posting_date="2026-12-01", items=[D(item_code="SKU-1", qty=3, amount=120)]))
+		product.consignor_rate = 40
+		back = Doc(self.s, doctype="POS Invoice", name="POS-2", docstatus=1, posting_date="2026-12-02",
+			is_return=1, return_against="POS-1", items=[D(item_code="SKU-1", qty=-1, amount=-40, net_amount=-36)])
+		self.pos.on_pos_invoice_submit(back)
+		self.assertEqual(self.entries(), [("Sale", -3, 72), ("Sale Return", 1, -21.6)])
+		self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (50.4, 3))
+		entry = self.s.find("Consignor Ledger Entry")[1]
+		self.assertEqual((entry.original_invoice, entry.remarks), ("POS-1", "Sale return of SKU-1 x 1.0"))
+		row = D(invoice="POS-2", consignor="artist@example.com", item_code="SKU-1", quantity=-1.0, consignor_rate=40)
+		report.add_recorded_shares([row])
+		self.assertEqual((row.consignor_share, row.consignor_rate), (-21.6, 60))
+		back["docstatus"] = 2
+		self.pos.on_pos_invoice_cancel(back)
+		self.assertEqual(self.entries()[2], ("Sale Return", -1, 21.6))
+		self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (72, 2))
+
+	def test_store_pays_for_lost_and_damaged_products(self):
+		self.consignment(rate=60, stock=9)
+		portal = importlib.import_module("retail_consignor_management.portal")
+		self.f.user_roles = ["Consignor Manager"]
+		product, consignor = self.s.find("Consignor Product")[0], self.s.find("Store Consignor")[0]
+
+		def adjust(qty, reason):
+			portal.create_inventory_adjustment([{"product": "SKU-1", "qty_delta": qty}], "Note", reason=reason)
+
+		with mock.patch.object(portal, "require_consignor_user", lambda: "artist@example.com"):
+			adjust(-2, "Lost")
+			product.product_sell_price = 50  # later price changes don't touch what was paid
+			adjust(-1, "Damage")
+			adjust(-1, "Correction")
+			portal.create_inventory_count([{"product": "SKU-1", "counted": 4}], pay_missing="0")
+			portal.create_inventory_count([{"product": "SKU-1", "counted": 3}])
+			self.assertEqual([e[2] for e in self.entries()], [48, 30, 0, 0, 30])
+			self.assertEqual((consignor.account_balance, product.qty_on_hand), (108, 3))
+			adjust(1, "Found")
+			self.assertEqual(self.entries()[-1], ("Lost", 1, -27))
+			with self.assertRaisesRegex(ValidationError, "found again"):
+				adjust(4, "Found")
+			product.qty_on_hand = 4  # Frappe rolls back the refused request
+			adjust(3, "Found")
+			self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (0, 7))
+			for qty, reason in ((1, "Lost"), (-1, "Found"), (1, "Because")):
+				with self.assertRaises(ValidationError):
+					adjust(qty, reason)
+			product.product_sell_price = 0
+			with self.assertRaisesRegex(ValidationError, "no price"):
+				adjust(-1, "Lost")
+
+	def test_inventory_count_sets_stock_and_is_always_recorded(self):
+		self.consignment(stock=5)
+		portal = importlib.import_module("retail_consignor_management.portal")
+		self.f.user_roles = ["Consignor Manager"]
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		with mock.patch.object(portal, "require_consignor_user", lambda: "artist@example.com"):
+			portal.create_inventory_count([{"product": "SKU-1", "counted": "3"}])
+			portal.create_inventory_count([{"product": "SKU-1", "counted": "3"}])
+			self.assertEqual(product.qty_on_hand, 3)
+			self.assertEqual(self.entries(), [("Inventory Count", -2, 40), ("Inventory Count", 0, 0)])
+			for bad in ("", None, "-1", "1.5"):
+				with self.assertRaises(Exception):
+					portal.create_inventory_count([{"product": "SKU-1", "counted": bad}])
+			portal.create_inventory_count([{"product": "SKU-1", "counted": 0}])
+			self.assertEqual(product.qty_on_hand, 0)
+
+
+class ActivityLinkTests(OfflineTest):
+	def link(self, doctype, **values):
+		return self.stock.get_activity_link(D(name="CLE-1", reference_doctype=doctype, reference_name="X 1"), **values)
+
+	def test_every_activity_opens_a_portal_page_that_exists(self):
+		hooks = importlib.import_module("retail_consignor_management.hooks")
+		routes = {r["from_route"]: r["to_route"] for r in hooks.website_route_rules}
+		page = (ROOT / "retail_consignor_management/www/consignor_ledger.html").read_text(encoding="utf-8")
+		for doctype in ("Consignor Dropoff", "Consignor Return", "Consignor Adjustment", "Consignor Payout",
+		                "Consignor Product", "POS Invoice", "Sales Invoice", "Consignor Product Sale"):
+			route = self.link(doctype).split("?")[0]
+			self.assertTrue((ROOT / "retail_consignor_management/www" / f"{routes[route]}.html").is_file(), doctype)
+			self.assertIn(f'"{doctype}"', page)
+		self.assertEqual(self.link("POS Invoice", consignor="a@b.c"), "/consignor-sales?invoice=X+1&consignor=a%40b.c")
+		self.assertIsNone(self.link("Customer"))
+
+	def test_return_link_opens_returns_made_in_the_portal_and_in_desk(self):
+		get_returns = importlib.import_module("retail_consignor_management.www.consignor_return").get_returns
+		self.consignment(stock=5)
+		me = "artist@example.com"
+		self.s.add("Consignor Return", name="RET-1", consignor=me, status="Approved", modified="1")
+		self.s.add("Consignor Adjustment", name="CON-RE-1", consignor=me, consignor_return="RET-1", modified="2")
+		self.s.add("Consignor Adjustment", name="CON-RE-2", consignor=me, status="Approved", date="2026-12-28",
+		           comments="<p>Unsold</p>", modified="3")
+		self.s.add("Consignor Adjustment", name="CON-RE-3", consignor="other@example.com", modified="4")
+		self.s.add("Consignor Dropoff Products", parent="CON-RE-2", parenttype="Consignor Adjustment",
+		           product_name="SKU-1", quantity=1)
+		names = lambda name=None: [r.name for r in get_returns(me, name)]
+		self.assertEqual(names(), ["CON-RE-2", "RET-1"])
+		self.assertEqual((names("CON-RE-1"), names("CON-RE-2"), names("CON-RE-3")), (["RET-1"], ["CON-RE-2"], []))
+		made_in_desk = get_returns(me, "CON-RE-2")[0]
+		self.assertEqual((made_in_desk.return_date, made_in_desk.line_items[0]["product"], made_in_desk.line_items[0]["qty"]),
+		                 ("2026-12-28", "SKU-1", 1))
+
+
+class EmailThreadTests(OfflineTest):
+	def test_consignor_sees_only_their_own_emails(self):
+		module = importlib.import_module("retail_consignor_management.email_thread")
+
+		def email(name, **values):
+			return D({"name": name, "reference_doctype": "Store Consignor", "sender": "store@example.com",
+			          "recipients": "Artist <Artist@example.com>", "content": "Hi", **values})
+
+		emails = [
+			email("SENT", content="<style>x{}</style><p>Hello &lt;you&gt;</p><p>Bye<img src='http://t'></p>"),
+			email("RECEIVED", sender="artist@example.com", recipients="store@example.com"),
+			email("STAFF", recipients="other@example.com", cc="notartist@example.com"),
+			email("SPAM", email_status="Spam"),
+			email("LATER", delivery_status="Scheduled"),
+			email("OTHER-RECORD", reference_doctype="Customer"),
+			email("LINKED", reference_doctype="Customer"),
+		]
+		rows = lambda doctype, **kw: emails if doctype == "Communication" else ["LINKED"]
+		with mock.patch.object(self.f, "get_all", rows):
+			own = module.get_email_thread("artist@example.com", "artist@example.com")
+			everything = module.get_email_thread("artist@example.com")
+			nobody = module.get_email_thread("artist@example.com", "")
+		self.assertEqual([m.name for m in own], ["SENT", "RECEIVED", "LINKED"])
+		self.assertEqual([m.name for m in everything], ["SENT", "RECEIVED", "STAFF", "LINKED"])
+		self.assertEqual(nobody, [])
+		self.assertEqual(own[0].body, "Hello <you>\nBye")
+
+
+class ProductApprovalTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.product = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
+		)
+
+	def product_with(self, changed, **values):
+		doc = self.s.add("Consignor Product", **{"approval_status": "Approved", **values})
+		doc.is_new = lambda: False
+		doc.has_value_changed = lambda field: field in changed
+		doc.meta = D(get_label=lambda field: field)
+		return doc
+
+	def test_consignor_cannot_approve_or_change_stock(self):
+		check = self.product.check_manager_changes
+		self.f.user_roles = ["Consignor"]
+		for field in ("approval_status", "qty_on_hand", "email_id"):
+			with self.assertRaises(PermissionError_):
+				check(self.product_with([field]))
+		repriced = self.product_with(["sale_price"])
+		check(repriced)
+		self.assertEqual(repriced.approval_status, "Pending Manager Approval")
+		new = self.product_with([], qty_on_hand=50, use_manual_pricing=1, email_id="artist@example.com")
+		new.is_new = lambda: True
+		check(new)
+		self.assertEqual(
+			(new.approval_status, new.qty_on_hand, new.use_manual_pricing, new.email_id),
+			("Pending Manager Approval", 0, 0, "artist@example.com"),
+		)
+		self.f.user_roles = ["Consignor Manager"]
+		check(self.product_with(["approval_status", "qty_on_hand"]))
+
+
+class StoreCreditTests(OfflineTest):
+	"""The balance is held by the Retail Store app, here replaced by a small stand-in."""
+
+	def setUp(self):
+		super().setUp()
+		self.credit = importlib.import_module("retail_consignor_management.store_credit")
+		self.payouts = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_payout.consignor_payout"
+		)
+		self.s.singles[("Selling Settings", "customer_group")] = "Individual"
+		self.s.singles[("Selling Settings", "territory")] = "Canada"
+		self.f.get_single = lambda dt: D(enable_store_credit=1, store_credit_bonus_percent=10)
+		self.s.add("Store Consignor", name="CONS-1", brand_name="Fern", email_id="fern@example.com",
+		           customer=None, account_balance=100, store_credit=0)
+		self.consignor = self.s.find("Store Consignor", "CONS-1")[0]
+
+		def get_balance(customer, company=None):
+			return sum(e.amount for e in self.s.find("Store Credit Entry", {"customer": customer}))
+
+		def add_credit(customer, amount, company=None, **values):
+			if get_balance(customer) + amount < 0:
+				self.f.throw("Not enough store credit")
+			doc = self.s.add("Store Credit Entry", customer=customer, amount=amount, docstatus=1,
+			                 entry_type="Added" if amount > 0 else "Removed", company="C", **values)
+			self.credit.on_credit_entry(doc)
+			return doc.name
+
+		retail = types.ModuleType("retail_store")
+		retail.store_credit = types.SimpleNamespace(
+			add_credit=add_credit, get_balance=get_balance,
+			is_walk_in_customer=lambda name: name == "Walk-in",
+		)
+		patcher = mock.patch.dict(sys.modules, {"retail_store": retail})
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def payout(self, amount=30):
+		doc = self.s.add("Consignor Payout", consignor="CONS-1", payout_amount=amount,
+		                 payment_method="Store Credit", payout_date="2026-12-01")
+		P = self.payouts.ConsignorPayout
+		for method in ("calculate_store_credit", "create_ledger_entry"):
+			object.__setattr__(doc, method, types.MethodType(getattr(P, method), doc))
+		P.validate(doc)
+		P.on_submit(doc)
+		return doc
+
+	def test_payout_with_bonus_goes_to_a_new_customer_and_can_be_cancelled(self):
+		doc = self.payout()
+		self.assertEqual(self.s.find("Customer")[0].customer_name, "Fern")
+		self.assertEqual(self.consignor.customer, self.s.find("Customer")[0].name)
+		self.assertEqual((self.consignor.store_credit, self.consignor.account_balance), (33, 70))
+		self.payouts.ConsignorPayout.on_cancel(doc)
+		self.assertEqual((self.consignor.store_credit, self.consignor.account_balance), (0, 100))
+		self.assertIn("Store Credit Entry", doc.ignore_linked_doctypes)
+		self.assertEqual([u.label for u in self.uses()], ["Payout", "Payout cancelled"])
+
+	def uses(self):
+		self.s.add("DocType", name="Store Credit Entry")
+		return self.credit.get_uses(self.consignor.customer)
+
+	def test_payout_cannot_be_cancelled_after_the_credit_is_spent(self):
+		doc = self.payout()
+		sys.modules["retail_store"].store_credit.add_credit(self.consignor.customer, -10)
+		self.assertEqual(self.consignor.store_credit, 23)
+		with self.assertRaisesRegex(ValidationError, "Not enough"):
+			self.payouts.ConsignorPayout.on_cancel(doc)
+
+	def test_customer_with_the_same_email_is_used_unless_it_is_shared(self):
+		self.s.add("Customer", name="Fern K", email_id="fern@example.com", disabled=0)
+		self.assertEqual(self.credit.ensure_customer("CONS-1"), "Fern K")
+		self.s.add("Store Consignor", name="CONS-2", brand_name="Moss", email_id="fern@example.com")
+		self.assertNotEqual(self.credit.ensure_customer("CONS-2"), "Fern K")
+		self.s.add("Customer", name="Walk-in", email_id="till@example.com", disabled=0)
+		self.s.add("Store Consignor", name="CONS-3", brand_name="Oak", email_id="till@example.com")
+		self.assertNotEqual(self.credit.ensure_customer("CONS-3"), "Walk-in")
+
+	def test_old_credit_moves_once(self):
+		self.consignor.store_credit = 12.5
+		customer = self.credit.ensure_customer("CONS-1")
+		self.credit.ensure_customer("CONS-1")
+		self.assertEqual([e.amount for e in self.s.find("Store Credit Entry", {"customer": customer})], [12.5])
+		self.assertEqual(self.consignor.store_credit, 12.5)
+
+	def save(self, before, **values):
+		doc = Doc(self.s, name="CONS-1", _before=before and D(before), **values)
+		object.__setattr__(doc, "is_new", lambda: before is None)
+		self.credit.set_balance_field(doc)
+		return doc
+
+	def test_balance_cannot_be_typed(self):
+		self.assertEqual(self.save(dict(customer=None, store_credit=5), customer=None, store_credit=500).store_credit, 5)
+		self.assertEqual(self.save(None, customer=None, store_credit=500).store_credit, 0)
+		self.assertEqual(self.save(dict(customer="A", store_credit=5), customer="A", store_credit=500).store_credit, 0)
+		self.assertEqual(self.save(dict(customer="A", store_credit=5), customer=None, store_credit=5).store_credit, 0)
+
+	def test_linking_a_customer_by_hand(self):
+		with self.assertRaisesRegex(ValidationError, "walk-in"):
+			self.save(dict(customer=None, store_credit=0), customer="Walk-in")
+		self.s.add("Store Consignor", name="CONS-2", customer="Taken")
+		with self.assertRaisesRegex(ValidationError, "already belongs"):
+			self.save(dict(customer=None, store_credit=0), customer="Taken")
+		self.consignor.store_credit = 8
+		doc = self.save(dict(customer=None, store_credit=8), customer="Own")
+		self.consignor.customer = "Own"
+		self.credit.after_consignor_saved(doc)
+		self.assertEqual((doc.store_credit, self.consignor.store_credit), (8, 8))
+
+
+class StoreConsignorFieldTests(OfflineTest):
+	def test_consignor_can_change_contact_details_only(self):
+		path = "retail_consignor_management.retail_consignor_management.doctype.store_consignor.store_consignor"
+		module = importlib.import_module(path)
+		folder = ROOT / "retail_consignor_management/retail_consignor_management/doctype/store_consignor"
+		fields = [D(f) for f in json.loads((folder / "store_consignor.json").read_text())["fields"]]
+		self.assertFalse(module.CONSIGNOR_FIELDS - {f.fieldname for f in fields})
+
+		def check(changed):
+			doc = D(meta=D(fields=fields))
+			doc.is_new = lambda: False
+			doc.has_value_changed = lambda field: field == changed
+			module.check_manager_fields(doc)
+
+		self.f.user_roles = ["Consignor"]
+		check("phone_number")
+		for field in ("account_balance", "store_credit", "customer", "consignor_rate", "portal_user", "contract_status", "enabled"):
+			with self.assertRaises(PermissionError_):
+				check(field)
+		self.f.user_roles = ["Consignor Manager"]
+		check("account_balance")
+
+
+class WarehouseStockTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.wh = self.consignment(stock=5)
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 1
+		self.product = self.s.find("Consignor Product", "SKU-1")[0]
+
+	def entries(self):
+		return [
+			(se.purpose, line.qty, line.get("t_warehouse") or line.get("s_warehouse"), se.docstatus)
+			for se in self.s.find("Stock Entry") for line in se["items"]
+		]
+
+	def test_adjustment_and_count_move_warehouse_stock(self):
+		portal = importlib.import_module("retail_consignor_management.portal")
+		self.f.user_roles = ["Consignor Manager"]
+		with mock.patch.object(portal, "require_consignor_user", lambda: "artist@example.com"):
+			portal.create_inventory_adjustment([{"product": "SKU-1", "qty_delta": 2}], "Found", warehouse=self.wh)
+			portal.create_inventory_count([{"product": "SKU-1", "counted": 3}], warehouse=self.wh)
+			portal.create_inventory_count([{"product": "SKU-1", "counted": 3}], warehouse=self.wh)
+			with self.assertRaises(ValidationError):
+				portal.create_inventory_adjustment([{"product": "SKU-1", "qty_delta": 1}], "x", warehouse="Elsewhere")
+		self.assertEqual(self.entries(), [("Material Receipt", 2, self.wh, 1), ("Material Issue", 4, self.wh, 1)])
+
+	def test_nothing_is_posted_while_posting_is_off(self):
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 0
+		self.assertEqual(self.drop.post_quantity_changes([(self.product, 2)], self.wh), [])
+		self.assertEqual(self.entries(), [])
+
+	def test_opening_stock_posts_only_what_is_missing(self):
+		self.s.singles[("Consignor Settings", "company")] = "Test Company"
+		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0)
+		item = self.s.find("Item", "SKU-1")[0]
+		item.update(is_stock_item=1, disabled=0)
+		product = self.product
+		self.s.rows["Bin"] = []
+		self.s.move_stock("SKU-1", self.wh, 2)
+		product.qty_on_hand = 5
+		split = lambda *rows: product.update(quantity_per_outlet=[D(outlet_id=o, quantity_in_stock=q) for o, q in rows])
+		with mock.patch.object(self.f, "only_for", lambda roles: None, create=True):
+			post = self.drop.post_opening_stock
+			for rows, reason in (
+				([("South", 4), ("Stores", -1)], "negative"),
+				([("Wharehouse", 3)], "not one of the outlets"),
+				([("South", 2)], "add up"),
+			):
+				split(*rows)
+				result = post()
+				self.assertIn(reason, result["check"][0]["reason"])
+				self.assertEqual((result["received"], self.entries()), (0, []))
+			split(("South", 2), ("Stores", 1))
+			self.assertEqual(post(preview=1)["per_store"], {"South - TST": 2, self.wh: 1})
+			self.assertEqual(self.entries(), [])
+			self.assertEqual(post()["received"], 1)
+			self.assertEqual(sorted(e[1:3] for e in self.entries()), [(1, self.wh), (2, "South - TST")])
+			self.assertEqual(post()["received"], 0)
+			split()
+			product.qty_on_hand = 8
+			self.assertEqual(post(self.wh)["per_store"], {self.wh: 3})
+			product.qty_on_hand = 7
+			self.assertEqual(post()["higher_in_warehouses"], [{"product": "SKU-1", "difference": -1}])
+			product.qty_on_hand, item.disabled = 9, 1
+			self.assertIn("disabled", post()["check"][0]["reason"])
+
+	def test_missing_item_prices_are_added_once(self):
+		self.product.update(has_variants=0, approval_status="Approved")
+		pricing = importlib.import_module("retail_consignor_management.pricing")
+		self.s.rows["Item Price"] = []
+		self.s.singles[("Selling Settings", "selling_price_list")] = "Standard Selling"
+		with mock.patch.object(self.f, "only_for", lambda roles: None, create=True):
+			self.assertEqual(pricing.add_missing_item_prices(preview=1)["added"], 1)
+			self.assertEqual(self.s.find("Item Price"), [])
+			self.assertEqual(pricing.add_missing_item_prices()["added"], 1)
+			self.assertEqual(pricing.add_missing_item_prices()["added"], 0)
+		self.assertEqual([p.price_list_rate for p in self.s.find("Item Price")], [40])
+
+
+class OutletTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.wh = self.consignment(stock=5)
+		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0)
+		self.outlets = importlib.import_module("retail_consignor_management.outlets")
+		self.portal = importlib.import_module("retail_consignor_management.portal")
+		self.product = self.s.find("Consignor Product", "SKU-1")[0]
+		patch = mock.patch.object(self.portal, "require_consignor_user", lambda: "artist@example.com")
+		patch.start()
+		self.addCleanup(patch.stop)
+
+	def held(self):
+		return self.outlets.get_holdings(["SKU-1"])["SKU-1"]
+
+	def test_each_outlet_has_its_own_count(self):
+		self.portal.create_inventory_adjustment([{"product": "SKU-1", "qty_delta": 4}], "Found", warehouse="South - TST")
+		self.assertEqual((self.held(), self.product.qty_on_hand), ({self.wh: 5, "South - TST": 4}, 9))
+		self.portal.create_inventory_count([{"product": "SKU-1", "counted": 1}], warehouse="South - TST")
+		self.assertEqual((self.held(), self.product.qty_on_hand), ({self.wh: 5, "South - TST": 1}, 6))
+		self.assertEqual([e.outlet for e in self.s.find("Consignor Ledger Entry")], ["South - TST"] * 2)
+		lines = self.outlets.describe(self.held(), 8)
+		self.assertEqual([(line["label"], line["qty"]) for line in lines], [("South", 1), ("Stores", 5), ("No outlet yet", 2)])
+
+	def test_an_outlet_must_be_chosen_and_hold_enough(self):
+		with self.assertRaisesRegex(ValidationError, "Choose the outlet"):
+			self.portal.create_return([{"product": "SKU-1", "qty": 1}])
+		with self.assertRaisesRegex(ValidationError, "not one of the outlets"):
+			self.portal.create_return([{"product": "SKU-1", "qty": 1}], outlet="Elsewhere")
+		for call in (
+			lambda: self.portal.create_return([{"product": "SKU-1", "qty": 1}], outlet="South - TST"),
+			lambda: self.portal.create_return([{"product": "SKU-1", "qty": 3}] * 2, outlet=self.wh),
+		):
+			with self.assertRaisesRegex(ValidationError, "can't be taken out"):
+				call()
+		name = self.portal.create_return([{"product": "SKU-1", "qty": 5}], outlet=self.wh)["name"]
+		self.assertEqual(self.s.find("Consignor Return", name)[0].return_warehouse, self.wh)
+
+	def test_transfer_keeps_the_total(self):
+		move = lambda qty, to="South - TST": self.portal.transfer_stock(
+			json.dumps([{"product": "SKU-1", "qty": qty}]), self.wh, to)["stock_entry"]
+		entry = self.s.find("Stock Entry", move("2"))[0]
+		self.outlets.record_transfer(entry)
+		self.assertEqual((self.held(), self.product.qty_on_hand), ({self.wh: 3, "South - TST": 2}, 5))
+		entry.docstatus = 2
+		self.outlets.record_transfer(entry)
+		ledger = [(e.entry_type, e.qty, e.outlet) for e in self.s.find("Consignor Ledger Entry")]
+		self.assertEqual(ledger, [("Transfer", -2, self.wh), ("Transfer", 2, "South - TST"),
+		                          ("Transfer", 2, self.wh), ("Transfer", -2, "South - TST")])
+		for qty, to in (("9", "South - TST"), ("1.5", "South - TST"), ("0", "South - TST"), ("1", self.wh)):
+			with self.assertRaises(ValidationError):
+				move(qty, to)
+		self.f.user_roles = ["Consignor"]
+		with self.assertRaises(PermissionError_):
+			move("1")
+
+	def test_a_warehouse_group_decides_the_outlets(self):
+		for name, bounds in (("Retail - TST", (1, 6)), (self.wh, (2, 3)), ("South - TST", (4, 5)), ("Back - TST", (7, 8))):
+			if not self.s.find("Warehouse", name):
+				self.s.add("Warehouse", name=name, company="Test Company", is_group=int(name == "Retail - TST"), disabled=0)
+			self.s.find("Warehouse", name)[0].update(lft=bounds[0], rgt=bounds[1])
+		names = lambda: [o.name for o in self.outlets.get_outlets()]
+		self.assertIn("Back - TST", names())
+		self.s.find("Warehouse", "Retail - TST")[0].warehouse_name = "Retail"
+		self.assertEqual(names(), [self.wh, "South - TST"])
+		self.s.singles[("Consignor Settings", "outlet_warehouse_group")] = "Retail - TST"
+		self.assertEqual(names(), [self.wh, "South - TST"])
+		self.s.find("Warehouse", "South - TST")[0].disabled = 1
+		self.assertEqual(names(), [self.wh])
+
+	def test_open_till_sales_count_as_gone(self):
+		self.s.add("POS Invoice", name="POS-1", docstatus=1)
+		self.s.add("POS Invoice", name="POS-2", docstatus=1, consolidated_invoice="SINV-1")
+		for parent in ("POS-1", "POS-2"):
+			self.s.add("POS Invoice Item", parent=parent, item_code="SKU-1", warehouse=self.wh, qty=2, stock_qty=2)
+		self.assertEqual(self.held(), {self.wh: 3})
+
+	def test_without_stock_posting_there_is_only_a_total(self):
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 0
+		self.assertEqual((self.outlets.get_outlets(), self.held(), self.outlets.describe({}, 5)), ([], {}, []))
+		self.portal.create_inventory_count([{"product": "SKU-1", "counted": 3}])
+		self.assertEqual(self.product.qty_on_hand, 3)
+
+
+class DeskAccessTests(OfflineTest):
+	def test_consignor_roles_lose_desk_access(self):
+		self.s.add("Role", name="Consignor", desk_access=1)
+		self.s.add("Role", name="Consignor Manager", desk_access=1)
+		with mock.patch.object(Doc, "save", lambda doc, ignore_permissions=False: None, create=True), \
+			mock.patch.object(self.f, "get_doc", self.get_role(self.f.get_doc)):
+			self.install.ensure_roles()
+		access = {r.name: r.desk_access for r in self.s.find("Role")}
+		self.assertEqual((access["Consignor"], access["Consignor User"], access["Consignor Manager"]), (0, 0, 1))
+
+	def get_role(self, original):
+		return lambda *args: self.s.find("Role", args[1])[0] if args[0] == "Role" else original(*args)
+
+
+class PricingTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.pricing = importlib.import_module("retail_consignor_management.pricing")
+		self.f.utils.today = lambda: "2026-12-28"
+		self.pricing.today = self.f.utils.today
+
+	def price(self, **values):
+		product = D(**{"original_price": 40, "product_sell_price": 40, "use_manual_pricing": 1, **values})
+		self.pricing.apply_manual_price(product)
+		return product.product_sell_price, product.discount_percent
+
+	def test_manual_price(self):
+		self.assertEqual(self.price(manual_price_override=30), (30, 25))
+		self.assertEqual(self.price(manual_discount_percent=10), (36, 10))
+		self.assertEqual(self.price(manual_discount_percent=10, manual_discount_expiry="2026-12-28"), (36, 10))
+		self.assertEqual(self.price(manual_price_override=30, use_manual_pricing=0), (40, None))
+		ended = {"manual_price_override": 30, "manual_discount_expiry": "2026-12-27", "product_sell_price": 30}
+		self.assertEqual(self.price(**ended, discount_tier_applied="Manual"), (40, 0))
+		with self.assertRaises(ValidationError):
+			self.price(manual_discount_percent=120)
+
+	def test_age_discount_leaves_a_manual_price_alone(self):
+		self.consignment()
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		product.update(dropoff_date="2026-10-01", original_price=40, product_sell_price=30,
+		               discount_tier_applied="Manual", days_on_floor=0)
+		with mock.patch.object(self.f.db, "set_value", lambda dt, name, values: product.update(values)):
+			self.tasks.update_product_pricing_and_expiry(
+				product, D(discount_notification=0), [D(days_on_floor=30, discount_percent=50)], datetime.date(2026, 12, 28)
+			)
+		self.assertEqual(product.product_sell_price, 30)
+
+	def test_item_price_is_updated_or_created(self):
+		self.s.singles[("Selling Settings", "selling_price_list")] = "Standard Selling"
+		existing = D(name="IP-1", price_list_rate=40, save=lambda **kwargs: None)
+		with mock.patch.object(self.f, "get_all", lambda *args, **kwargs: ["IP-1"]), \
+			mock.patch.object(self.f, "get_doc", lambda *args: existing):
+			self.pricing.sync_item_price("SKU-1", 35)
+		self.assertEqual(existing.price_list_rate, 35)
+		with mock.patch.object(self.f, "get_all", lambda *args, **kwargs: []):
+			self.pricing.sync_item_price("SKU-1", 35)
+			self.pricing.sync_item_price("SKU-1", 0)
+		self.assertEqual([p.price_list_rate for p in self.s.find("Item Price")], [35])
+
+
+class DiscountAndRateTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.portal = importlib.import_module("retail_consignor_management.portal")
+		pricing = importlib.import_module("retail_consignor_management.pricing")
+		self.controller = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
+		)
+		self.consignment()
+		self.item = self.s.find("Consignor Product", "SKU-1")[0]
+		self.item.update(original_price=40, product_sell_price=40)
+		object.__setattr__(self.item, "save", lambda **kwargs: pricing.apply_manual_price(self.item))
+		for patch in (
+			mock.patch.object(Doc, "save", lambda doc, **kwargs: pricing.apply_manual_price(doc), create=True),
+			mock.patch.object(self.portal, "require_consignor_user", lambda: "artist@example.com"),
+			mock.patch.object(pricing, "today", lambda: "2027-02-01"),
+		):
+			patch.start()
+			self.addCleanup(patch.stop)
+
+	def as_role(self, role):
+		self.f.user_roles = [role]
+
+	def test_consignor_discount_waits_for_a_manager(self):
+		self.as_role("Consignor")
+		self.assertFalse(self.portal.set_product_discount("SKU-1", 25, "2027-02-10")["applied"])
+		self.assertEqual((self.item.product_sell_price, self.item.discount_request), (40, 25))
+		with self.assertRaises(PermissionError_):
+			self.portal.respond_to_discount("SKU-1", "approve")
+		self.as_role("Consignor Manager")
+		self.portal.respond_to_discount("SKU-1", "approve")
+		self.assertEqual((self.item.product_sell_price, self.item.discount_request), (30, 0))
+		self.assertEqual(self.item.manual_discount_expiry, "2027-02-10")
+		self.as_role("Consignor")
+		self.portal.end_product_discount("SKU-1")
+		self.assertEqual(self.item.product_sell_price, 30)  # only a manager ends a running discount
+		self.as_role("Consignor Manager")
+		self.portal.end_product_discount("SKU-1")
+		self.assertEqual(self.item.product_sell_price, 40)
+
+	def test_declined_or_invalid_discount_changes_no_price(self):
+		self.as_role("Consignor")
+		self.portal.set_product_discount("SKU-1", 25)
+		self.as_role("Consignor Manager")
+		self.portal.respond_to_discount("SKU-1", "decline")
+		self.assertEqual((self.item.product_sell_price, self.item.discount_request), (40, 0))
+		for percent, expiry in ((0, None), (100, None), (-5, None), (10, "2027-01-31")):
+			with self.assertRaises(ValidationError):
+				self.portal.set_product_discount("SKU-1", percent, expiry)
+		self.as_role("Store Associate")
+		with self.assertRaises(PermissionError_):
+			self.portal.set_product_discount("SKU-1", 10)
+
+	def test_only_consignor_managers_set_a_rate(self):
+		for role in ("Consignor", "Store Associate", "Store Manager"):
+			self.as_role(role)
+			with self.assertRaises(PermissionError_):
+				self.portal.set_product_rate("SKU-1", 70)
+		self.as_role("Store Manager")
+		with self.assertRaises(PermissionError_):
+			self.controller.check_rate_change(Doc(self.s, consignor_rate=70, _before=D(consignor_rate=0)))
+		self.as_role("Consignor Manager")
+		self.assertEqual(self.portal.set_product_rate("SKU-1", 70)["rate"], 70)
+		self.assertEqual(self.portal.set_product_rate("SKU-1", "")["rate"], 50)
+		for rate in (1, 0.5, 101, -1):
+			with self.assertRaises(ValidationError):
+				self.controller.check_rate_change(Doc(self.s, consignor_rate=rate))
+
+	def test_only_managers_can_mark_a_product_as_a_lightspeed_product(self):
+		product = Doc(self.s, vend_product_id="abc", is_new=lambda: True)
+		self.as_role("Consignor")
+		self.assertFalse(self.controller.keeps_sku(product))
+		self.controller.check_manager_changes(product)
+		self.assertIsNone(product.vend_product_id)
+		self.as_role("Consignor Manager")
+		self.assertTrue(self.controller.keeps_sku(Doc(self.s, vend_product_id="abc")))
+		self.assertFalse(self.controller.keeps_sku(Doc(self.s)))
+
+	def test_only_consignor_managers_set_stock_on_the_product(self):
+		check = self.controller.check_manager_changes
+		held = lambda qty, before=4, **kw: Doc(self.s, qty_on_hand=qty, _before=D(qty_on_hand=before), **kw)
+		self.as_role("Store Manager")
+		check(held(4, product_name="New name"))
+		for doc in (held(77), Doc(self.s, qty_on_hand=50), Doc(self.s, quantity_in_stock=50)):
+			with self.assertRaises(PermissionError_):
+				check(doc)
+		check(Doc(self.s, product_name="Ring"))
+		self.as_role("Consignor Manager")
+		check(held(77))
+
+	def test_rate_change_leaves_past_sales_alone(self):
+		report = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
+		)
+		self.item.update(consignor_rate=70, qty_on_hand=5)
+		invoice = Doc(self.s, doctype="POS Invoice", name="POS-1", docstatus=1, posting_date="2027-02-01",
+		              items=[D(item_code="SKU-1", qty=1, amount=40, net_amount=30)])
+		self.pos.on_pos_invoice_submit(invoice)
+		self.item.consignor_rate = 50
+		row = D(invoice="POS-1", consignor="artist@example.com", item_code="SKU-1", quantity=1.0, consignor_rate=50)
+		report.add_recorded_shares([row])
+		self.assertEqual((row.consignor_share, row.consignor_rate), (21, 70))
+
+	def test_patch_keeps_only_rates_that_differ(self):
+		self.s.add("Consignor Product", name="OWN", email_id="artist@example.com", consignor_rate=70)
+		self.item.consignor_rate = 50
+		patch = importlib.import_module("retail_consignor_management.patches.product_rates_and_contracts")
+		rows = {"Consignor Product": self.s.find("Consignor Product"), "Store Consignor": self.s.find("Store Consignor")}
+		with mock.patch.object(
+			self.f, "get_all", lambda dt, filters=None, **kwargs: [] if "contract" in (filters or {}) else rows[dt]
+		):
+			patch.execute()
+		self.assertEqual([p.consignor_rate for p in rows["Consignor Product"]], [0, 70])
+
+
+class VariantTests(OfflineTest):
+	ME = "artist@example.com"
+
+	def setUp(self):
+		super().setUp()
+		self.portal = importlib.import_module("retail_consignor_management.portal")
+		self.variants = importlib.import_module("retail_consignor_management.variants")
+		self.controller = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
+		)
+		self.consignment()
+		self.variants.ensure_variant_options()
+		self.s.add("Brand", name="Artist")
+		self.s.find("Store Consignor", self.ME)[0].update(brand_name="Artist", prefix="ART")
+		self.f.msgprint = lambda *args, **kwargs: None
+		insert = Doc.insert
+
+		def insert_named(doc, **kwargs):
+			if doc.doctype == "Consignor Product":
+				doc.name = doc.product_sku
+				self.variants.validate_variants(doc)
+			elif doc.doctype in ("Item", "Item Attribute"):
+				doc.name = doc.item_code or doc.attribute_name
+			return insert(doc)
+
+		def save(doc, **kwargs):
+			if doc.doctype == "Consignor Product":
+				self.update(doc)
+
+		for patch in (
+			mock.patch.object(Doc, "insert", insert_named),
+			mock.patch.object(Doc, "save", save, create=True),
+			mock.patch.object(self.portal, "require_consignor_user", lambda: self.ME),
+		):
+			patch.start()
+			self.addCleanup(patch.stop)
+
+	def update(self, doc):
+		"""What saving a changed approval status does."""
+		for method in ("create_item", "_create_item_price"):
+			object.__setattr__(doc, method, lambda *args, m=method: getattr(self.controller.ConsignorProduct, m)(doc, *args))
+		object.__setattr__(doc, "has_value_changed", lambda field: field == "approval_status")
+		self.controller.ConsignorProduct.on_update(doc)
+
+	def ring(self):
+		self.f.user_roles = ["Consignor"]
+		self.portal.create_product(
+			"Ring", "ART-RING", retail_price=20, description="A ring", options='["Size", "Color"]',
+			variants=json.dumps([
+				{"values": ["S", "Red"], "sku": "ART-RING-S", "price": "20", "barcode": "4006381333931"},
+				{"values": ["M", "Red"], "sku": "ART-RING-M", "price": "25", "barcode": "ABC-1"},
+			]),
+		)
+		return self.product("ART-RING")
+
+	def product(self, name):
+		return self.s.find("Consignor Product", name)[0]
+
+	def approve(self, name):
+		self.f.user_roles = ["Consignor Manager"]
+		self.portal.approve_product(name)
+
+	def test_approval_creates_a_template_and_its_variants(self):
+		size = self.s.add("Item Attribute", name="Size", attribute_name="Size",
+		                  item_attribute_values=[{"attribute_value": "Small", "abbr": "S"}])
+		self.s.singles[("Selling Settings", "selling_price_list")] = "Standard Selling"
+		self.ring()
+		self.approve("ART-RING")
+		items = {i.name: i for i in self.s.find("Item") if i.name.startswith("ART-RING")}
+		self.assertEqual((items["ART-RING"].has_variants, items["ART-RING-S"].variant_of), (1, "ART-RING"))
+		self.assertEqual([a.attribute for a in items["ART-RING"].attributes], ["Size", "Color"])
+		self.assertEqual([a.attribute_value for a in items["ART-RING-S"].attributes], ["Small", "Red"])
+		self.assertEqual([v.attribute_value for v in size.item_attribute_values], ["Small", "M"])
+		self.assertEqual([(b.barcode, b.barcode_type) for i in ("ART-RING-S", "ART-RING-M") for b in items[i].barcodes],
+		                 [("4006381333931", "EAN"), ("ABC-1", "")])
+		self.assertEqual({p.item_code: p.price_list_rate for p in self.s.find("Item Price")}, {"ART-RING-S": 20, "ART-RING-M": 25})
+		self.assertEqual({self.product(n).approval_status for n in items}, {"Approved"})
+
+	def test_variant_sale_credits_the_consignor_at_the_right_rate(self):
+		self.ring()
+		self.approve("ART-RING")
+		self.product("ART-RING").consignor_rate = 60
+		self.product("ART-RING-M").consignor_rate = 70
+		self.stock.adjust_product_stock("ART-RING-S", 3)
+		self.stock.adjust_product_stock("ART-RING-M", 3)
+		self.pos.on_pos_invoice_submit(Doc(self.s, doctype="POS Invoice", name="POS-1", docstatus=1,
+			posting_date="2027-02-01", items=[D(item_code="ART-RING-S", qty=1, amount=20), D(item_code="ART-RING-M", qty=1, amount=25)]))
+		self.assertEqual([e.amount for e in self.s.find("Consignor Ledger Entry")], [12, 17.5])
+		self.assertEqual((self.product("ART-RING-S").qty_on_hand, self.product("ART-RING-M").qty_on_hand), (2, 2))
+
+	def test_only_variants_hold_stock(self):
+		self.ring()
+		with self.assertRaisesRegex(ValidationError, "has variants"):
+			self.stock.adjust_product_stock("ART-RING", 1)
+		match_rows = importlib.import_module("retail_consignor_management.order_import").match_rows
+		self.approve("ART-RING")
+		self.assertIn("SKU of the variant", match_rows([["SKU", "Qty"], ["ART-RING", "1"]], self.ME, "Dropoff")[1][0])
+		self.assertEqual(match_rows([["SKU", "Qty"], ["ring-s", "2"]], self.ME, "Dropoff"),
+		                 ([{"product": "ART-RING-S", "qty": 2}], []))
+
+	def test_added_variant_waits_and_must_be_new(self):
+		self.ring()
+		with self.assertRaisesRegex(ValidationError, "before its variants"):
+			self.approve("ART-RING-S")
+		self.approve("ART-RING")
+		self.f.user_roles = ["Consignor"]
+		add = self.portal.add_variant
+		self.assertEqual(add("ART-RING", '["L", "Red"]', "ART-RING-L", 30)["approval_status"], "Pending Manager Approval")
+		for values, sku, price, barcode in (
+			('["l", "RED"]', "ART-RING-L2", 30, None), ('["XL"]', "ART-RING-XL", 30, None), ('["XL", ""]', "ART-RING-XL", 30, None),
+			('["XL", "Red"]', "ART-RING-L", 30, None), ('["XL", "Red"]', "ART-RING-XL", 0, None),
+			('["XL", "Red"]', "ART-RING-XL", 30, "ABC-1"),
+		):
+			with self.assertRaises(ValidationError):
+				add("ART-RING", values, sku, price, barcode)
+		self.approve("ART-RING-L")
+		self.assertTrue(self.s.find("Item", "ART-RING-L"))
+
+	def test_options_and_parent_are_fixed(self):
+		main = self.ring()
+		variant = self.product("ART-RING-S")
+		check = self.variants.validate_variants
+		with self.assertRaises(ValidationError):
+			check(Doc(self.s, **{**variant, "variant_of": "OTHER", "_before": variant}))
+		with self.assertRaises(ValidationError):
+			check(Doc(self.s, **{**main, "has_variants": 0, "_before": main}))
+		with self.assertRaises(ValidationError):
+			check(Doc(self.s, name="NEW", has_variants=1))
+		self.s.add("Store Consignor", name="other@example.com")
+		with self.assertRaises(ValidationError):
+			check(Doc(self.s, **{**variant, "name": "X", "email_id": "other@example.com"}))
+
+	def test_discount_on_the_product_reaches_every_variant(self):
+		self.ring()
+		self.portal.set_product_discount("ART-RING", 10)
+		self.assertEqual([self.product(n).discount_request for n in ("ART-RING", "ART-RING-S", "ART-RING-M")], [10, 10, 10])
+		self.f.user_roles = ["Consignor Manager"]
+		self.portal.respond_to_discount("ART-RING", "approve")
+		self.assertEqual([self.product(n).manual_discount_percent for n in ("ART-RING-S", "ART-RING-M")], [10, 10])
+		self.portal.end_product_discount("ART-RING")
+		self.assertEqual([self.product(n).use_manual_pricing for n in ("ART-RING-S", "ART-RING-M")], [0, 0])
+
+	def test_options_come_from_the_list(self):
+		match, error = self.variants.match_options({"size": "xl", "DESIGN": "Bee"})
+		self.assertEqual((match, error), ({"Size": "XL", "Design": "Bee"}, None))
+		for options in ({"Metal": "Gold"}, {"Size": "S", "Color": "Red", "Design": "Bee"}):
+			self.assertTrue(self.variants.match_options(options)[1])
+		self.variants.ensure_variant_options()
+		self.assertEqual(len(self.s.find("Consignor Variant Option")), len(self.variants.DEFAULT_OPTIONS))
+		# A product whose option has left the list can still be saved and get variants.
+		self.s.add("Consignor Product", name="ART-OLD", product_name="Old", email_id=self.ME, has_variants=1,
+		           variant_options=[{"option_name": "Metal"}])
+		self.f.user_roles = ["Consignor Manager"]
+		self.assertEqual(self.portal.add_variant("ART-OLD", '["Tin"]', "OLD-TIN", 5)["name"], "ART-OLD-TIN")
+
+	def test_color_uses_the_attribute_erpnext_has(self):
+		self.s.add("Item Attribute", name="Colour", attribute_name="Colour",
+		           item_attribute_values=[{"attribute_value": "Red", "abbr": "RED"}])
+		doc = Doc(self.s, variant_of="X", variant_options=[{"option_name": "Color", "option_value": "red"}])
+		self.assertEqual(self.variants.get_item_attributes(doc), [{"attribute": "Colour", "attribute_value": "Red"}])
+
+	def test_barcode_saved_by_desk(self):
+		drawing = '<svg data-barcode-value="4006381333931"></svg>'
+		self.assertEqual(self.variants.get_barcode(D(product_barcode=drawing)), "4006381333931")
+		self.assertEqual([self.variants.is_ean(c) for c in ("4006381333931", "4006381333932", "96385074", "12")],
+		                 [True, False, True, False])
+
+
+class SkuCodeTests(OfflineTest):
+	def test_code_is_added_once(self):
+		add_code = importlib.import_module("retail_consignor_management.sku").add_code
+		for sku, expected in (("RING01", "FS-RING01"), ("FS-RING01", "FS-RING01"), ("fs-ring01", "FS-ring01"),
+		                      ("FS_RING01", "FS-RING01"), ("FS RING01", "FS-RING01"), ("FSRING", "FS-FSRING"),
+		                      ("FS", "FS-FS"), (" 7 ", "FS-7")):
+			self.assertEqual(add_code(sku, "FS"), expected)
+
+	def test_every_new_product_gets_the_code(self):
+		product_class = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
+		).ConsignorProduct
+		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
+		self.s.add("Store Consignor", name="b@example.com")
+		doc = Doc(self.s, email_id="a@example.com", product_sku="RING01")
+		product_class.before_insert(doc)
+		self.assertEqual(doc.product_sku, "FS-RING01")
+		with self.assertRaisesRegex(ValidationError, "no consignor code"):
+			product_class.before_insert(Doc(self.s, email_id="b@example.com", product_sku="RING01"))
+
+	def test_only_staff_imports_keep_their_sku(self):
+		product_class = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_product.consignor_product"
+		).ConsignorProduct
+		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
+		for importing, role, asked, expected in (
+			(1, "Consignor Manager", 0, "RING"), (1, "Consignor", 0, "FS-RING"), (0, "Consignor Manager", 0, "FS-RING"),
+			(0, "Consignor Manager", 1, "RING"),
+		):
+			self.f.flags.in_import, self.f.user_roles = importing, [role]
+			doc = Doc(self.s, email_id="a@example.com", product_sku="RING")
+			doc.flags.keep_sku = asked
+			product_class.before_insert(doc)
+			self.assertEqual(doc.product_sku, expected)
+
+	def test_orders_accept_a_sku_with_or_without_the_code(self):
+		match_rows = importlib.import_module("retail_consignor_management.order_import").match_rows
+		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
+		for sku in ("FS-NEW", "OLD"):
+			self.s.add("Consignor Product", name=sku, product_sku=sku, email_id="a@example.com", approval_status="Approved")
+		rows = [["SKU", "Qty"], ["new", 1], ["FS-NEW", 1], ["old", 1], ["fs-old", 1]]
+		self.assertEqual(match_rows(rows, "a@example.com", "Dropoff"),
+		                 ([{"product": "FS-NEW", "qty": 2}, {"product": "OLD", "qty": 2}], []))
+
+
+class ProductImportTests(OfflineTest):
+	HEADER = ["Name", "SKU", "Price", "Description", "Barcode", "Variant Of", "Options"]
+
+	def setUp(self):
+		super().setUp()
+		importlib.import_module("retail_consignor_management.variants").ensure_variant_options()
+		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
+		self.s.add("Consignor Product", name="FS-HAT", product_name="Hat", email_id="a@example.com", has_variants=1,
+		           variant_options=[{"option_name": "Size"}])
+		self.s.add("Consignor Product", name="FS-MUG", product_name="Mug", email_id="a@example.com", product_barcode="111")
+
+	def test_staff_file_keeps_its_skus(self):
+		module = importlib.import_module("retail_consignor_management.product_import")
+		products, errors = module.match_products([self.HEADER,
+			["Ring", "RING", 24, "x"], ["", "OLD-1", 24, "", "", "RING", "Size: S"],
+			["", "77", 24, "", "", "HAT", "Size: S"], ["Mug", "MUG", 5, "x"]], "a@example.com", keep_sku=True)
+		self.assertEqual(errors, [])
+		self.assertEqual([(p["sku"], [v["sku"] for v in p["variants"]]) for p in products],
+		                 [("RING", ["OLD-1"]), ("MUG", []), ("FS-HAT", ["77"])])
+
+	def match(self, *rows, header=None):
+		module = importlib.import_module("retail_consignor_management.product_import")
+		return module.match_products([header or self.HEADER, *rows], "a@example.com")
+
+	def test_products_and_variants(self):
+		products, errors = self.match(
+			["Candle", 1001.0, "$1,032.50", "Soy", "222"],
+			["", "RING-S", 24, "", "", "RING", "Color: Gold; Size: S"],
+			["Ring", "FS-RING", 24, "Stamped"],
+			["", "RING-M", 26, "", "", "fs-ring", "size: M; color: Gold"],
+			["", "HAT-S", 26, "", "", "HAT", "Size: S"],
+			[],
+		)
+		self.assertEqual(errors, [])
+		candle, ring, hat = products
+		self.assertEqual((candle["sku"], candle["price"], candle["variants"]), ("FS-1001", 1032.5, []))
+		self.assertEqual((ring["options"], [v["values"] for v in ring["variants"]]), (["Color", "Size"], [["Gold", "S"], ["Gold", "M"]]))
+		self.assertEqual((hat["existing"], hat["variants"][0]["sku"]), (True, "FS-HAT-S"))
+
+	def test_a_variant_that_is_already_here_is_reported(self):
+		self.s.add("Consignor Product", name="FS-HAT-OLD", variant_of="FS-HAT", variant_options=[{"option_name": "Size", "option_value": "S"}])
+		self.assertIn("already has the variant S", self.match(["", "HAT-S", 26, "", "", "HAT", "Size: s"])[1][0])
+
+	def test_each_bad_row_is_reported(self):
+		_products, errors = self.match(
+			["A", "", 1, "x"], ["A", "MUG", 1, "x"], ["A", "B1", "free", "x"], ["A", "B2", 0, "x"], ["", "B3", 1, "x"],
+			["A", "B4", 1, "x", "111"], ["A", "b4", 1, "x"], ["", "B5", 1, "", "", "NOPE", "Size: S"],
+			["", "B6", 1, "", "", "HAT", "S"], ["", "B7", 1, "", "", "HAT", "Color: Red"],
+		)
+		self.assertEqual(sorted(int(e.split(":")[0].split()[1]) for e in errors), list(range(2, 12)))
+		self.assertIn("column names", self.match(header=["SKU", "Qty"])[1][0])
+		self.assertIn("no products", self.match()[1][0])
+
+
+class ShopifyImportTests(OfflineTest):
+	OLD = ["Handle", "Title", "Body (HTML)", "Option1 Name", "Option1 Value", "Option2 Name", "Option2 Value",
+	       "Variant SKU", "Variant Price", "Variant Barcode", "Image Src", "Variant Image", "Status", "Variant Inventory Qty"]
+	NEW = ["Title", "URL handle", "Description", "Option1 name", "Option1 value", "SKU", "Price", "Barcodes", "Product image URL", "Status"]
+
+	def setUp(self):
+		super().setUp()
+		importlib.import_module("retail_consignor_management.variants").ensure_variant_options()
+		self.s.add("Store Consignor", name="a@example.com", prefix="FS")
+		self.shopify = importlib.import_module("retail_consignor_management.shopify_import")
+
+	def read(self, header, *rows):
+		self.assertTrue(self.shopify.is_shopify_file([header, *rows]))
+		return self.shopify.read_shopify([header, *rows], "a@example.com")
+
+	def test_older_export(self):
+		products, skipped = self.read(
+			self.OLD,
+			["mug", "Mug", "<p>Hand <b>made</b></p><script>x()</script><p>&lt;i&gt;Blue</p>", "Title", "Default Title", "", "", "M1", "12.50", "'111", "https://cdn.shopify.com/a.jpg", "", "active", "9"],
+			["mug", "", "", "", "", "", "", "", "", "", "https://cdn.shopify.com/b.jpg", "", "", ""],
+			["tee", "Tee", "", "Size", "Small", "Colour", "gray", "T1", "20", "", "https://cdn.shopify.com/t.jpg", "https://cdn.shopify.com/t.jpg", "active", ""],
+			["tee", "", "", "", "Medium", "", "Red", "T1", "22", "111", "", "https://cdn.shopify.com/r.jpg", "", ""],
+			["old", "Old", "", "Title", "Default Title", "", "", "O1", "5", "", "", "", "draft", ""],
+			["ring", "Ring", "", "Metal", "Gold", "", "", "R1", "5", "", "", "", "active", ""],
+			["ring", "", "", "", "Silver", "", "", "R2", "5", "", "", "", "", ""],
+			["free", "Free", "", "Title", "Default Title", "", "", "F1", "0", "", "", "", "active", ""],
+			["again", "Again", "", "Title", "Default Title", "", "", "m1", "5", "", "", "", "active", ""],
+		)
+		mug, tee = products
+		self.assertEqual((mug["sku"], mug["price"], mug["barcode"], len(mug["pictures"])), ("FS-M1", 12.5, "111", 2))
+		self.assertEqual(mug["description"], "Hand made\niBlue")
+		self.assertEqual((tee["sku"], tee["options"], tee["price"]), ("FS-TEE", ["Size", "Color"], 20))
+		self.assertEqual([(v["sku"], v["values"], v["barcode"], v.get("pictures")) for v in tee["variants"]],
+		                 [("FS-T1-S-GREY", ["S", "Grey"], "", None), ("FS-T1-M-RED", ["M", "Red"], "", ["https://cdn.shopify.com/r.jpg"])])
+		self.assertEqual([s["name"] for s in skipped], ["Old", "Ring", "Free", "Again"])
+		self.assertIn("Metal is not an option", skipped[1]["reason"])
+
+	def test_newer_export(self):
+		self.s.add("Consignor Product", name="FS-HERE")
+		products, skipped = self.read(
+			self.NEW,
+			["Candle", "candle", "", "Material", "Soy", "", "18", "222; 333", "", "Active"],
+			["Here", "here", "", "Title", "Default Title", "HERE", "18", "", "", "Active"],
+			["Soap", "soap", "x", "Scent", "Rose", "", "8", "", "", "Active"],
+			["", "soap", "", "", "Mint", "", "8", "", "", ""],
+			["Boot", "boot", "x", "Size", "44", "B1", "80", "", "", "Active"],
+			["", "boot", "", "", "45", "B2", "80", "", "", ""],
+		)
+		candle, soap, boot = products
+		self.assertEqual((candle["sku"], candle["barcode"], candle["options"]), ("FS-CANDLE", "222", []))
+		self.assertEqual(candle["description"], "Candle\nMaterial: Soy")
+		self.assertEqual([v["sku"] for v in soap["variants"]], ["FS-SOAP-ROSE", "FS-SOAP-MINT"])
+		self.assertEqual([s["name"] for s in skipped], ["Here"])
+		self.assertEqual([v["values"] for v in boot["variants"]], [["44"], ["45"]])
+
+	def test_staff_upload_keeps_its_skus(self):
+		rows = [self.NEW, ["Mug", "mug", "x", "Title", "Default Title", "M 1", "8", "", "", "Active"],
+		        ["Cup", "cup", "x", "Title", "Default Title", "", "8", "", "", "Active"]]
+		products, _skipped = self.shopify.read_shopify(rows, "a@example.com", keep_sku=True)
+		self.assertEqual([p["sku"] for p in products], ["M 1", "FS-CUP"])
+
+	def test_only_shopify_pictures_are_opened(self):
+		for url in ("http://cdn.shopify.com/a.jpg", "https://cdn.shopify.com.evil.test/a.jpg", "https://localhost/a.jpg",
+		            "https://x@cdn.shopify.com/a.jpg", "https://cdn.shopify.com:8000/a.jpg", ""):
+			with mock.patch.dict(sys.modules, {"requests": mock.Mock(), "PIL": mock.Mock()}):
+				with self.assertRaisesRegex(ValidationError, "stored by Shopify"):
+					self.shopify.download_picture(url)
+
+
+class SellOnlineTests(OfflineTest):
+	def test_consignor_chooses_and_staff_save_the_address(self):
+		self.consignment()
+		portal = importlib.import_module("retail_consignor_management.portal")
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		product.save = lambda ignore_permissions=False: None
+		with mock.patch.object(portal, "require_consignor_user", lambda: "artist@example.com"):
+			with self.assertRaisesRegex(ValidationError, "chosen for the website"):
+				portal.set_online_url("SKU-1", "https://shop.test/mug")
+			self.f.user_roles = ["Consignor"]
+			portal.set_sell_online("SKU-1", "1")
+			self.assertEqual(product.can_be_sold_online, 1)
+			with self.assertRaises(PermissionError_):
+				portal.set_online_url("SKU-1", "https://shop.test/mug")
+			self.f.user_roles = ["Consignor Manager"]
+			portal.set_online_url("SKU-1", "https://shop.test/mug")
+			self.assertEqual(product.online_url, "https://shop.test/mug")
+		with mock.patch.object(portal, "require_consignor_user", lambda: "other@example.com"):
+			self.f.user_roles = ["Consignor"]
+			with self.assertRaises(PermissionError_):
+				portal.set_sell_online("SKU-1", 0)
+
+
+class ContractTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.contract = importlib.import_module("retail_consignor_management.contract")
+		self.url = "/private/files/contract.pdf"
+		for name in ("a@example.com", "b@example.com"):
+			self.s.add("Store Consignor", name=name, portal_user=name, contract=self.url)
+			file = self.s.add("File", name=f"FILE-{name}", file_url=self.url, file_name=f"{name}.pdf",
+			                  attached_to_doctype="Store Consignor", attached_to_name=name)
+			object.__setattr__(file, "get_content", lambda name=name: name)
+		self.f.local = types.SimpleNamespace(response=D())
+
+	def test_consignor_only_gets_their_own_contract(self):
+		self.f.session.user, self.f.user_roles = "a@example.com", ["Consignor"]
+		self.contract.download_contract("b@example.com")
+		self.assertEqual(self.f.local.response.filecontent, "a@example.com")
+		self.f.user_roles = ["Consignor Manager"]
+		self.contract.download_contract("b@example.com")
+		self.assertEqual(self.f.local.response.filecontent, "b@example.com")
+		self.f.session.user, self.f.user_roles = "stranger@example.com", []
+		with self.assertRaises(self.f.DoesNotExistError):
+			self.contract.download_contract("b@example.com")
+
+	def test_consignor_cannot_change_the_contract(self):
+		file = self.s.find("File")[0]
+		for role, allowed in (("Consignor", False), ("Consignor Manager", True)):
+			self.f.user_roles = [role]
+			self.assertEqual(self.contract.has_file_permission(file, "delete"), allowed)
+			self.assertTrue(self.contract.has_file_permission(file, "read"))
+		self.f.user_roles = ["Store Manager"]
+		with self.assertRaises(PermissionError_):
+			self.contract.save_contract("a@example.com", self.url)
+
+
+class SalesChartTests(OfflineTest):
+	def test_every_period_is_on_the_line(self):
+		report = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
+		)
+		rows = [D(sale_date="2026-12-01", retail_amount=10), D(sale_date="2026-12-03", retail_amount=5),
+		        D(sale_date="2026-12-03", retail_amount=2.5)]
+		self.assertEqual(
+			report.sales_over_time(rows, "2026-12-01", "2026-12-04"),
+			(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"], [10, 0, 7.5, 0]),
+		)
+		labels, amounts = report.sales_over_time(rows, "2026-08-15", "2026-12-31")
+		self.assertEqual(labels, ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"])
+		self.assertEqual(amounts, [0, 0, 0, 0, 17.5])
+
+	def test_sale_is_recorded_while_an_edited_product_waits_for_approval(self):
+		self.consignment(stock=5)
+		self.s.find("Consignor Product", "SKU-1")[0]["approval_status"] = "Pending Manager Approval"
+		self.assertEqual(self.pos.get_consignor_product_for_item("SKU-1").name, "SKU-1")
+
+
+class PortalStyleTests(unittest.TestCase):
+	def test_every_page_uses_the_shared_stylesheet(self):
+		app = ROOT / "retail_consignor_management"
+		css = (app / "public/css/consignor_portal.css").read_text()
+		known = set(re.findall(r"\.(cx-[\w-]+)", css))
+		for page in [*app.glob("www/**/*.html"), *app.glob("templates/**/*.html")]:
+			text = page.read_text()
+			self.assertNotIn("<style", text, page.name)
+			self.assertNotRegex(text, r"class=\"(table|btn|form-control)\b", page.name)
+			used = {c for group in re.findall(r'class="([^"]*)"', text) for c in re.findall(r"cx-[\w-]+", group)}
+			self.assertFalse(used - known, f"{page.name}: {used - known}")
+
+
+class OrderImportTests(OfflineTest):
+	def load(self, text, order_type="Dropoff", filename="order.csv"):
+		module = importlib.import_module("retail_consignor_management.order_import")
+		rows, error = module.read_rows(filename, io.BytesIO(text.encode("utf-8-sig")))
+		return ([], [error]) if error else module.match_rows(rows, "artist@example.com", order_type)
+
+	def setUp(self):
+		super().setUp()
+		self.consignment(stock=4)
+		self.s.add("Consignor Product", name="NEW-1", product_sku="NEW-1", email_id="artist@example.com",
+		           approval_status="Pending Manager Approval")
+		self.s.add("Consignor Product", name="OTHER", product_sku="OTHER", email_id="other@example.com",
+		           approval_status="Approved")
+
+	def test_rows_are_matched_and_repeats_added(self):
+		self.assertEqual(self.load("SKU,Qty\r\nsku-1,2\r\n,\r\nSKU-1,1\r\n"), ([{"product": "SKU-1", "qty": 3}], []))
+		self.assertEqual(self.load("Quantity;Sku\n2;SKU-1\n"), ([{"product": "SKU-1", "qty": 2}], []))
+
+	def test_each_bad_row_is_reported(self):
+		_items, errors = self.load("SKU,Qty\nNOPE,1\nOTHER,1\nNEW-1,1\nSKU-1,1.5\nSKU-1,-2\nSKU-1,\n,3\n")
+		self.assertEqual([e.split(":")[0] for e in errors], [f"Row {n}" for n in range(2, 9)])
+
+	def test_file_problems(self):
+		self.assertIn("column names", self.load("Code,Count\nSKU-1,1\n")[1][0])
+		self.assertIn("no products", self.load("SKU,Qty\n")[1][0])
+		self.assertIn("CSV or Excel", self.load("x", filename="order.pdf")[1][0])
+
+	def test_return_cannot_exceed_stock(self):
+		self.assertEqual(self.load("SKU,Qty\nSKU-1,4\n", "Return")[1], [])
+		self.assertIn("only 4 on hand", self.load("SKU,Qty\nSKU-1,3\nSKU-1,2\n", "Return")[1][0])
+
+
+class LedgerTests(OfflineTest):
+	def test_backdated_entry_corrects_later_holdings(self):
+		ledger = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry"
+		)
+		self.s.add("Consignor Ledger Entry", name="B", consignor="a", posting_date="2027-01-01", qty=10)
+		self.s.add("Consignor Ledger Entry", name="A", consignor="a", posting_date="2027-01-05", qty=-3, qty_holding=-3)
+		self.assertEqual(ledger.recalculate_holdings("a"), {"B": 10, "A": 7})
+		self.assertEqual([e.qty_holding for e in self.s.find("Consignor Ledger Entry")], [10, 7])
+
+
+class LandingPageTests(OfflineTest):
+	def test_only_consignor_website_users_land_on_the_portal(self):
+		perms = importlib.import_module("retail_consignor_management.permissions")
+		self.s.add("User", name="artist@example.com", user_type="Website User")
+		self.s.add("User", name="Administrator", user_type="System User")
+		for user, roles, home, desk in (
+			("artist@example.com", ["Consignor"], "consignor/home", False),
+			("Administrator", ["Consignor", "System Manager"], None, True),
+		):
+			self.f.session.user, self.f.user_roles = user, roles
+			self.assertEqual(perms.get_website_user_home_page(user), home)
+			self.assertEqual(perms.check_app_permission(), desk)
+
+
+	def test_consignor_is_sent_from_desk_to_the_portal(self):
+		perms = importlib.import_module("retail_consignor_management.permissions")
+
+		class Redirected(Exception):
+			def __init__(self, response=None):
+				self.response = response
+
+		modules = {
+			"werkzeug": types.ModuleType("werkzeug"),
+			"werkzeug.exceptions": types.SimpleNamespace(HTTPException=Redirected),
+			"werkzeug.utils": types.SimpleNamespace(redirect=lambda url: url),
+		}
+		self.s.add("User", name="artist@example.com", user_type="Website User")
+		self.f.session.user, self.f.user_roles = "artist@example.com", ["Consignor"]
+
+		def visit(path):
+			self.f.local = types.SimpleNamespace(request=types.SimpleNamespace(path=path, method="GET"))
+			perms.send_consignor_to_portal()
+
+		with mock.patch.dict(sys.modules, modules):
+			for path in ("/desk", "/app/", "/desk/consignor", "/apps"):
+				with self.assertRaises(Redirected) as caught:
+					visit(path)
+				self.assertEqual(caught.exception.response, "/consignor/home")
+			for path in ("/consignor/home", "/api/method/x", "/application"):
+				visit(path)
+			self.f.user_roles = ["Consignor Manager"]
+			visit("/desk")
+
+
+class PosTests(OfflineTest):
+	def invoice(self, doctype="POS Invoice", items=None, **values):
+		return self.s.add(
+			doctype,
+			docstatus=1,
+			posting_date="2027-02-01",
+			items=items or [D(item_code="SKU-1", qty=2, amount=80)],
+			**values,
+		)
+
+	def ledger(self):
+		return self.s.find("Consignor Ledger Entry")
+
+	def test_consolidated_invoice_is_not_posted_again(self):
+		self.consignment(stock=5)
+		self.pos.on_pos_invoice_submit(self.invoice())
+		merged = self.invoice("Sales Invoice", is_consolidated=1)
+		self.pos.on_sales_invoice_submit(merged)
+		merged.docstatus = 2
+		self.pos.on_sales_invoice_cancel(merged)
+		self.assertEqual(len(self.ledger()), 1)
+		self.assertEqual(self.s.find("Consignor Product", "SKU-1")[0].qty_on_hand, 3)
+
+	def test_sale_uses_the_consignor_rate(self):
+		for rate, share in ((60, 48), (0.6, 48), (0, 0)):
+			self.f.reset()
+			self.s = self.f.store
+			self.consignment(rate=rate, stock=5)
+			self.pos.on_sales_invoice_submit(self.invoice("Sales Invoice"))
+			self.assertEqual(self.ledger()[0].amount, share)
+			self.assertEqual(self.ledger()[0].reference_doctype, "Sales Invoice")
+
+	def test_sale_goes_through_when_our_count_is_too_low(self):
+		self.consignment(stock=1)
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		doc = self.invoice()
+		self.pos.on_pos_invoice_submit(doc)
+		self.assertEqual(product.qty_on_hand, -1)
+		with self.assertRaisesRegex(ValidationError, "below zero"):
+			self.stock.adjust_product_stock("SKU-1", -1)
+		product.qty_on_hand = -5
+		self.stock.adjust_product_stock("SKU-1", 2)  # a drop-off of a product below zero
+		self.assertEqual(product.qty_on_hand, -3)
+
+	def test_cancel_reverses_every_line_once_at_the_original_amount(self):
+		self.consignment(rate=60, stock=5)
+		self.s.add("Item", name="SKU-2")
+		self.s.add(
+			"Consignor Product", name="SKU-2", item="SKU-2", email_id="artist@example.com",
+			approval_status="Approved", qty_on_hand=4, quantity_in_stock=4,
+		)
+		doc = self.invoice(items=[D(item_code="SKU-1", qty=2, amount=80), D(item_code="SKU-2", qty=1, amount=10)])
+		self.pos.on_pos_invoice_submit(doc)
+		self.s.find("Store Consignor")[0].consignor_rate = 40
+		doc.docstatus = 2
+		self.pos.on_pos_invoice_cancel(doc)
+		self.pos.on_pos_invoice_cancel(doc)
+		self.assertEqual(len(self.ledger()), 4)
+		self.assertEqual(sum(e.amount for e in self.ledger()), 0)
+		self.assertEqual([p.qty_on_hand for p in self.s.find("Consignor Product")], [5, 4])
+
+
+class DailyJobTests(OfflineTest):
+	def test_scheduled_method_exists(self):
+		hooks = importlib.import_module("retail_consignor_management.hooks")
+		for path in hooks.scheduler_events["daily"]:
+			module, method = path.rsplit(".", 1)
+			self.assertTrue(callable(getattr(importlib.import_module(module), method)))
+
+	def test_expired_product_creates_a_valid_return(self):
+		self.consignment(stock=3)
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		product.update(dropoff_date="2026-10-01", expiry_date="2027-01-01", expiry_status="Active", original_price=40)
+		self.f.db.set_value = lambda dt, name, values: self.s.find(dt, name)[0].update(values)
+		settings = D(expiry_action="Auto Return", expiry_warning_days=14)
+		tiers = [D(days_on_floor=30, discount_percent=25)]
+		self.tasks.update_product_pricing_and_expiry(product, settings, tiers, datetime.date(2027, 2, 1))
+		ret = self.s.find("Consignor Return")[0]
+		self.assertEqual((ret.status, ret["items"][0].qty), ("Pending Approval", 3))
+		self.assertEqual((product.expiry_status, product.product_sell_price), ("Returned", 40))
+
+
 class DropoffReturnTests(OfflineTest):
 	def test_posting_is_off_by_default(self):
 		wh = self.consignment()
@@ -512,6 +2043,27 @@ class DropoffReturnTests(OfflineTest):
 		self.assertIsNone(doc.custom_stock_entry)
 		self.assertEqual(product.qty_on_hand, 0)
 		self.assertEqual(sum(e.qty for e in self.s.find("Consignor Ledger Entry")), 0)
+
+	def test_historical_documents_never_move_stock(self):
+		wh = self.consignment(stock=5)
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		self.stock.create_ledger_entry(
+			consignor="artist@example.com", entry_type="Drop-off", qty=3,
+			reference_doctype="Consignor Dropoff", reference_name="HIST-old-1",
+		)
+		doc = self.dropoff(wh)
+		doc.name = "HIST-old-1"
+		self.dropoffs.ConsignorDropoff.on_submit(doc)
+		self.assertIsNone(self.drop.post_dropoff_stock(doc))
+		self.dropoffs.ConsignorDropoff.on_cancel(doc)
+		adj = self.adjustment(wh)
+		adj.name = "HIST-old-2"
+		adj.submit()
+		self.assertIsNone(self.drop.post_adjustment_stock(adj))
+		self.stock.reverse_portal_stock(adj)
+		self.assertEqual(product.qty_on_hand, 5)
+		self.assertEqual(self.s.find("Stock Entry"), [])
+		self.assertEqual(len(self.s.find("Consignor Ledger Entry")), 1)
 
 	def test_rejected_dropoff_does_not_post(self):
 		wh = self.consignment()
@@ -587,7 +2139,7 @@ class DropoffReturnTests(OfflineTest):
 			items=[D(product="SKU-1", qty=2, reason="Requested")],
 		)
 		ret["_create_adjustment"] = lambda: self.returns.ConsignorReturn._create_adjustment(ret)
-		ret["_previous"] = D(status="Pending Consignor Approval")
+		ret["_previous"] = D(status="Pending Approval")
 		# The controller reads the previous saved document.
 		original = getattr(Doc, "get_doc_before_save", None)
 		Doc.get_doc_before_save = lambda self: self.get("_previous")
@@ -620,6 +2172,7 @@ def contact(**overrides):
 	)
 	doc.update(overrides)
 	doc["set"] = lambda key, value: doc.__setitem__(key, value)
+	doc["is_new"] = lambda: True
 	return doc
 
 
@@ -662,6 +2215,21 @@ class ValidationTests(OfflineTest):
 
 	def test_store_credit_needs_no_bank_details(self):
 		self.assertEqual(self.errors(payment_method="Store Credit", e_transfer_email=""), [])
+
+	def test_old_details_only_have_to_pass_when_they_change(self):
+		doc = contact(phone_number="1", postal_code="", province="AB", gst="yes", gst_number="5", e_transfer_email="")
+		doc.is_new = lambda: False
+		for changed, problems in (
+			((), 0), (("brand_name",), 0), (("gst_number",), 1), (("phone_number", "province"), 2), (("payment_method",), 1),
+		):
+			doc.has_value_changed = lambda field: field in changed
+			with self.subTest(changed=changed):
+				if not problems:
+					self.validation.validate_document(doc)
+					continue
+				with self.assertRaises(ValidationError) as ctx:
+					self.validation.validate_document(doc)
+				self.assertEqual(len(str(ctx.exception).split("<br>")), problems)
 
 	def test_all_errors_are_shown_together(self):
 		doc = contact(
@@ -740,6 +2308,15 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(doc.application_status, "Consignor Created")
 		self.applicant.ConsignorApplicant.create_consignor(doc)
 		self.assertEqual(len(self.s.find("Store Consignor")), 1)
+
+	def test_migrate_stops_without_retail_store(self):
+		install = importlib.import_module("retail_consignor_management.install")
+		with mock.patch.object(install.frappe, "get_installed_apps", lambda: ["frappe", "erpnext"], create=True):
+			with self.assertRaisesRegex(Exception, "retail_store"):
+				install.before_migrate()
+		apps = ["frappe", "erpnext", "hrms", "retail_store"]
+		with mock.patch.object(install.frappe, "get_installed_apps", lambda: apps, create=True):
+			install.before_migrate()
 
 
 if __name__ == "__main__":

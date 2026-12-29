@@ -76,8 +76,7 @@
    "fieldname": "minimum_balance",
    "fieldtype": "Currency",
    "label": "Minimum Balance",
-   "default": "25",
-   "description": "Only include consignors with balance >= this amount"
+   "description": "Leave out consignors with a lower balance. Starts at the minimum in Consignor Settings. Zero includes every balance above zero."
   },
   {
    "fieldname": "include_store_credit_option",
@@ -148,7 +147,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 00:00:00.000000",
+ "modified": "2026-12-29 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Batch Payout",

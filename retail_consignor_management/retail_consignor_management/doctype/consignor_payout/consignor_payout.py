@@ -7,9 +7,14 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
+from retail_consignor_management.stock import create_ledger_entry
+from retail_consignor_management.store_credit import add_payout, take_back_payout
+
 
 class ConsignorPayout(Document):
     def validate(self):
+        if self.payment_method == "Store Credit":
+            self.payout_as_store_credit = 1  # or the balance would go down without any credit
         self.calculate_store_credit()
         if self.payout_as_store_credit:
             self.payment_method = "Store Credit"
@@ -26,7 +31,7 @@ class ConsignorPayout(Document):
             frappe.throw(_("Store credit payouts are not enabled in Consignor Settings"))
 
         bonus_percent = flt(settings.store_credit_bonus_percent)
-        self.store_credit_bonus = flt(self.payout_amount) * bonus_percent / 100
+        self.store_credit_bonus = flt(flt(self.payout_amount) * bonus_percent / 100, 2)
         self.total_credit_applied = flt(self.payout_amount) + self.store_credit_bonus
 
     def on_submit(self):
@@ -44,11 +49,8 @@ class ConsignorPayout(Document):
 
         frappe.db.set_value("Store Consignor", self.consignor, "account_balance", new_balance)
 
-        # If store credit, add to store_credit field
         if self.payout_as_store_credit:
-            current_credit = flt(consignor.store_credit)
-            new_credit = current_credit + flt(self.total_credit_applied)
-            frappe.db.set_value("Store Consignor", self.consignor, "store_credit", new_credit)
+            add_payout(self)
 
         # Create ledger entry
         self.create_ledger_entry()
@@ -56,21 +58,21 @@ class ConsignorPayout(Document):
         self.status = "Paid"
         frappe.db.set_value("Consignor Payout", self.name, "status", "Paid")
 
-    def create_ledger_entry(self):
-        """Create a ledger entry for the payout."""
-        entry_type = "Store Credit" if self.payout_as_store_credit else "Payout"
-
-        frappe.get_doc({
-            "doctype": "Consignor Ledger Entry",
-            "consignor": self.consignor,
-            "entry_type": entry_type,
-            "amount": -flt(self.payout_amount),  # Negative as it's a deduction
-            "remarks": f"Payout via {self.payment_method}" + (
-                f" (includes ${self.store_credit_bonus:.2f} bonus)" if self.payout_as_store_credit else ""
-            ),
-            "reference_doctype": "Consignor Payout",
-            "reference_name": self.name,
-        }).insert(ignore_permissions=True)
+    def create_ledger_entry(self, cancelled=False):
+        """Record the payout, or its cancellation, in the consignor's ledger."""
+        remarks = f"Payout via {self.payment_method}"
+        if self.payout_as_store_credit:
+            remarks += f" (includes ${flt(self.store_credit_bonus):.2f} bonus)"
+        amount = flt(self.payout_amount)
+        create_ledger_entry(
+            consignor=self.consignor,
+            entry_type="Store Credit" if self.payout_as_store_credit else "Payout",
+            amount=amount if cancelled else -amount,
+            reference_doctype=self.doctype,
+            reference_name=self.name,
+            remarks=f"Cancelled: {remarks}" if cancelled else remarks,
+            posting_date=None if cancelled else self.payout_date,
+        )
 
     def on_cancel(self):
         """Reverse the payout."""
@@ -80,10 +82,10 @@ class ConsignorPayout(Document):
         new_balance = flt(consignor.account_balance) + flt(self.payout_amount)
         frappe.db.set_value("Store Consignor", self.consignor, "account_balance", new_balance)
 
-        # If store credit, remove it
         if self.payout_as_store_credit:
-            new_credit = flt(consignor.store_credit) - flt(self.total_credit_applied)
-            frappe.db.set_value("Store Consignor", self.consignor, "store_credit", max(0, new_credit))
+            take_back_payout(self)
+
+        self.create_ledger_entry(cancelled=True)
 
         self.status = "Cancelled"
         frappe.db.set_value("Consignor Payout", self.name, "status", "Cancelled")

@@ -1,51 +1,53 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "includes/portal_style.html" ignore missing %}
 <div class="cx-wrap">
-{% include "includes/portal_nav.html" ignore missing %}
-{% include "includes/consignor_picker.html" ignore missing %}
+{% include "templates/includes/portal_nav.html" %}
+{% include "templates/includes/consignor_picker.html" %}
 
   {% if not product %}
-  <div class="cx-empty">Product not found or you don't have permission to edit it.</div>
+  <div class="cx-toolbar"><h2>Edit product</h2></div>
+  <div class="cx-empty">We couldn't find this product in your list.</div>
   {% else %}
 <div class="cx-toolbar">
     <div>
-      <h2>Edit: {{ product.product_name }}</h2>
-      <p class="cx-muted">Changes will be set to <strong>Pending Manager Approval</strong> before going live.</p>
+      <h2>Edit {{ product.product_name | e }}</h2>
+      <p class="cx-muted">{% if is_staff %}The product goes back to review after a change.{% else %}Our staff will review your changes. The product shows as in review until then.{% endif %}</p>
     </div>
   </div>
 
   <form id="edit-product" class="cx-card">
     <input type="hidden" name="product_name_original" value="{{ product.name }}">
-    <label>Name</label><input name="product_name" value="{{ product.product_name or '' }}" required>
-    <label>SKU</label><input name="product_sku" value="{{ product.product_sku or '' }}" readonly disabled style="background:#f5f5f5;cursor:not-allowed">
-    <p class="cx-muted" style="margin-top:-8px;margin-bottom:12px">SKU cannot be changed after creation.</p>
-    <label>Retail price</label><input name="retail_price" type="number" step="0.01" min="0" value="{{ product.sale_price or product.product_sell_price or 0 }}" required>
-    <label>Description</label><textarea name="description" rows="4" required>{{ product.description or product.product_description or '' }}</textarea>
+    <label>Name</label><input name="product_name" value="{{ (product.product_name or '') | e }}" required>
+    <label>SKU</label><input name="product_sku" value="{{ (product.product_sku or '') | e }}" disabled>
+    <p class="cx-muted">The SKU can't be changed.</p>
+    <label>{{ "Starting price for new variants" if product.has_variants else "Retail price" }}</label><input name="retail_price" type="number" step="0.01" min="0" value="{{ product.sale_price or product.product_sell_price or 0 }}" required>
+    <label>Description</label><textarea name="description" rows="4" required>{{ (product.description or product.product_description or '') | e }}</textarea>
 
     {% if photos %}
-    <label>Current Pictures</label>
-    <div class="cx-grid" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));margin-bottom:1rem">
+    <label>Current pictures</label>
+    <div class="cx-grid">
       {% for ph in photos %}
-      <div style="border:1px solid #d1d8dd;border-radius:8px;overflow:hidden;background:#fff">
-        <img src="{{ ph.image }}" alt="" style="width:100%;height:100px;object-fit:cover;display:block">
-        <div class="cx-muted" style="padding:6px;font-size:11px">{% if ph.is_main %}Main{% else %}Photo{% endif %}</div>
+      <div class="cx-tile">
+        <img src="{{ ph.image }}" alt="">
+        <span class="cx-muted">{% if ph.is_main %}Main{% else %}Photo{% endif %}</span>
       </div>
       {% endfor %}
     </div>
     {% endif %}
 
-    <label>Add New Pictures</label>
+    <label>Add pictures</label>
     <input id="product-photos" name="photos" type="file" accept="image/*" multiple>
-    <p class="cx-muted" style="margin-top:6px">New pictures will be added to existing ones.</p>
-    <div id="photo-preview" class="cx-grid" style="margin-top:10px"></div>
-    <p id="upload-status" class="cx-muted" style="display:none;margin-top:8px"></p>
-    <p style="margin-top:1rem">
-      <button class="cx-btn" type="submit" id="save-product">Save Changes</button>
-      <a href="/consignor-products?name={{ product.name }}" class="cx-btn cx-btn-secondary" style="margin-left:8px">Cancel</a>
+    <p class="cx-muted">New pictures will be added to existing ones.</p>
+    <div id="photo-preview" class="cx-grid"></div>
+    <p id="upload-status" class="cx-muted" style="display:none"></p>
+    <p class="cx-form-actions">
+      <button class="cx-btn" type="submit" id="save-product">Save changes</button>
+      <a href="/consignor-products?name={{ product.name }}" class="cx-btn cx-btn-secondary">Cancel</a>
     </p>
   </form>
+{% endif %}
 </div>
+{% if product %}
 <script>
 (function(){
   var input=document.getElementById("product-photos");
@@ -57,10 +59,11 @@
     chosen.forEach(function(file, idx){
       var url=URL.createObjectURL(file);
       var card=document.createElement("div");
-      card.style.cssText="border:1px solid #d1d8dd;border-radius:8px;padding:8px;background:#fff";
-      card.innerHTML='<img src="'+url+'" alt="" style="width:100%;height:100px;object-fit:cover;border-radius:6px;display:block">'+
-        '<div class="cx-muted" style="margin-top:6px;font-size:11px">'+file.name+'</div>'+
-        '<button type="button" class="cx-btn cx-btn-secondary" data-idx="'+idx+'" style="margin-top:6px;width:100%">Remove</button>';
+      card.className="cx-tile";
+      card.innerHTML='<img alt=""><span class="cx-muted"></span>'+
+        '<button type="button" class="cx-btn cx-btn-secondary" data-idx="'+idx+'">Remove</button>';
+      card.querySelector("img").src=url;
+      card.querySelector("span").textContent=file.name;
       preview.appendChild(card);
     });
     preview.querySelectorAll("button[data-idx]").forEach(function(btn){

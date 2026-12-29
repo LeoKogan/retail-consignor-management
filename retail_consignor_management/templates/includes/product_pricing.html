@@ -1,0 +1,83 @@
+{# Discount and rate of one product. Expects `view`, `rate`, `overall_rate` and `full_price`. #}
+{% set share_owner = "the consignor" if is_staff else "you" %}
+{% if can_discount %}
+<div class="cx-card" id="product-pricing" data-product="{{ view.name | e }}" data-price="{{ 0 if view.has_variants else full_price }}" data-rate="{{ rate }}">
+  <h4>Discount</h4>
+  <p class="cx-muted">The discount is applied to {{ "every variant of the product, and each" if view.has_variants else "the product, and it" }} sells at the new price. Each sale is then split at the agreed rate{% if view.has_variants %} of the variant{% endif %}: {{ "%g" | format(rate) }}% to {{ share_owner }} and {{ "%g" | format(100 - rate) }}% to the store{% if view.has_variants %}, unless a variant has its own rate{% endif %}.</p>
+  {% if view.use_manual_pricing and view.discount_percent %}
+  <p>Now: <strong>{{ "%g" | format(view.discount_percent) }}% off</strong>{% if not view.has_variants %}, selling at <strong>${{ "%.2f" | format(view.product_sell_price or 0) }}</strong> instead of ${{ "%.2f" | format(full_price) }}{% endif %}{% if view.manual_discount_expiry %} until {{ frappe.utils.formatdate(view.manual_discount_expiry, "medium") }}{% endif %}.</p>
+  {% endif %}
+  {% if view.discount_request %}
+  <div class="cx-alert">
+    <strong>{{ "%g" | format(view.discount_request) }}% discount in review</strong>{% if not view.has_variants %}: ${{ "%.2f" | format(full_price * (1 - view.discount_request / 100)) }}{% endif %}{% if view.discount_request_expiry %} until {{ frappe.utils.formatdate(view.discount_request_expiry, "medium") }}{% endif %}. Until it is approved, {% if view.has_variants %}prices stay as they are{% else %}the product sells at ${{ "%.2f" | format(view.product_sell_price or 0) }}{% endif %}.
+    <div class="cx-actions">
+      {% if is_manager %}
+      <button class="cx-btn" type="button" data-discount="approve">Approve discount</button>
+      <button class="cx-btn cx-btn-secondary" type="button" data-discount="decline">Decline</button>
+      {% else %}
+      <button class="cx-btn cx-btn-secondary" type="button" data-discount="end">Withdraw request</button>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+  <form id="discount-form">
+    <div class="cx-filters">
+      <label>Discount % <input name="percent" type="number" min="0.01" max="99.99" step="0.01" required></label>
+      <label>Last day (optional) <input name="expiry" type="date"></label>
+      <button class="cx-btn" type="submit">{{ "Apply discount" if is_manager else "Request discount" }}</button>
+      {% if is_manager and view.use_manual_pricing %}<button class="cx-btn cx-btn-secondary" type="button" data-discount="end">End discount</button>{% endif %}
+    </div>
+    <p id="discount-preview" aria-live="polite"></p>
+    {% if not is_manager %}<p class="cx-muted">Our staff will review the discount before the price changes.</p>{% endif %}
+  </form>
+</div>
+{% endif %}
+{% if can_set_rate %}
+<div class="cx-card">
+  <h4>Consignor rate for this {{ "variant" if view.variant_of else "product" }}</h4>
+  <p class="cx-muted">The consignor's share of each sale. It applies to new sales only. {% if view.has_variants %}Variants use it unless they have their own. {% endif %}Leave it blank to use the {{ "product's" if view.variant_of else "overall" }} rate of {{ "%g" | format(overall_rate) }}%.</p>
+  <form id="rate-form" class="cx-filters">
+    <label>Rate % <input name="rate" type="number" min="1.01" max="100" step="0.01" value="{{ "%g" | format(view.consignor_rate) if view.consignor_rate else "" }}" placeholder="{{ "%g" | format(overall_rate) }}"></label>
+    <button class="cx-btn" type="submit">Save rate</button>
+  </form>
+</div>
+{% endif %}
+<script>
+frappe.ready(function(){
+  var product={{ view.name | json }};
+  function post(method, args){
+    args.product=product;
+    frappe.call({method:"retail_consignor_management.portal."+method, type:"POST", args:args,
+      callback:function(r){ if(r && r.message) location.reload(); }});
+  }
+  var card=document.getElementById("product-pricing");
+  if(card){
+    var form=document.getElementById("discount-form");
+    var price=Number(card.dataset.price), rate=Number(card.dataset.rate);
+    form.percent.addEventListener("input", function(){
+      var percent=Number(form.percent.value), text="";
+      if(price && percent>0 && percent<100){
+        var sale=Math.round(price*(100-percent))/100, share=Math.round(sale*rate)/100;
+        text="New price $"+sale.toFixed(2)+": $"+share.toFixed(2)+" to {{ share_owner }}, $"+(sale-share).toFixed(2)+" to the store.";
+      }
+      document.getElementById("discount-preview").textContent=text;
+    });
+    form.addEventListener("submit", function(e){
+      e.preventDefault();
+      post("set_product_discount", {percent:form.percent.value, expiry:form.expiry.value});
+    });
+    card.querySelectorAll("[data-discount]").forEach(function(button){
+      button.addEventListener("click", function(){
+        var action=button.dataset.discount;
+        if(action==="end") post("end_product_discount", {});
+        else post("respond_to_discount", {action:action});
+      });
+    });
+  }
+  var rateForm=document.getElementById("rate-form");
+  if(rateForm) rateForm.addEventListener("submit", function(e){
+    e.preventDefault();
+    post("set_product_rate", {rate:rateForm.rate.value});
+  });
+});
+</script>

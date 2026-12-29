@@ -1,33 +1,50 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "includes/portal_style.html" ignore missing %}
 <div class="cx-wrap">
-{% include "includes/portal_nav.html" ignore missing %}
-{% include "includes/consignor_picker.html" ignore missing %}
+{% include "templates/includes/portal_nav.html" %}
+{% include "templates/includes/consignor_picker.html" %}
 
   {% if not can_create_product %}
-  <div class="cx-empty">Your role cannot create products. Ask a store manager or use a consignor login.</div>
+  <div class="cx-toolbar"><h2>Create product</h2></div>
+  <div class="cx-empty">Your sign-in can't create products. Ask a store manager for help.</div>
 {% else %}
 <div class="cx-toolbar">
     <div>
       <h2>Create product</h2>
-      <p class="cx-muted">New products start as <strong>Pending Manager Approval</strong>. Name, SKU, description, and retail price are required. Add one or more pictures — the first becomes the main image.</p>
+      <p class="cx-muted">{% if is_staff %}New products are in review until a manager approves them.{% else %}Create your products and our staff will review and approve them. Approved products sell in our stores, and on our website if you choose.{% endif %}</p>
     </div>
   </div>
 
   <form id="new-product" class="cx-card">
     <label>Name</label><input name="product_name" required>
-    <label>SKU</label><input name="product_sku" required>
+    <label>SKU</label><input name="product_sku" data-code="{{ (sku_code or "") | e }}" required>
+    {% if sku_code %}<p class="cx-muted">Every SKU starts with {{ sku_code | e }}-. It is added if you leave it out.</p>
+    {% elif consignor_name %}<div class="cx-alert">This consignor has no consignor code yet, so products can't be created. {{ "Set the Consignor Prefix on their Store Consignor record." if is_manager else "Ask the store to set it." }}</div>{% endif %}
     <label>Retail price</label><input name="retail_price" type="number" step="0.01" min="0" required>
+    <div id="single-barcode"><label>Barcode (optional)</label><input name="barcode" maxlength="140"></div>
+    <label class="cx-check"><input type="checkbox" id="has-variants"> This product has variants ({{ option_list | map(attribute="name") | join(", ") | lower | e }})</label>
+    <div id="variants" class="cx-import" hidden>
+      <p class="cx-muted">Choose up to {{ max_options }} options. Some start with common values: remove the ones you don't have, or type your own, separated by commas. Every combination becomes a variant with its own SKU, price, barcode and stock. {% if can_set_rate %}<a href="/desk/consignor-variant-option">Change the options and their usual values</a>{% endif %}</p>
+      <div id="option-rows"></div>
+      <p><button type="button" class="cx-btn cx-btn-secondary" id="add-option">+ Add option</button></p>
+      <div class="cx-table-wrap" id="variant-table" hidden><table class="cx-table">
+        <thead><tr><th>Variant</th><th>SKU</th><th style="width:120px">Price</th><th>Barcode (optional)</th><th style="width:90px"></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p id="variant-note" class="cx-muted" aria-live="polite"></p>
+    </div>
     <label>Description</label><textarea name="description" rows="4" required></textarea>
+    <label class="cx-check"><input type="checkbox" name="sell_online"> Sell this product on our website too</label>
     <label>Pictures</label>
     <input id="product-photos" name="photos" type="file" accept="image/*" multiple>
-    <p class="cx-muted" style="margin-top:6px">You can select multiple images at once.</p>
-    <div id="photo-preview" class="cx-grid" style="margin-top:10px"></div>
-    <p id="upload-status" class="cx-muted" style="display:none;margin-top:8px"></p>
-    <p style="margin-top:1rem"><button class="cx-btn" type="submit" id="save-product">Save</button></p>
+    <p class="cx-muted">You can add several pictures. The first becomes the main picture.</p>
+    <div id="photo-preview" class="cx-grid"></div>
+    <p id="upload-status" class="cx-muted" style="display:none"></p>
+    <p class="cx-form-actions"><button class="cx-btn" type="submit" id="save-product">Save</button></p>
   </form>
+{% endif %}
 </div>
+{% if can_create_product %}
 <script>
 (function(){
   var input=document.getElementById("product-photos");
@@ -39,10 +56,11 @@
     chosen.forEach(function(file, idx){
       var url=URL.createObjectURL(file);
       var card=document.createElement("div");
-      card.style.cssText="border:1px solid #d1d8dd;border-radius:8px;padding:8px;background:#fff";
-      card.innerHTML='<img src="'+url+'" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:6px;display:block">'+
-        '<div class="cx-muted" style="margin-top:6px;font-size:11px">'+(idx===0?"Main · ":"")+file.name+'</div>'+
-        '<button type="button" class="cx-btn cx-btn-secondary" data-idx="'+idx+'" style="margin-top:6px;width:100%">Remove</button>';
+      card.className="cx-tile";
+      card.innerHTML='<img alt=""><span class="cx-muted"></span>'+
+        '<button type="button" class="cx-btn cx-btn-secondary" data-idx="'+idx+'">Remove</button>';
+      card.querySelector("img").src=url;
+      card.querySelector("span").textContent=(idx===0?"Main · ":"")+file.name;
       preview.appendChild(card);
     });
     preview.querySelectorAll("button[data-idx]").forEach(function(btn){
@@ -93,12 +111,130 @@
     });
   }
 
+  // Variants: every combination of the option values, keeping what was already typed.
+  var MAX_VARIANTS=100, removed={}, typed={};
+  function byId(id){ return document.getElementById(id); }
+  function hasVariants(){ return byId("has-variants").checked; }
+  var OPTIONS={{ option_list | json }}, MAX_OPTIONS={{ max_options }};
+  function addOption(){
+    var row=document.createElement("div"), select=document.createElement("select"), label=document.createElement("label");
+    row.className="cx-filters";
+    label.textContent="Option ";
+    select.className="option-name";
+    select.add(new Option("Choose…", ""));
+    OPTIONS.forEach(function(o){ select.add(new Option(o.name, o.name)); });
+    label.appendChild(select);
+    var values=document.createElement("div"), remove=document.createElement("button");
+    values.className="cx-values";
+    remove.type="button";
+    remove.className="cx-btn cx-btn-secondary";
+    remove.textContent="Remove";
+    remove.addEventListener("click", function(){ row.remove(); optionsChanged(); });
+    select.addEventListener("change", function(){ drawValues(values, select.value); optionsChanged(); });
+    row.append(label, values, remove);
+    byId("option-rows").appendChild(row);
+    optionsChanged();
+  }
+  // Starts with the default values, which can be changed.
+  function drawValues(box, name){
+    var option=OPTIONS.find(function(o){ return o.name===name; });
+    box.innerHTML="";
+    if(!option) return;
+    var label=document.createElement("label"), input=document.createElement("input");
+    label.textContent="Values: value1, value2, value3 ";
+    input.className="option-values";
+    input.required=true;
+    input.value=option.values.join(", ");
+    input.placeholder=[1, 2, 3].map(function(n){ return name+n; }).join(", ");
+    input.addEventListener("change", drawVariants);
+    label.appendChild(input);
+    box.appendChild(label);
+  }
+  function optionsChanged(){
+    var selects=Array.from(byId("option-rows").querySelectorAll(".option-name"));
+    selects.forEach(function(select){
+      Array.from(select.options).forEach(function(o){
+        o.disabled=Boolean(o.value) && selects.some(function(other){ return other!==select && other.value===o.value; });
+      });
+    });
+    byId("add-option").hidden=selects.length>=Math.min(MAX_OPTIONS, OPTIONS.length);
+    drawVariants();
+  }
+  function readOptions(){
+    var options=[];
+    byId("option-rows").querySelectorAll(".cx-filters").forEach(function(row){
+      var input=row.querySelector(".option-values"), seen={};
+      var values=(input ? input.value : "").split(",").map(function(v){ return v.trim(); })
+        .filter(function(v){ var k=v.toLowerCase(); if(!v || seen[k]) return false; return seen[k]=true; });
+      var name=row.querySelector(".option-name").value;
+      if(name && values.length) options.push({name:name, values:values});
+    });
+    return options;
+  }
+  function keepTyped(){
+    byId("variant-table").querySelectorAll("tbody tr").forEach(function(tr){
+      typed[tr.dataset.key]=Array.prototype.map.call(tr.querySelectorAll("input"), function(i){ return {value:i.value, auto:i.dataset.auto===i.value}; });
+    });
+  }
+  function drawVariants(){
+    keepTyped();
+    var form=byId("new-product"), options=readOptions(), tbody=byId("variant-table").querySelector("tbody"), combos=options.length ? [[]] : [];
+    options.forEach(function(o){
+      var next=[];
+      combos.forEach(function(c){ o.values.forEach(function(v){ if(next.length<=MAX_VARIANTS) next.push(c.concat(v)); }); });
+      combos=next;
+    });
+    tbody.innerHTML="";
+    var tooMany=combos.length>MAX_VARIANTS;
+    byId("variant-note").textContent=tooMany ? "That makes more than "+MAX_VARIANTS+" variants. Remove the values you don't have." : "";
+    combos=tooMany ? [] : combos.filter(function(c){ return !removed[JSON.stringify(c)]; });
+    byId("variant-table").hidden=!combos.length;
+    combos.forEach(function(values){
+      var key=JSON.stringify(values), tr=document.createElement("tr");
+      tr.dataset.key=key;
+      tr.innerHTML='<td></td><td><input required maxlength="140" aria-label="SKU"></td><td><input type="number" min="0.01" step="0.01" required aria-label="Price"></td>'+
+        '<td><input maxlength="140" aria-label="Barcode"></td><td><button type="button" class="cx-btn cx-btn-secondary">Remove</button></td>';
+      tr.firstChild.textContent=values.join(" / ");
+      var base=form.product_sku.value.trim(), code=form.product_sku.dataset.code;
+      if(base && code && base.toLowerCase().indexOf(code.toLowerCase()+"-")!==0) base=code+"-"+base;
+      var auto=[base ? [base].concat(values).join("-").toUpperCase().replace(/\s+/g, "-") : "", form.retail_price.value, ""];
+      tr.querySelectorAll("input").forEach(function(input, i){
+        var old=(typed[key]||[])[i];
+        input.dataset.auto=auto[i];
+        input.value=old && !old.auto ? old.value : auto[i];
+      });
+      tr.querySelector("button").addEventListener("click", function(){ removed[key]=true; drawVariants(); });
+      tbody.appendChild(tr);
+    });
+  }
+  function readVariants(){
+    return Array.prototype.map.call(byId("variant-table").querySelectorAll("tbody tr"), function(tr){
+      var inputs=tr.querySelectorAll("input");
+      return {values:JSON.parse(tr.dataset.key), sku:inputs[0].value.trim(), price:inputs[1].value, barcode:inputs[2].value.trim()};
+    });
+  }
+  byId("has-variants").addEventListener("change", function(){
+    byId("variants").hidden=!hasVariants();
+    byId("single-barcode").hidden=hasVariants();
+    if(hasVariants() && !byId("option-rows").children.length) addOption();
+    if(!hasVariants()){ byId("option-rows").innerHTML=""; removed={}; }
+    drawVariants();
+  });
+  byId("add-option").addEventListener("click", addOption);
+  ["product_sku", "retail_price"].forEach(function(name){ byId("new-product")[name].addEventListener("change", drawVariants); });
+
   frappe.ready(function(){
     var form=document.getElementById("new-product");
     var statusEl=document.getElementById("upload-status");
     var btn=document.getElementById("save-product");
     form.addEventListener("submit", function(e){
       e.preventDefault();
+      var options=[], variants=[];
+      if(hasVariants()){
+        options=readOptions().map(function(o){ return o.name; });
+        variants=readVariants();
+        if(!variants.length){ frappe.msgprint("Choose an option and its values, or untick the box."); return; }
+      }
       btn.disabled=true;
       statusEl.style.display="block";
       statusEl.textContent="Saving product…";
@@ -109,7 +245,11 @@
           product_sku:form.product_sku.value,
           retail_price:form.retail_price.value,
           sale_price:form.retail_price.value,
-          description:form.description.value
+          description:form.description.value,
+          barcode:form.barcode.value,
+          sell_online:form.sell_online.checked ? 1 : 0,
+          options:JSON.stringify(options),
+          variants:JSON.stringify(variants)
         },
         callback:function(r){
           if(!(r.message && r.message.name)){

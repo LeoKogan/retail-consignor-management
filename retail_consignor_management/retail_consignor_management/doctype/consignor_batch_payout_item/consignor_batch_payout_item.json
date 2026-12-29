@@ -73,8 +73,8 @@
    "fieldname": "payment_method",
    "fieldtype": "Select",
    "label": "Payment Method",
-   "options": "\ne-Transfer\nCheque\nDirect Deposit\nStore Credit",
-   "fetch_from": "consignor.payment_method"
+   "options": "\ne-Transfer\nDirect Deposit\nCheque\nCash\nStore Credit\nCredit Card",
+   "description": "Leave empty to use the consignor's own method."
   },
   {
    "fieldname": "payout_reference",
@@ -88,7 +88,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-12-28 00:00:00.000000",
+ "modified": "2026-12-28 23:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Batch Payout Item",

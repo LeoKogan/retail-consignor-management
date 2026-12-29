@@ -1,35 +1,58 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "includes/portal_style.html" ignore missing %}
-<div class="my-4" style="font-family:Inter,sans-serif">
-  {% include "includes/portal_nav.html" ignore missing %}
-  <h2>My Sales</h2>
-  {% if consignor %}<p class="text-muted">{{ consignor }}</p>{% endif %}
-  <form method="get" class="form-inline mb-3" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
-    <label>From <input class="form-control" type="date" name="from_date" value="{{ filters.from_date }}"></label>
-    <label>To <input class="form-control" type="date" name="to_date" value="{{ filters.to_date }}"></label>
-    {% if is_staff_view %}<label>Consignor <input class="form-control" name="consignor" value="{{ filters.consignor or '' }}"></label>{% endif %}
-    <label>Outlet <select class="form-control" name="outlet"><option value="">All</option>
-      {% for o in outlets %}<option {% if filters.outlet == o %}selected{% endif %}>{{ o }}</option>{% endfor %}</select></label>
-    <label>SKU <input class="form-control" name="product" value="{{ filters.product or '' }}"></label>
-    <button class="btn btn-primary" style="background:#2490ef;border-color:#2490ef" type="submit">Apply</button>
+<div class="cx-wrap">
+  {% include "templates/includes/portal_nav.html" %}
+  <div class="cx-toolbar">
+    <div>
+      <h2>Sales</h2>
+      <p class="cx-muted">{{ (consignor or "All consignors") | e }}</p>
+    </div>
+  </div>
+  {% if filters.invoice %}
+  <p class="cx-muted">Viewing sale {{ invoice_number | e }}{% if is_cancelled %} (cancelled){% endif %}. <a href="/consignor-sales">All sales</a> · <a href="/consignor-ledger">Back to ledger</a></p>
+  {% else %}
+  <form method="get" class="cx-filters">
+    {% if is_staff_view %}
+    <label>Consignor
+      <select name="consignor">
+        <option value="">All consignors</option>
+        {% for c in consignor_list %}<option value="{{ c.name | e }}"{% if filters.consignor == c.name %} selected{% endif %}>{{ (c.consignor_name or c.name) | e }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label>Outlet
+      <select name="outlet">
+        <option value="">All outlets</option>
+        {% for s in stores %}<option value="{{ s | e }}"{% if filters.outlet == s %} selected{% endif %}>{{ store_labels.get(s, s) | e }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Product
+      <select name="product">
+        <option value="">{% if choose_consignor_first %}Choose a consignor first{% else %}All products{% endif %}</option>
+        {% for p in products %}<option value="{{ p.name | e }}"{% if filters.product == p.name %} selected{% endif %}>{{ (p.product_name or p.name) | e }}{% if p.product_sku %} ({{ p.product_sku | e }}){% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    <label>From <input type="date" name="from_date" value="{{ filters.from_date | e }}"></label>
+    <label>To <input type="date" name="to_date" value="{{ filters.to_date | e }}"></label>
+    <button class="cx-btn" type="submit">Apply</button>
   </form>
-  <div id="cs-chart"></div>
-  <table class="table table-sm">
-    <thead><tr><th>Date</th>{% if is_staff_view %}<th>Consignor</th>{% endif %}<th>SKU</th><th>Product</th><th class="text-right">Qty</th><th class="text-right">Retail</th><th class="text-right">Your share</th><th>Outlet</th></tr></thead>
+  <div class="cx-card">
+    <h4>Retail sales over time</h4>
+    {% if rows %}
+    <div class="cx-line-chart" data-name="Retail sales" data-chart="{{ chart.data | json | e }}"></div>
+    {% else %}
+    <p class="cx-muted">No sales match these filters.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+  <div class="cx-table-wrap"><table class="cx-table">
+    <thead><tr><th>Date</th><th>Invoice</th>{% if is_staff_view %}<th>Consignor</th>{% endif %}<th>SKU</th><th>Product</th><th class="cx-num">Qty</th><th class="cx-num">Retail</th><th class="cx-num">{% if is_staff_view %}Consignor share{% else %}Your share{% endif %}</th><th>Outlet</th></tr></thead>
     <tbody>
-    {% for r in rows %}<tr><td>{{ r.sale_date }}</td>{% if is_staff_view %}<td>{{ r.consignor }}</td>{% endif %}<td>{{ r.sku }}</td><td>{{ r.product_name }}</td><td class="text-right">{{ r.quantity }}</td><td class="text-right">{{ frappe.format(r.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="text-right">{{ frappe.format(r.consignor_share, {"fieldtype":"Currency"}) }}</td><td>{{ r.outlet }}</td></tr>
-    {% else %}<tr><td colspan="8" class="text-muted">No sales in this period.</td></tr>{% endfor %}
+    {% for r in rows %}<tr><td class="cx-nowrap">{{ r.sale_date }}</td><td class="cx-nowrap">{{ (r.invoice_number or "") | e }}</td>{% if is_staff_view %}<td>{{ (r.consignor or "") | e }}</td>{% endif %}<td>{{ (r.sku or "") | e }}</td><td>{{ (r.product_name or "") | e }}</td><td class="cx-num">{{ r.quantity | int }}</td><td class="cx-num">{{ frappe.format(r.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="cx-num">{{ frappe.format(r.consignor_share, {"fieldtype":"Currency"}) }}</td><td>{{ store_labels.get(r.outlet, r.outlet or "") | e }}</td></tr>
+    {% else %}<tr><td colspan="9" class="cx-muted">No sales match these filters.</td></tr>{% endfor %}
     </tbody>
-    <tfoot><tr class="font-weight-bold"><td>Total</td>{% if is_staff_view %}<td></td>{% endif %}<td></td><td></td><td class="text-right">{{ totals.quantity }}</td><td class="text-right">{{ frappe.format(totals.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="text-right">{{ frappe.format(totals.consignor_share, {"fieldtype":"Currency"}) }}</td><td></td></tr></tfoot>
-  </table>
+    <tfoot><tr><td>Total</td><td></td>{% if is_staff_view %}<td></td>{% endif %}<td></td><td></td><td class="cx-num">{{ totals.quantity }}</td><td class="cx-num">{{ frappe.format(totals.retail_amount, {"fieldtype":"Currency"}) }}</td><td class="cx-num">{{ frappe.format(totals.consignor_share, {"fieldtype":"Currency"}) }}</td><td></td></tr></tfoot>
+  </table></div>
+  {% if is_truncated %}<p class="cx-muted">The table shows the newest {{ rows | length }} of {{ sale_count }} sales. The graph and the totals include all of them.</p>{% endif %}
 </div>
-<script src="https://cdn.jsdelivr.net/npm/frappe-charts@1.6.2/dist/frappe-charts.min.umd.js"></script>
-<script>
-  (function(){ var c = {{ chart | json }};
-    if (window.frappe && frappe.Chart === undefined && window.frappeCharts) {}
-    var Ch = (window.frappeCharts && window.frappeCharts.Chart) || window.Chart;
-    if (Ch && c.data.labels.length) new Ch("#cs-chart", {data: c.data, type: "bar", height: 220, colors: ["#2490ef"]});
-  })();
-</script>
 {% endblock %}

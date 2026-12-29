@@ -2,6 +2,7 @@
 import frappe
 from frappe.utils import flt
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
+from retail_consignor_management.outlets import add_outlets, get_label
 
 
 def get_context(context):
@@ -15,6 +16,7 @@ def get_context(context):
 
     if not consignor:
         return
+    add_outlets(context)
 
     filters = {"consignor": consignor}
     if context.focus_name:
@@ -24,11 +26,12 @@ def get_context(context):
     context.dropoffs = frappe.get_all(
         "Consignor Dropoff",
         filters=filters,
-        fields=["name", "dropoff_date", "status", "total_items", "estimated_value", "notes", "modified"],
+        fields=["name", "docstatus", "dropoff_date", "status", "total_items", "estimated_value", "notes", "modified", "custom_target_warehouse"],
         order_by="modified desc",
         limit_page_length=1 if context.detail_mode else 100,
     )
     for d in context.dropoffs:
+        d["outlet"] = get_label(d.custom_target_warehouse)
         d["line_items"] = frappe.get_all(
             "Consignor Dropoff Item",
             filters={"parent": d.name},
@@ -53,9 +56,9 @@ def get_context(context):
     if not context.detail_mode:
         context.approved_products = frappe.get_all(
             "Consignor Product",
-            filters={"email_id": consignor, "approval_status": "Approved"},
+            filters={"email_id": consignor, "approval_status": "Approved", "has_variants": 0},
             fields=["name", "product_name", "product_sku", "sale_price", "product_sell_price"],
             order_by="product_name asc",
-            limit_page_length=200,
+            limit_page_length=0,
         )
-        context.approved_products_json = frappe.as_json(context.approved_products)
+        context.approved_products_json = frappe.as_json(context.approved_products).replace("<", "\\u003c")

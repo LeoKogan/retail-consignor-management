@@ -7,6 +7,8 @@ import frappe
 # Store Manager = Consignor Manager (Desk/portal staff with full powers)
 # Sales Associate = limited floor staff
 MANAGER_ROLES = ("System Manager", "Consignor Manager", "Store Manager")
+# Only these roles create and approve returns and inventory adjustments.
+CONSIGNMENT_MANAGER_ROLES = ("System Manager", "Consignor Manager")
 ASSOCIATE_ROLES = ("Sales Associate", "Store Associate")
 STAFF_ROLES = MANAGER_ROLES + ASSOCIATE_ROLES  # anyone who can pick a consignor / work the floor
 
@@ -36,6 +38,11 @@ def is_manager(user=None):
     return bool(_roles(user).intersection(MANAGER_ROLES))
 
 
+def is_consignment_manager(user=None):
+    user = user or frappe.session.user
+    return user == "Administrator" or bool(_roles(user).intersection(CONSIGNMENT_MANAGER_ROLES))
+
+
 def is_associate(user=None):
     user = user or frappe.session.user
     if user == "Administrator":
@@ -54,6 +61,32 @@ def is_staff(user=None):
     if user == "Guest":
         return False
     return bool(_roles(user).intersection(STAFF_ROLES))
+
+
+def check_app_permission():
+    """Show the Desk app to staff only, so consignors are not sent to Desk after login."""
+    user = frappe.session.user
+    return is_staff(user) and frappe.db.get_value("User", user, "user_type") == "System User"
+
+
+def get_website_user_home_page(user):
+    if "Consignor" in _roles(user) and frappe.db.get_value("User", user, "user_type") == "Website User":
+        return "consignor/home"
+    return None
+
+
+def send_consignor_to_portal():
+    """Hook: before_request. A consignor who follows a Desk link lands on the portal, not on an error page."""
+    request = frappe.local.request
+    path = request.path.rstrip("/")
+    if request.method != "GET" or not (path in ("/desk", "/app", "/apps") or path.startswith(("/desk/", "/app/"))):
+        return
+    user = frappe.session.user
+    if not is_staff(user) and get_website_user_home_page(user):
+        from werkzeug.exceptions import HTTPException
+        from werkzeug.utils import redirect
+
+        raise HTTPException(response=redirect("/consignor/home"))
 
 
 def get_store_consignor_for_user(user=None):

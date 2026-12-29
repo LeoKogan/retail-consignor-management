@@ -1,3 +1,18 @@
 # Patches for Consignor App
 # Format: app_name.patches.patch_module.patch_function
 
+
+[pre_model_sync]
+
+[post_model_sync]
+retail_consignor_management.patches.update_workflow_roles
+retail_consignor_management.patches.recalculate_ledger_holdings
+retail_consignor_management.patches.grant_store_manager_product_access
+retail_consignor_management.patches.manager_only_returns
+retail_consignor_management.patches.ledger_activity_types
+retail_consignor_management.patches.product_rates_and_contracts
+retail_consignor_management.patches.return_workflow_initial_state
+retail_consignor_management.patches.product_variants
+retail_consignor_management.patches.ledger_outlets
+retail_consignor_management.patches.ledger_invoice_numbers
+retail_consignor_management.patches.ledger_sale_returns

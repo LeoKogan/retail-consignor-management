@@ -1,11 +1,11 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "includes/portal_style.html" ignore missing %}
 <div class="cx-wrap">
-{% include "includes/portal_nav.html" ignore missing %}
-{% include "includes/consignor_picker.html" ignore missing %}
+{% include "templates/includes/portal_nav.html" %}
+{% include "templates/includes/consignor_picker.html" %}
 
   {% if not can_see_ledger %}
+  <div class="cx-toolbar"><h2>Ledger</h2></div>
   <div class="cx-empty">Ledger is for consignors and store managers.</div>
   {% else %}
 
@@ -13,7 +13,7 @@
   <div class="cx-toolbar">
     <div>
       <h2>Ledger</h2>
-      <p class="cx-muted">History of stock movements. Current holding: <strong>{{ totals.qty_holding }}</strong></p>
+      <p class="cx-muted">All activity: sales, sale returns, payouts, stock drop-offs, stock returns, adjustments, transfers and inventory counts. Current holding: <strong>{{ totals.qty_holding }}</strong></p>
     </div>
   </div>
   <div class="cx-table-wrap">
@@ -21,45 +21,49 @@
     <thead>
       <tr>
         <th>Date</th>
-        <th>Type</th>
-        <th>Qty Holding</th>
-        <th>Movement Qty</th>
-        <th>Source</th>
+        <th>Activity</th>
+        <th>Outlet</th>
+        <th class="cx-num">Qty change</th>
+        <th class="cx-num">Qty holding</th>
+        <th class="cx-num">Amount</th>
+        <th>Details</th>
       </tr>
     </thead>
     <tbody>
+    {% set link_labels = {"Consignor Dropoff": "Stock drop-off", "Consignor Return": "Stock return", "Consignor Adjustment": "Stock return", "Consignor Payout": "Payout", "POS Invoice": "Sale", "Sales Invoice": "Sale", "Consignor Product Sale": "Sale"} %}
     {% for e in entries %}
       <tr>
-        <td>{{ e.posting_date }}</td>
+        <td class="cx-nowrap">{{ e.posting_date }}</td>
         <td>
-          <span class="cx-badge {% if e.entry_type == 'Add' %}cx-badge-approved{% elif e.entry_type in ['Sale','Lost','Return','Damage'] %}cx-badge-rejected{% else %}cx-badge-other{% endif %}">{{ e.entry_type }}</span>
+          <span class="cx-badge {% if e.entry_type in ['Drop-off', 'Add', 'Sale Return'] %}cx-badge-approved{% elif e.entry_type in ['Sale', 'Lost', 'Return', 'Damage'] %}cx-badge-rejected{% else %}cx-badge-other{% endif %}">{{ e.activity }}{% if e.is_cancellation %} (cancelled){% endif %}</span>
         </td>
-        <td>{{ e.qty_holding if e.qty_holding is not none else "—" }}</td>
-        <td class="{% if e.qty and e.qty > 0 %}cx-qty-pos{% elif e.qty and e.qty < 0 %}cx-qty-neg{% endif %}">
-          {% if e.qty and e.qty > 0 %}+{% endif %}{{ e.qty }}
+        <td>{{ e.outlet_name | e if e.outlet_name else "—" }}</td>
+        <td class="cx-num {% if e.qty and e.qty > 0 %}cx-qty-pos{% elif e.qty and e.qty < 0 %}cx-qty-neg{% endif %}">
+          {% if e.qty %}{% if e.qty > 0 %}+{% endif %}{{ e.qty | int }}{% elif e.entry_type == "Inventory Count" %}0{% else %}—{% endif %}
         </td>
+        <td class="cx-num">{{ e.qty_holding | int if e.qty_holding is not none else "—" }}</td>
+        <td class="cx-num">{% if e.show_amount and e.amount is not none %}{{ "-" if e.amount < 0 else "" }}${{ "{:,.2f}".format(e.amount | abs) }}{% else %}—{% endif %}</td>
         <td>
-          {% if e.reference_name and e.reference_doctype == "Consignor Dropoff" %}
-            <a href="/consignor-dropoff?name={{ e.reference_name }}">Dropoff {{ e.reference_name }}</a>
-          {% elif e.reference_name and e.reference_doctype == "Consignor Return" %}
-            <a href="/consignor-return?name={{ e.reference_name }}">Return {{ e.reference_name }}</a>
-          {% elif e.reference_name and e.reference_doctype == "Consignor Product" %}
-            <a href="/consignor-products">{{ e.remarks or e.reference_name }}</a>
+          {% if e.link and e.reference_doctype == "Consignor Product" %}
+            <a href="{{ e.link | e }}">{{ (e.remarks or e.reference_name) | e }}</a>
+          {% elif e.link %}
+            <a href="{{ e.link | e }}">{{ "Sale return" if e.entry_type == "Sale Return" else link_labels[e.reference_doctype] }} {{ (e.invoice_number or e.reference_name) | e }}</a>{% if e.original_link %}<br><span class="cx-muted">From sale <a href="{{ e.original_link | e }}">{{ e.original_invoice | e }}</a></span>{% endif %}{% if e.is_cancellation %}<br><span class="cx-muted">Cancelled</span>{% endif %}
           {% elif e.reference_name and e.reference_doctype %}
-            {{ e.reference_doctype }} {{ e.reference_name }}
+            {{ e.reference_doctype | e }} {{ e.reference_name | e }}{% if e.remarks %}<br><span class="cx-muted">{{ e.remarks | e }}</span>{% endif %}
           {% elif e.remarks %}
-            <span class="cx-muted">{{ e.remarks }}</span>
+            <span class="cx-muted">{{ e.remarks | e }}</span>
           {% else %}
             —
           {% endif %}
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="5" class="cx-muted">No movements yet.</td></tr>
+      <tr><td colspan="7" class="cx-muted">No activity yet.</td></tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-</div>
+  {% if is_truncated %}<p class="cx-muted">Showing the latest 500 entries.</p>{% endif %}
 {% endif %}
+</div>
 {% endblock %}

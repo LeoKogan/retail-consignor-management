@@ -4,9 +4,27 @@ from frappe.model.document import Document
 from frappe.utils import flt, today
 
 
+# Payment methods of a consignor -> the ones payouts and the bank files use.
+PAYOUT_METHODS = {"e-transfer": "e-Transfer", "EFT": "Direct Deposit", "CASH": "Cash"}
+
+
+def get_payout_method(method):
+	return PAYOUT_METHODS.get(method, method) or "e-Transfer"
+
+
 class ConsignorBatchPayout(Document):
 	def validate(self):
+		self.set_payment_methods()
 		self.calculate_totals()
+
+	def set_payment_methods(self):
+		"""An empty method is the consignor's own. Store Credit always means the credit is added."""
+		for row in self.consignors:
+			row.payment_method = get_payout_method(
+				row.payment_method or frappe.db.get_value("Store Consignor", row.consignor, "payment_method")
+			)
+			if row.payment_method == "Store Credit":
+				row.payout_as_store_credit = 1
 
 	def calculate_totals(self):
 		"""Calculate batch totals from child table."""
@@ -58,7 +76,7 @@ class ConsignorBatchPayout(Document):
 			"consignor": row.consignor,
 			"payout_amount": row.payout_amount,
 			"payout_date": self.posting_date,
-			"payment_method": row.payment_method or "e-Transfer",
+			"payment_method": get_payout_method(row.payment_method),
 			"batch_payout": self.name,
 		})
 
@@ -85,12 +103,12 @@ class ConsignorBatchPayout(Document):
 				if payout.docstatus == 1:
 					payout.cancel()
 
-		self.status = "Cancelled"
+		self.db_set("status", "Cancelled")
 
 
 @frappe.whitelist()
-def fetch_eligible_consignors(minimum_balance=25):
-	"""Fetch consignors with balance >= minimum."""
+def fetch_eligible_consignors(minimum_balance=0):
+	"""Consignors with a balance above zero that reaches the minimum."""
 	if not frappe.has_permission("Consignor Batch Payout", "create"):
 		frappe.throw("Not permitted", frappe.PermissionError)
 
@@ -100,7 +118,7 @@ def fetch_eligible_consignors(minimum_balance=25):
 		"Store Consignor",
 		filters={
 			"enabled": 1,
-			"account_balance": [">=", minimum_balance],
+			"account_balance": [">=", max(minimum_balance, 0.01)],
 		},
 		fields=["name", "brand_name", "account_balance", "payment_method"],
 		order_by="account_balance desc",
@@ -111,5 +129,6 @@ def fetch_eligible_consignors(minimum_balance=25):
 		"consignor_name": c.brand_name,
 		"account_balance": c.account_balance,
 		"payout_amount": c.account_balance,
-		"payment_method": c.payment_method or "e-Transfer",
+		"payment_method": get_payout_method(c.payment_method),
+		"payout_as_store_credit": int(c.payment_method == "Store Credit"),
 	} for c in consignors]

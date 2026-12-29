@@ -13,7 +13,8 @@ add_to_apps_screen = [
 		"name": "retail_consignor_management",
 		"logo": "/assets/retail_consignor_management/images/retail_consignor_management.svg",
 		"title": "Retail Consignor Management",
-		"route": "/app/consignor",
+		"route": "/desk/consignor",
+		"has_permission": "retail_consignor_management.permissions.check_app_permission",
 	}
 ]
 
@@ -27,12 +28,13 @@ after_sync = "retail_consignor_management.install.after_sync"
 
 update_website_context = "retail_consignor_management.portal.update_website_context"
 
-required_apps = ["frappe", "erpnext"]
+# retail_store brings hrms. It is a bare app name: Frappe reads "owner/repo" as an app called "retail-store".
+required_apps = ["frappe", "erpnext", "retail_store"]
 
-# Only the Consignor role lands here. Staff home pages belong to the retail app.
-role_home_page = {
-    "Consignor": "consignor/home"
-}
+# Only consignors' website logins land on the portal. role_home_page would also send
+# Administrator there, who holds every role. Staff home pages belong to the retail app.
+before_request = ["retail_consignor_management.permissions.send_consignor_to_portal"]
+get_website_user_home_page = "retail_consignor_management.permissions.get_website_user_home_page"
 
 permission_query_conditions = {
     "Store Consignor": "retail_consignor_management.permissions.pqc_store_consignor",
@@ -46,6 +48,7 @@ permission_query_conditions = {
 }
 
 has_permission = {
+    "File": "retail_consignor_management.contract.has_file_permission",
     "Store Consignor": "retail_consignor_management.permissions.has_permission",
     "Consignor Product": "retail_consignor_management.permissions.has_permission",
     "Consignor Dropoff": "retail_consignor_management.permissions.has_permission",
@@ -144,6 +147,7 @@ website_route_rules = [
 	{"from_route": "/consignor-return", "to_route": "consignor_return"},
 	{"from_route": "/consignor-adjustments", "to_route": "consignor_adjustments"},
 	{"from_route": "/consignor-ledger", "to_route": "consignor_ledger"},
+	{"from_route": "/consignor-payout", "to_route": "consignor_payout"},
 	{"from_route": "/consignor-sales", "to_route": "consignor_sales"},
 	{"from_route": "/consignor-monthly-report", "to_route": "consignor_monthly_report"},
 	{"from_route": "/consignor-monthly-report-detail/<report_number>", "to_route": "consignor_monthly_report"},
@@ -152,10 +156,10 @@ website_route_rules = [
 
 # Portal website assets
 web_include_css = [
-	"/assets/retail_consignor_management/css/consignor_portal.css"
+	"/assets/retail_consignor_management/css/consignor_portal.css?v=7"
 ]
 web_include_js = [
-	"/assets/retail_consignor_management/js/consignor_portal.js"
+	"/assets/retail_consignor_management/js/consignor_portal.js?v=4"
 ]
 
 
@@ -168,6 +172,10 @@ doc_events = {
 		"on_submit": "retail_consignor_management.consignment_dropoff.post_dropoff_stock",
 		"on_cancel": "retail_consignor_management.consignment_dropoff.reverse_dropoff_stock",
 	},
+	"Stock Entry": {
+		"on_submit": "retail_consignor_management.outlets.record_transfer",
+		"on_cancel": "retail_consignor_management.outlets.record_transfer",
+	},
 	"Consignor Adjustment": {
 		"before_validate": "retail_consignor_management.consignment_dropoff.set_default_adjustment_warehouse",
 		"on_submit": "retail_consignor_management.consignment_dropoff.post_adjustment_stock",
@@ -175,6 +183,9 @@ doc_events = {
 	},
 	"Company": {
 		"after_insert": "retail_consignor_management.install.on_company_created",
+	},
+	"Store Credit Entry": {
+		"on_submit": "retail_consignor_management.store_credit.on_credit_entry",
 	},
 	"POS Invoice": {
 		"on_submit": "retail_consignor_management.pos_integration.on_pos_invoice_submit",
@@ -187,14 +198,15 @@ doc_events = {
 }
 
 doctype_js = {
-	"Consignor Dropoff": "public/js/consignment_warehouse_default.js",
-	"Consignor Adjustment": "public/js/consignment_warehouse_default.js",
+	"Consignor Dropoff": ["public/js/consignment_warehouse_default.js", "public/js/consignor_products_only.js"],
+	"Consignor Return": "public/js/consignor_products_only.js",
+	"Consignor Adjustment": ["public/js/consignment_warehouse_default.js", "public/js/consignor_products_only.js"],
 }
 
 # Scheduled tasks for consignment management
 scheduler_events = {
 	"daily": [
-		"retail_consignor_management.scheduled_tasks.process_consignment_pricing",
+		"retail_consignor_management.retail_consignor_management.scheduled_tasks.process_consignment_pricing",
 	],
 }
 

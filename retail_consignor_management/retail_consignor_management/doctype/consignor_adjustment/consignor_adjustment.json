@@ -98,20 +98,21 @@
    "share": 1
   },
   {
-   "role": "Store Associate",
+   "role": "Consignor",
    "read": 1,
    "select": 1,
-   "email": 1,
-   "export": 1,
    "print": 1,
-   "report": 1,
-   "create": 1,
-   "write": 1,
-   "submit": 1,
-   "cancel": 1
+   "report": 1
   },
   {
-   "role": "Consignor",
+   "role": "Store Manager",
+   "read": 1,
+   "select": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "Store Associate",
    "read": 1,
    "select": 1,
    "print": 1,
@@ -134,6 +135,6 @@
   "consignor_return",
   "amended_from"
  ],
- "modified": "2026-12-27 20:40:00.000000",
+ "modified": "2026-12-28 21:00:00.000000",
  "icon": "fa fa-sliders"
 }
