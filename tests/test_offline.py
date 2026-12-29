@@ -1511,12 +1511,12 @@ class AccountingTests(OfflineTest):
 		self.assertEqual(self.entries(), [("Clearing", "Chequing", 80, 1)])
 
 	def test_payouts_only_from_a_bank_account(self):
-		for name, root_type, account_type in (("Chequing", "Asset", "Bank"), ("Credit Line", "Liability", "Bank"), ("Store Credit", "Liability", "")):
+		for name, root_type, account_type in (("Chequing", "Asset", "Bank"), ("Store Credit", "Liability", "Bank"), ("Stock", "Asset", "Stock")):
 			self.s.add("Account", name=name, company="Test Company", is_group=0, root_type=root_type, account_type=account_type, disabled=0)
 		self.accounting.validate_accounts(D(payout_bank_account="Chequing"), "Test Company")
-		self.accounting.validate_accounts(D(payout_bank_account="Credit Line"), "Test Company")
-		with self.assertRaisesRegex(ValidationError, "enabled Bank account"):
-			self.accounting.validate_accounts(D(payout_bank_account="Store Credit"), "Test Company")
+		for name in ("Store Credit", "Stock"):
+			with self.assertRaisesRegex(ValidationError, "enabled Asset Bank account"):
+				self.accounting.validate_accounts(D(payout_bank_account=name), "Test Company")
 
 
 class WarehouseStockTests(OfflineTest):
