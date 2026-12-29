@@ -137,7 +137,7 @@
    "fieldtype": "Percent",
    "default": "10",
    "depends_on": "eval:doc.enable_store_credit",
-   "description": "Bonus percentage when consignor chooses store credit over cash"
+   "description": "Extra for the part of a payout taken as store credit. The part paid in money gets no bonus."
   },
   {
    "fieldname": "column_break_payout",
@@ -411,6 +411,6 @@
   "terms_email_subject",
   "terms_email_message"
  ],
- "modified": "2026-12-30 09:30:00.000000",
+ "modified": "2026-12-30 10:00:00.000000",
  "icon": "fa fa-cog"
 }

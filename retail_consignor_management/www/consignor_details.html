@@ -64,7 +64,7 @@
     <div class="cx-card">
       <h4>Payment</h4>
       <dl>
-        <dt class="cx-muted">Payment method</dt><dd>{{ (doc.payment_method or "-") | e }}</dd>
+        <dt class="cx-muted">Payment method</dt><dd>{{ (doc.payment_method or "-") | e }}{% if doc.store_credit_percent and store_credit_enabled %}, with {{ "{:g}".format(doc.store_credit_percent) }}% as store credit{% endif %}</dd>
         {% if doc.e_transfer_email %}<dt class="cx-muted">E-transfer email</dt><dd>{{ doc.e_transfer_email | e }}</dd>{% endif %}
         <dt class="cx-muted">Collects GST</dt><dd>{% if doc.gst == "yes" %}Yes{% if doc.gst_number %} ({{ doc.gst_number | e }}){% endif %}{% else %}No{% endif %}</dd>
       </dl>

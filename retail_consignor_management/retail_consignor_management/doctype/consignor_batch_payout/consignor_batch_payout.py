@@ -1,7 +1,9 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt, today
+from frappe.utils import cint, flt
+
+from retail_consignor_management.store_credit import get_split, set_choice
 
 
 # Payment methods of a consignor -> the ones payouts and the bank files use.
@@ -12,6 +14,34 @@ def get_payout_method(method):
 	return PAYOUT_METHODS.get(method, method) or "e-Transfer"
 
 
+def get_own_choice(consignor):
+	"""The consignor's payment method, and the part of a payout they want as store credit."""
+	own = frappe.db.get_value("Store Consignor", consignor, ["payment_method", "store_credit_percent"], as_dict=True)
+	return as_payout_choice(own)
+
+
+def as_payout_choice(consignor):
+	method = get_payout_method(consignor.payment_method)
+	if method == "Store Credit":
+		percent = 100
+	elif cint(frappe.db.get_single_value("Consignor Settings", "enable_store_credit")):
+		percent = flt(consignor.store_credit_percent)
+	else:
+		percent = 0  # paid in money until store credit payouts are on again
+	return frappe._dict(
+		payment_method="Store Credit" if percent == 100 else method,
+		store_credit_percent=percent,
+		payout_as_store_credit=int(percent == 100),
+	)
+
+
+@frappe.whitelist()
+def get_payout_choice(consignor):
+	"""Fills in a new payout."""
+	frappe.has_permission("Consignor Payout", "create", throw=True)
+	return get_own_choice(consignor)
+
+
 class ConsignorBatchPayout(Document):
 	def validate(self):
 		self.set_payment_methods()
@@ -20,11 +50,13 @@ class ConsignorBatchPayout(Document):
 	def set_payment_methods(self):
 		"""An empty method is the consignor's own. Store Credit always means the credit is added."""
 		for row in self.consignors:
-			row.payment_method = get_payout_method(
-				row.payment_method or frappe.db.get_value("Store Consignor", row.consignor, "payment_method")
-			)
-			if row.payment_method == "Store Credit":
-				row.payout_as_store_credit = 1
+			if not row.payment_method and not row.payout_as_store_credit:
+				own = get_own_choice(row.consignor)
+				row.payment_method = own.payment_method
+				if not flt(row.store_credit_percent):
+					row.store_credit_percent = own.store_credit_percent
+			row.payment_method = get_payout_method(row.payment_method)
+			set_choice(row)
 
 	def calculate_totals(self):
 		"""Calculate batch totals from child table."""
@@ -39,17 +71,13 @@ class ConsignorBatchPayout(Document):
 		for row in self.consignors:
 			payout = flt(row.payout_amount)
 
-			if row.payout_as_store_credit:
-				bonus = payout * bonus_percent / 100
-				row.store_credit_bonus = bonus
-				row.total_credit_amount = payout + bonus
-				row.payment_method = "Store Credit"
-				total_credit += payout
-				total_bonus += bonus
-			else:
-				row.store_credit_bonus = 0
-				row.total_credit_amount = 0
-				total_cash += payout
+			credit, bonus = get_split(payout, row.store_credit_percent, bonus_percent)
+			row.store_credit_amount = credit
+			row.store_credit_bonus = bonus
+			row.total_credit_amount = credit + bonus
+			total_credit += credit
+			total_bonus += bonus
+			total_cash += payout - credit
 
 			total_payout += payout
 
@@ -77,12 +105,10 @@ class ConsignorBatchPayout(Document):
 			"payout_amount": row.payout_amount,
 			"payout_date": self.posting_date,
 			"payment_method": get_payout_method(row.payment_method),
+			"payout_as_store_credit": row.payout_as_store_credit,
+			"store_credit_percent": row.store_credit_percent,
 			"batch_payout": self.name,
 		})
-
-		if row.payout_as_store_credit:
-			payout.payout_as_store_credit = 1
-			payout.store_credit_bonus = row.store_credit_bonus
 
 		payout.insert(ignore_permissions=True)
 		payout.submit()
@@ -120,7 +146,7 @@ def fetch_eligible_consignors(minimum_balance=0):
 			"enabled": 1,
 			"account_balance": [">=", max(minimum_balance, 0.01)],
 		},
-		fields=["name", "brand_name", "account_balance", "payment_method"],
+		fields=["name", "brand_name", "account_balance", "payment_method", "store_credit_percent"],
 		order_by="account_balance desc",
 	)
 
@@ -129,6 +155,5 @@ def fetch_eligible_consignors(minimum_balance=0):
 		"consignor_name": c.brand_name,
 		"account_balance": c.account_balance,
 		"payout_amount": c.account_balance,
-		"payment_method": get_payout_method(c.payment_method),
-		"payout_as_store_credit": int(c.payment_method == "Store Credit"),
+		**as_payout_choice(c),
 	} for c in consignors]

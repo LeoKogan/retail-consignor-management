@@ -20,6 +20,38 @@ USE_LABELS = {
 }
 
 
+def set_choice(doc):
+	"""How much of a payout is taken as store credit: nothing, a percentage or all of it.
+
+	All of it always has the payment method Store Credit. For a part, the method pays the rest."""
+	percent = flt(doc.get("store_credit_percent"), 2)
+	if percent < 0 or percent > 100:
+		frappe.throw(_("Store Credit (%) must be between 0 and 100."))
+	if doc.payment_method == "Store Credit" or doc.payout_as_store_credit:
+		if 0 < percent < 100:
+			frappe.throw(_("Choose how to pay the other {0}%, or take all of it as store credit.").format(flt(100 - percent, 2)))
+		percent = 100
+	doc.store_credit_percent = percent
+	doc.payout_as_store_credit = int(percent == 100)
+	if percent == 100:
+		doc.payment_method = "Store Credit"
+
+
+def get_split(amount, percent, bonus_percent):
+	"""(part taken as store credit, its bonus). Only that part gets the bonus."""
+	credit = flt(flt(amount) * flt(percent) / 100, 2)
+	return credit, flt(credit * flt(bonus_percent) / 100, 2)
+
+
+def get_credit_part(payout):
+	"""The part taken as store credit, before the bonus. Payouts from before parts existed are all or nothing."""
+	return flt(payout.payout_amount if payout.payout_as_store_credit else payout.get("store_credit_amount"), 2)
+
+
+def get_money_part(payout):
+	return flt(flt(payout.payout_amount) - get_credit_part(payout), 2)
+
+
 def _retail():
 	try:
 		from retail_store import store_credit

@@ -20,6 +20,10 @@
   "status",
   "store_credit_section",
   "payout_as_store_credit",
+  "store_credit_percent",
+  "money_amount",
+  "column_break_store_credit",
+  "store_credit_amount",
   "store_credit_bonus",
   "total_credit_applied",
   "payment_details_section",
@@ -115,30 +119,59 @@
    "fieldtype": "Section Break",
    "label": "Store Credit",
    "collapsible": 1,
-   "collapsible_depends_on": "eval:!doc.payout_as_store_credit"
+   "collapsible_depends_on": "eval:doc.payout_as_store_credit || doc.store_credit_percent"
   },
   {
    "fieldname": "payout_as_store_credit",
    "fieldtype": "Check",
    "label": "Payout as Store Credit",
    "default": "0",
-   "description": "Convert this payout to store credit (with bonus)"
+   "description": "Pay all of it as store credit, with the bonus from Consignor Settings."
+  },
+  {
+   "fieldname": "store_credit_percent",
+   "fieldtype": "Percent",
+   "label": "Store Credit (%)",
+   "precision": "2",
+   "description": "The part of this payout given as store credit. The rest is paid by the payment method. Only the store credit part gets the bonus."
+  },
+  {
+   "fieldname": "money_amount",
+   "fieldtype": "Currency",
+   "label": "Paid in Money",
+   "precision": "2",
+   "read_only": 1,
+   "depends_on": "eval:!doc.payout_as_store_credit && doc.store_credit_percent",
+   "description": "Goes out by the payment method. The bank files use this amount."
+  },
+  {
+   "fieldname": "column_break_store_credit",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "store_credit_amount",
+   "fieldtype": "Currency",
+   "label": "Taken as Store Credit",
+   "precision": "2",
+   "read_only": 1,
+   "depends_on": "eval:doc.payout_as_store_credit || doc.store_credit_percent",
+   "description": "Before the bonus."
   },
   {
    "fieldname": "store_credit_bonus",
    "fieldtype": "Currency",
    "label": "Store Credit Bonus",
    "read_only": 1,
-   "depends_on": "eval:doc.payout_as_store_credit",
-   "description": "Bonus amount for choosing store credit"
+   "depends_on": "eval:doc.payout_as_store_credit || doc.store_credit_percent",
+   "description": "Extra for the part taken as store credit. The store pays it."
   },
   {
    "fieldname": "total_credit_applied",
    "fieldtype": "Currency",
    "label": "Total Credit Applied",
    "read_only": 1,
-   "depends_on": "eval:doc.payout_as_store_credit",
-   "description": "Payout amount + bonus"
+   "depends_on": "eval:doc.payout_as_store_credit || doc.store_credit_percent",
+   "description": "Added to the consignor's store credit: the part taken as store credit plus the bonus."
   },
   {
    "fieldname": "payment_details_section",
@@ -243,7 +276,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-29 23:40:00.000000",
+ "modified": "2026-12-30 10:00:00.000000",
  "module": "Retail Consignor Management",
  "name": "Consignor Payout",
  "naming_rule": "Expression",
