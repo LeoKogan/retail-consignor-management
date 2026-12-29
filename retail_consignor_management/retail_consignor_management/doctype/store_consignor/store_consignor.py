@@ -9,6 +9,7 @@ from frappe.utils import flt
 from retail_consignor_management.contract import make_private
 from retail_consignor_management.locations import validate_locations
 from retail_consignor_management.permissions import is_manager
+from retail_consignor_management.statuses import sync_status
 from retail_consignor_management.rent import validate_consignor_rent
 from retail_consignor_management.store_credit import after_consignor_saved, set_balance_field
 from retail_consignor_management.validation import normalize_province, validate_document
@@ -23,7 +24,14 @@ CONSIGNOR_FIELDS = {
 
 
 class StoreConsignor(Document):
+	def _validate_links(self):
+		# Frappe checks links before before_validate, so synchronize first.
+		self.flags.consignor_status_automatic_fields = None
+		sync_status(self)
+		return super()._validate_links()
+
 	def before_validate(self):
+		sync_status(self)
 		self.province = normalize_province(self.province)
 
 	def validate(self):
@@ -70,5 +78,9 @@ def check_manager_fields(doc):
 	if doc.is_new() or is_manager():
 		return
 	for df in doc.meta.fields:
+		# Filling in the matching status automatically is not a change made by the user.
+		auto = (getattr(doc, "flags", None) or {}).get("consignor_status_automatic_fields") or []
+		if df.fieldname in auto:
+			continue
 		if df.fieldname not in CONSIGNOR_FIELDS and has_changed(doc, df):
 			frappe.throw(_("Only managers can change {0}.").format(_(df.label or df.fieldname)), frappe.PermissionError)

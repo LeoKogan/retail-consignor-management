@@ -51,6 +51,7 @@
   "cosignor_portal_access",
   "enabled",
   "consignor_category",
+  "consignor_status",
   "contract_status",
   "contract_start_date",
   "contract_end_date",
@@ -407,14 +408,26 @@
   },
   {
    "default": "New",
-   "fieldname": "contract_status",
-   "fieldtype": "Select",
+   "fieldname": "consignor_status",
+   "fieldtype": "Link",
+   "options": "Consignor Status",
+   "label": "Consignor Status",
+   "reqd": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "label": "Contract Status",
-   "options": "New\nDoing Business\nLeaving Selling Stock\nLeaving Return Stock\nTerminated\nOn Hold",
-   "reqd": 1,
+   "search_index": 1,
    "sort_options": 1
+  },
+  {
+   "fieldname": "contract_status",
+   "fieldtype": "Data",
+   "in_list_view": 0,
+   "in_standard_filter": 0,
+   "label": "Contract Status (Previous)",
+   "reqd": 0,
+   "hidden": 1,
+   "read_only": 1,
+   "description": "Kept in sync with Consignor Status for existing integrations."
   },
   {
    "fieldname": "contract_start_date",
@@ -422,7 +435,7 @@
    "label": "Contract Start Date"
   },
   {
-   "depends_on": "eval:doc.contract_status == \"Terminated\"",
+   "depends_on": "eval:(doc.consignor_status || doc.contract_status) == \"Terminated\"",
    "fieldname": "contract_end_date",
    "fieldtype": "Date",
    "label": "Contract End Date"
@@ -574,7 +587,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-30 10:00:00.000000",
+ "modified": "2026-12-31 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Store Consignor",

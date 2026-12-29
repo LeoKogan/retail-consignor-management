@@ -1,6 +1,10 @@
 // koganyyc01 / 2026-08-22 — consignor portal foundation
 // Copyright (c) 2026, Nardo and contributors
 frappe.ui.form.on("Store Consignor", {
+    // Keep the dependent contract end date in step with the selected status.
+    consignor_status: function(frm) {
+        frm.doc.contract_status = frm.doc.consignor_status;
+    },
     setup: function(frm) {
         if (frappe.user.has_role(["System Manager", "Consignor Manager"])) set_location_query(frm);
     },

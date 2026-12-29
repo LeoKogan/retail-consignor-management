@@ -19,14 +19,19 @@ def _cache_key():
 	return "consignor_portal_pick:" + (frappe.session.user or "")
 
 
-def list_store_consignors():
+def list_store_consignors(include_status=False):
 	if not is_staff():
 		return []
+	fields = ["name", "brand_name", "prefix", "email_id"]
+	if include_status:
+		fields += ["consignor_status", "contract_status"]
 	rows = frappe.get_all(
 		"Store Consignor",
-		fields=["name", "brand_name", "prefix", "email_id"],
+		fields=fields,
 		order_by="name asc",
-		limit_page_length=500,
+		# Get every row before filtering by status, so terminated consignors
+		# cannot take the place of consignors that are still active.
+		limit_page_length=0 if include_status else 500,
 	)
 	for row in rows:
 		row["consignor_name"] = row.get("brand_name") or row.name

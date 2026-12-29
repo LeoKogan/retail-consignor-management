@@ -1,13 +1,22 @@
 {% if is_staff %}
-<form class="cx-picker" method="get" action="">
+<form class="cx-picker{% if status_filter_enabled %} cx-picker-status{% endif %}" method="get" action="">
+  {% if status_filter_enabled %}<div class="cx-picker-select">{% endif %}
   <label for="consignor-pick">Consignor</label>
   <select id="consignor-pick" name="consignor" onchange="this.form.submit()">
     <option value="">{% if consignor_name %}Change consignor…{% else %}Select a consignor{% endif %}</option>
     {% for c in consignor_list %}
       <option value="{{ c.link_code | e }}" {% if consignor_name == c.name %}selected{% endif %}>
-        {{ (c.consignor_name or c.name) | e }}{% if c.consignor_code %} ({{ c.consignor_code | e }}){% endif %}
+        {{ (c.consignor_name or c.name) | e }}{% if c.consignor_code %} ({{ c.consignor_code | e }}){% endif %}{% if status_filter_enabled and c.is_terminated %} — Terminated{% endif %}
       </option>
     {% endfor %}
   </select>
+  {% if status_filter_enabled %}
+  </div>
+  <label class="cx-terminated-toggle" for="show-terminated">
+    <input type="checkbox" id="show-terminated" name="show_terminated" value="1" {% if show_terminated %}checked{% endif %} onchange="this.form.submit()">
+    Show terminated
+  </label>
+  <noscript><button type="submit" class="cx-btn cx-btn-secondary">Apply</button></noscript>
+  {% endif %}
 </form>
 {% endif %}
