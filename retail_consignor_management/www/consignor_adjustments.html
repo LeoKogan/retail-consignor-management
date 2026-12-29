@@ -19,7 +19,7 @@
   {% if focus_entry %}
     <p class="cx-muted">Viewing a single entry. <a href="/consignor-adjustments">All adjustments</a> · <a href="/consignor-ledger">Back to ledger</a></p>
   {% elif not can_adjust %}
-    <div class="cx-empty">{% if transfer_page %}Only consignor managers can transfer stock.{% else %}Only consignor managers can create inventory adjustments. You can still see recent adjustment ledger lines below.{% endif %}</div>
+    <div class="cx-empty">{% if transfer_page %}Only store managers and consignor managers can transfer stock.{% else %}Only consignor managers can create inventory adjustments. You can still see recent adjustment ledger lines below.{% endif %}</div>
   {% elif not consignor_name %}
     <div class="cx-empty">Pick a consignor above first.</div>
   {% elif transfer_page and outlets | length < 2 %}
