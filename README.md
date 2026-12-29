@@ -38,10 +38,10 @@ No sample consignors, products, users, or transactions are installed. To load an
 1. Complete the ERPNext setup wizard, or create a **Company** with a chart of accounts and at least one enabled, non-group **Warehouse**. Set the default company in **Global Defaults**.
 2. Open **Consignor Settings** and select the Company. Optionally set a default warehouse, restrict the allowed warehouses, and choose a different clearing account. If Company is left blank, the app uses the site configuration value `consignor_company`, then Global Defaults, then the only company on the site.
 3. Assign **Consignor Manager**, **Store Manager**, or **Store Associate** to staff who handle consignment. All three can receive and approve drop-offs in Desk. Only **Consignor Manager** can create and approve returns and inventory adjustments. A staff member's default warehouse comes from their Warehouse user permission, user default, POS Profile, or Employee branch matching a warehouse name, then from Consignor Settings.
-4. Create a default outgoing **Email Account**. Notifications are skipped until outgoing email is available, and setting an applicant to **Contract Sent** fails until it is configured. Set **Applicant Notification Email** in **Consignor Settings** to receive new-application notifications; separate multiple addresses with commas. Review the four notifications for **Consignor Applicant** and adjust their text if needed.
+4. Create a default outgoing **Email Account**. Notifications are skipped until outgoing email is available, and setting an applicant to **Contract Sent** fails until it is configured. Set **Applicant Notification Email** in **Consignor Settings** to receive new-application notifications; separate multiple addresses with commas. Review the three notifications for **Consignor Applicant** and adjust their text if needed. To email applicants your terms, read **Terms Email** in **Consignor Settings**, correct it, and turn on **Send the Terms Email**. It is off by default.
 5. Optionally create **Consignor Category** records.
 6. Add consignors in either of these ways:
-   - Create a **Consignor Applicant**, or have the applicant use the public **/consignor-applicant** form. **Accepted** only marks the application as accepted. Set it to **Contract Sent** to email the contract PDF. After uploading the returned file to **Signed Contract**, set the status to **Contract Signed** or **Consignor Created**. This creates or links the Consignor, its Brand, and a website user.
+   - Create a **Consignor Applicant**, or have the applicant use the public **/consignor-applicant** form. Applicants can add up to 10 photos. **Terms Shared** is an optional step before the contract. **Accepted** only marks the application as accepted. Set it to **Contract Sent** to email the contract PDF. After uploading the returned file to **Signed Contract**, set the status to **Contract Signed** or **Consignor Created**. This creates or links the Consignor, its Brand, and a website user.
    - Create a Brand and a **Store Consignor**, then use **Create Portal User** on the Store Consignor.
 7. Create **Consignor Product** records or let consignors submit them through the portal, and approve them. To post ERPNext stock, link each product to a stock **Item** in the product's **Item** field.
 8. In **Consignor Settings**, enable **Post ERPNext Stock Entries** when approved drop-offs and returns should create ERPNext Stock Entries. It is disabled by default. The site configuration flag `dropoff_posts_stock` also enables it.
@@ -57,6 +57,11 @@ To rerun the idempotent setup manually:
 ```bash
 bench --site your-site execute retail_consignor_management.consignment_dropoff.setup_stage3
 ```
+
+## Applications
+
+- The public form takes up to 10 photos: JPG, PNG or WebP. Each one is checked on the server, saved again as a JPEG without its location data, and stored as a private file that only a Consignor Manager can open. People who aren't signed in can send 10 applications with photos an hour from one address, and 100 a day in total. Applications without photos still work after that.
+- **Terms Shared** emails the applicant the terms from **Consignor Settings**, once, the first time a Consignor Manager sets that status, and only when **Send the Terms Email** is on. Coming back to the status, imports and updates send nothing. **Terms > Send terms again** sends them on purpose.
 
 ## Drop-offs and returns
 

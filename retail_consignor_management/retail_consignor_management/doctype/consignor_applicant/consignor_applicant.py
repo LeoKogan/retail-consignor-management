@@ -13,6 +13,7 @@ from frappe.utils import escape_html, today
 
 CONTRACT_PRINT_FORMAT = "Consignor Applicant Contract"
 
+from retail_consignor_management import application_photos, terms
 from retail_consignor_management.validation import EMAIL_RE, validate_document
 
 
@@ -84,7 +85,7 @@ def make_contract_pdf(doc):
 
 
 def protect_signing_fields(doc):
-	"""Only the signing code writes the signature record and the signing link."""
+	"""Only the app's own code writes the signature record, the signing link and when terms were shared."""
 	if doc.flags.get("contract_signing") or frappe.flags.in_install or frappe.flags.in_migrate:
 		return
 	fields = (
@@ -99,6 +100,8 @@ def protect_signing_fields(doc):
 		"contract_signed_user_agent",
 		"contract_document_hash",
 		"contract_has_old_rent",
+		"terms_shared_on",
+		"terms_email_sent_on",
 	)
 	before = None if doc.get("__islocal") else doc.get_doc_before_save()
 	for fieldname in fields:
@@ -109,6 +112,9 @@ def protect_signing_fields(doc):
 
 
 class ConsignorApplicant(Document):
+	def before_insert(self):
+		application_photos.take_submitted_photos(self)
+
 	def validate(self):
 		"""Validate all fields and show all errors at once."""
 		validate_document(self)
@@ -116,6 +122,8 @@ class ConsignorApplicant(Document):
 		self.notification_email_available = 1 if has_outgoing_email() else 0
 
 		protect_signing_fields(self)
+		application_photos.check_photos(self)
+		terms.check_step(self)
 
 		if self.application_status in ("Contract Signed", "Consignor Created") and (
 			self.has_value_changed("application_status") or self.has_value_changed("signed_contract")
@@ -128,7 +136,9 @@ class ConsignorApplicant(Document):
 				)
 
 	def after_insert(self):
-		"""Notify only the addresses configured in Consignor Settings."""
+		"""Save the photos, then notify only the addresses configured in Consignor Settings."""
+		application_photos.save_submitted_photos(self)
+
 		if frappe.flags.in_import or frappe.flags.in_patch or frappe.flags.in_install:
 			return
 
@@ -216,9 +226,12 @@ class ConsignorApplicant(Document):
 			)
 
 	def on_update(self):
-		"""Handle status changes: send contract or create consignor."""
+		"""Handle status changes: share the terms, send contract or create consignor."""
+		application_photos.make_photos_private(self)
 		if self.has_value_changed("application_status"):
-			if self.application_status == "Contract Sent":
+			if self.application_status == terms.STATUS:
+				terms.on_step(self)
+			elif self.application_status == "Contract Sent":
 				self.send_contract_email()
 			elif self.application_status in ("Contract Signed", "Consignor Created"):
 				self.create_consignor()

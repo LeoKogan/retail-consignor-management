@@ -117,7 +117,6 @@ fixtures = [
                 [
                     "New Consignor Application",
                     "Consignment Application Confirmation",
-                    "Consignor Applicant Replied",
                     "Consignor Applicant Rejected",
                 ],
             ]

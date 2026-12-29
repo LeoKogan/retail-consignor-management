@@ -66,6 +66,9 @@ def after_sync():
 
 	install_consignment_setup()
 	set_starting_values()
+	from retail_consignor_management.terms import add_starting_text
+
+	add_starting_text()
 	sync_sidebar()
 
 

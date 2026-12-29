@@ -270,6 +270,30 @@
    "default": "30",
    "non_negative": 1,
    "description": "How many days the private signing link in the contract email stays valid. Empty or 0 means 30 days."
+  },
+  {
+   "fieldname": "terms_email_section",
+   "fieldtype": "Section Break",
+   "label": "Terms Email",
+   "description": "Emailed to an applicant the first time you set the application to Terms Shared."
+  },
+  {
+   "fieldname": "terms_email_enabled",
+   "fieldtype": "Check",
+   "label": "Send the Terms Email",
+   "default": "0",
+   "description": "Off until you turn it on. Read the subject and text below first, and change what is not right."
+  },
+  {
+   "fieldname": "terms_email_subject",
+   "fieldtype": "Data",
+   "label": "Terms Email Subject"
+  },
+  {
+   "fieldname": "terms_email_message",
+   "fieldtype": "Text Editor",
+   "label": "Terms Email Text",
+   "description": "You can use {{ first_name }}, {{ last_name }} and {{ brand_name }}."
   }
  ],
  "index_web_pages_for_search": 1,
@@ -342,8 +366,12 @@
   "auto_sent_month",
   "applicant_notifications_section",
   "applicant_notification_email",
-  "contract_link_expiry_days"
+  "contract_link_expiry_days",
+  "terms_email_section",
+  "terms_email_enabled",
+  "terms_email_subject",
+  "terms_email_message"
  ],
- "modified": "2026-12-30 09:00:00.000000",
+ "modified": "2026-12-30 09:30:00.000000",
  "icon": "fa fa-cog"
 }

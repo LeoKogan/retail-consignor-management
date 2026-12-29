@@ -4,7 +4,7 @@ frappe.query_reports["Applicant Pipeline"] = {
 			fieldname: "status",
 			label: __("Status"),
 			fieldtype: "Select",
-			options: "\nReceived\nReplied\nOn Hold\nContract Sent\nAccepted\nRejected\nConsignor Created",
+			options: "\nReceived\nTerms Shared\nHold\nAccepted\nContract Sent\nContract Signed\nContract Received\nDeclined Terms\nRejected\nConsignor Created",
 		},
 		{
 			fieldname: "from_date",

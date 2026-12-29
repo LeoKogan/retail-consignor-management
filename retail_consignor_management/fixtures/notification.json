@@ -44,31 +44,6 @@
   },
   {
     "doctype": "Notification",
-    "name": "Consignor Applicant Replied",
-    "enabled": 1,
-    "channel": "Email",
-    "subject": "{{ doc.brand_name }} Consignor Application Follow-Up",
-    "event": "Value Change",
-    "document_type": "Consignor Applicant",
-    "send_system_notification": 0,
-    "condition": "doc.notification_email_available and doc.application_status == \"Replied\"",
-    "send_to_all_assignees": 0,
-    "message_type": "Markdown",
-    "message": "<p>Hello {{doc.first_name}},</p>\n\n<p>Thank you for reaching out to us! We are excited to see your products, they look wonderful.</p>\n\n<p>We operate on a consignment basis along with a small rental fee. Here's an overview of how it works:</p>\n\n<p>We split sales 50/50 with the consignor.</p>\n<p>Initially, we try a 90-day trial period to ensure both the consignor and the products are a good fit for the store.</p>\n<p>After the 90-day period, we charge a rental fee of $50 per month for both locations ($25 per location).</p>\n<p>The rental fee is deducted each month from your sales. No GST is added.</p>\n<p>You set the sale prices, and we take our 50% commission after each sale.</p>\n<p>We place a SKU with a QR code on your products, allowing us to track both sales and inventory in real-time.</p>\n<p>At the end of each month, you will receive a detailed inventory file along with a payment transfer for your sales. Payments are made within the first 10 days of the following month.</p>\n<p>If you're interested, we would be happy to send over the contract for your review.</p>\n<p></p>\n<p>Thank you so much, and we look forward to hearing from you soon.</p>\n<p></p>\n<p>Kind regards,</p>\n<p>The Consignment Team</p>\n\n<p><em><strong>Thank you for supporting local!!</strong></em></p>",
-    "attach_print": 0,
-    "recipients": [
-      {
-        "doctype": "Notification Recipient",
-        "receiver_by_document_field": "email_id"
-      }
-    ],
-    "module": "Retail Consignor Management",
-    "condition_type": "Python",
-    "is_standard": 0,
-    "value_changed": "application_status"
-  },
-  {
-    "doctype": "Notification",
     "name": "Consignor Applicant Rejected",
     "enabled": 1,
     "channel": "Email",

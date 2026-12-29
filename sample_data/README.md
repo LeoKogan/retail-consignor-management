@@ -70,7 +70,7 @@ Import the files in this order. Parent rows come first; extra child-table rows l
 - Return `RET-2026-00001` is **Approved** and creates a Consignor Adjustment on save. Return `RET-2026-00002` is **Pending Approval**. Before importing file 13, approve `DROP-2026-00001` in Desk, or the approved return fails because there is no stock to return. The imported IDs do not advance the numbering: set the current value of `DROP-2026-` to 3 and `RET-2026-` to 2 in **Document Naming Settings**, or new records fail with "already exists". While `RET-2026-00002` is pending, new drop-offs and drop-off approvals for this consignor are blocked. Approve or reject it as a Consignor Manager to continue.
 - Payout `PAY-consignor@craftedgoods.ca--0001` stays **Draft**. Check **Submit After Importing** only if you want the payout submitted (that deducts the consignor account balance).
 - Fee `FEE-2026-00001` stays **Draft**: three months of standard rent and a shelf. Submit it to take $225.00 off the balance, which then goes below zero. Cancel it to give the money back. The imported ID does not advance the numbering: set the current value of `FEE-2026-` to 1 in **Document Naming Settings** before you create another fee.
-- Applicants: `applicant1@example.com` is **Received** and `applicant2@example.com` is **Replied**. Set either record to **Accepted** or **Contract Signed** to test conversion into a Brand, Store Consignor, and website user.
+- Applicants: `applicant1@example.com` is **Received** and `applicant2@example.com` is **Terms Shared**; importing it sends no email. Set either record to **Accepted** or **Contract Signed** to test conversion into a Brand, Store Consignor, and website user.
 
 ## Column format
 
