@@ -138,6 +138,7 @@ def execute(filters=None):
 		elif not r.consignor_rate and amount:
 			# Entries made before the rate was recorded on them
 			r.consignor_rate = flt(r.consignor_share / amount * 100, 1)
+		r.store_discount = get_store_discount(r)
 		data.append(r)
 
 	columns = [
@@ -149,6 +150,7 @@ def execute(filters=None):
 		{"label": _("Retail Amount"), "fieldname": "retail_amount", "fieldtype": "Currency", "width": 120},
 		{"label": _("Consignor %"), "fieldname": "consignor_rate", "fieldtype": "Percent", "width": 100},
 		{"label": _("Consignor Share"), "fieldname": "consignor_share", "fieldtype": "Currency", "width": 130},
+		{"label": _("Discount Paid by Store"), "fieldname": "store_discount", "fieldtype": "Currency", "width": 160},
 		{"label": _("Store"), "fieldname": "outlet", "fieldtype": "Data", "width": 110},
 	]
 	if not allowed:
@@ -166,6 +168,16 @@ def execute(filters=None):
 		{"label": _("Consignor Share"), "value": totals["consignor_share"], "datatype": "Currency"},
 	]
 	return columns, data, None, chart, summary
+
+
+def get_store_discount(row):
+	"""The discount that didn't lower the consignor's share, so the share is more than the rate of the sale."""
+	rate = flt(row.consignor_rate)
+	if row.get("sale_doctype") not in ("POS Invoice", "Sales Invoice") or not rate:
+		return 0
+	discount = flt(flt(row.consignor_share) * 100 / rate - flt(row.retail_amount), 2)
+	# The share is rounded to a cent, so a cent or two is no discount.
+	return discount if abs(discount) * rate / 100 > 0.01 and discount * flt(row.quantity) > 0 else 0
 
 
 def add_recorded_shares(rows):

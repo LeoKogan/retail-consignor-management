@@ -235,6 +235,9 @@ def make_frappe():
 	f._ = lambda text: text
 	f.bold = lambda text: text
 	f.whitelist = whitelist
+	import secrets
+	f.generate_hash = lambda txt=None, length=56: secrets.token_hex((length + 1) // 2)[:length]
+	f.set_user = lambda user: setattr(f.session, "user", user)
 	f.msgprint = lambda *args, **kwargs: f.messages.append(args[0])
 	f.sendmail = lambda **kwargs: f.emails.append(kwargs)
 
@@ -251,12 +254,35 @@ def make_frappe():
 	utils.escape_html = html.escape
 	utils.cstr = lambda value: "" if value is None else str(value)
 	utils.getdate = lambda value: datetime.date.fromisoformat(str(value))
-	utils.add_days = lambda value, days: utils.getdate(value) + datetime.timedelta(days=days)
+
+	def get_datetime(value):
+		if isinstance(value, datetime.datetime):
+			return value
+		return datetime.datetime.fromisoformat(str(value))
+
+	utils.get_datetime = get_datetime
+	utils.now_datetime = lambda: datetime.datetime(2027, 2, 1, 12, 0, 0)
+	utils.add_days = lambda value, days: value + datetime.timedelta(days=days)
+	utils.get_url = lambda uri=None: "https://test.example.com" + (uri or "")
+	utils.format_datetime = lambda value, fmt=None: str(value)
 	utils.get_first_day = lambda value: utils.getdate(value).replace(day=1)
 	utils.date_diff = lambda a, b: (utils.getdate(a) - utils.getdate(b)).days
 	f.utils = utils
 
-	modules = {"frappe": f, "frappe.utils": utils}
+	rate_limiter = types.ModuleType("frappe.rate_limiter")
+
+	def rate_limit(*args, **kwargs):
+		return lambda fn: fn
+
+	rate_limiter.rate_limit = rate_limit
+	file_manager = types.ModuleType("frappe.utils.file_manager")
+	file_manager.save_file = lambda *args, **kwargs: None
+	modules = {
+		"frappe": f,
+		"frappe.utils": utils,
+		"frappe.rate_limiter": rate_limiter,
+		"frappe.utils.file_manager": file_manager,
+	}
 	for name in (
 		"frappe.custom",
 		"frappe.custom.doctype",
@@ -790,16 +816,16 @@ class ActivityLedgerTests(OfflineTest):
 		back = Doc(self.s, doctype="POS Invoice", name="POS-2", docstatus=1, posting_date="2026-12-02",
 			is_return=1, return_against="POS-1", items=[D(item_code="SKU-1", qty=-1, amount=-40, net_amount=-36)])
 		self.pos.on_pos_invoice_submit(back)
-		self.assertEqual(self.entries(), [("Sale", -3, 72), ("Sale Return", 1, -21.6)])
-		self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (50.4, 3))
+		self.assertEqual(self.entries(), [("Sale", -3, 72), ("Sale Return", 1, -24)])
+		self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (48, 3))
 		entry = self.s.find("Consignor Ledger Entry")[1]
 		self.assertEqual((entry.original_invoice, entry.remarks), ("POS-1", "Sale return of SKU-1 x 1.0"))
 		row = D(invoice="POS-2", consignor="artist@example.com", item_code="SKU-1", quantity=-1.0, consignor_rate=40)
 		report.add_recorded_shares([row])
-		self.assertEqual((row.consignor_share, row.consignor_rate), (-21.6, 60))
+		self.assertEqual((row.consignor_share, row.consignor_rate), (-24, 60))
 		back["docstatus"] = 2
 		self.pos.on_pos_invoice_cancel(back)
-		self.assertEqual(self.entries()[2], ("Sale Return", -1, 21.6))
+		self.assertEqual(self.entries()[2], ("Sale Return", -1, 24))
 		self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (72, 2))
 
 	def test_store_pays_for_lost_and_damaged_products(self):
@@ -1431,7 +1457,75 @@ class DiscountAndRateTests(OfflineTest):
 		self.item.consignor_rate = 50
 		row = D(invoice="POS-1", consignor="artist@example.com", item_code="SKU-1", quantity=1.0, consignor_rate=50)
 		report.add_recorded_shares([row])
-		self.assertEqual((row.consignor_share, row.consignor_rate), (21, 70))
+		self.assertEqual((row.consignor_share, row.consignor_rate), (28, 70))
+
+	def sell(self, amount, qty=1, **invoice):
+		"""The share of one sale, and take it back out of the ledger."""
+		self.pos.on_pos_invoice_submit(Doc(self.s, doctype="POS Invoice", name="POS-9", docstatus=1,
+			posting_date="2027-02-01", items=[D(item_code="SKU-1", qty=qty, amount=amount, net_amount=amount)], **invoice))
+		return self.s.rows["Consignor Ledger Entry"].pop().amount
+
+	def save(self):
+		pricing = importlib.import_module("retail_consignor_management.pricing")
+		pricing.apply_manual_price(self.item)
+		pricing.set_consignor_price(self.item)
+
+	def test_store_discount_leaves_the_consignor_paid_in_full(self):
+		self.assertEqual(self.sell(40), 20)
+		self.assertEqual(self.sell(30), 20)  # at the till
+		self.assertEqual(self.sell(0), 20)
+		self.assertEqual(self.sell(60), 30)  # sold for more
+		self.as_role("Consignor Manager")
+		self.portal.set_product_discount("SKU-1", 25)
+		self.save()
+		self.assertEqual((self.item.product_sell_price, self.item.consignor_price), (30, 40))
+		self.assertEqual(self.sell(30), 20)
+		self.assertEqual(self.sell(60, qty=2), 40)
+
+	def test_consignor_discount_is_split(self):
+		self.as_role("Consignor Manager")
+		self.portal.set_product_discount("SKU-1", 25, offered_by="Consignor")
+		self.save()
+		self.assertEqual((self.item.product_sell_price, self.item.consignor_price), (30, 30))
+		self.assertEqual(self.sell(30), 15)
+		self.assertEqual(self.sell(20), 15)  # the store's discount at the till comes on top
+		self.portal.end_product_discount("SKU-1")
+		self.save()
+		self.assertEqual(self.sell(40), 20)
+		with self.assertRaises(ValidationError):
+			self.portal.set_product_discount("SKU-1", 25, offered_by="Somebody")
+
+	def test_age_discount_is_the_stores(self):
+		self.item.update(product_sell_price=20, discount_percent=50, discount_tier_applied="30 days - 50%")
+		self.assertEqual(self.sell(20), 20)
+
+	def test_tax_in_the_price_is_not_the_consignors(self):
+		self.item.update(original_price=42, product_sell_price=42)
+		taxes = [D(charge_type="On Net Total", included_in_print_rate=1, rate=5)]
+		self.assertEqual(self.sell(40, taxes=taxes), 20)
+		self.assertEqual(self.sell(30, taxes=taxes), 20)
+
+	def test_price_waiting_for_approval_does_not_count(self):
+		before = Doc(self.s, **dict(self.item))
+		self.item._before = before
+		self.item.update(product_sell_price=1000, original_price=1000, approval_status="Pending Manager Approval")
+		self.save()
+		self.assertEqual(self.item.consignor_price, 40)
+		self.assertEqual(self.sell(40), 20)
+		self.item.approval_status = "Approved"
+		self.save()
+		self.assertEqual(self.item.consignor_price, 1000)
+
+	def test_report_shows_the_discount_the_store_paid(self):
+		report = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
+		)
+		row = D(sale_doctype="POS Invoice", consignor_rate=50, consignor_share=20, retail_amount=30, quantity=1)
+		self.assertEqual(report.get_store_discount(row), 10)
+		self.assertEqual(report.get_store_discount(D(row, retail_amount=40.01)), 0)
+		self.assertEqual(report.get_store_discount(D(row, retail_amount=39.99)), 0)
+		self.assertEqual(report.get_store_discount(D(row, retail_amount=-30, consignor_share=-20, quantity=-1)), -10)
+		self.assertEqual(report.get_store_discount(D(row, sale_doctype="Consignor Product Sale")), 0)
 
 	def test_patch_keeps_only_rates_that_differ(self):
 		self.s.add("Consignor Product", name="OWN", email_id="artist@example.com", consignor_rate=70)
@@ -2703,6 +2797,267 @@ class ApplicantTests(OfflineTest):
 		apps = ["frappe", "erpnext", "hrms", "retail_store"]
 		with mock.patch.object(install.frappe, "get_installed_apps", lambda: apps, create=True):
 			install.before_migrate()
+
+
+PNG_1PX = (
+	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
+
+
+class ContractSigningTests(OfflineTest):
+	make = ApplicantTests.make
+	transition = ApplicantTests.transition
+	mail_setup = ApplicantTests.mail_setup
+	def setUp(self):
+		super().setUp()
+		self.signing = importlib.import_module("retail_consignor_management.contract_signing")
+		self.mail_setup()
+		self.f.local = D(request_ip="203.0.113.9", request=D(headers={"User-Agent": "TEST-Browser"}))
+		self.f.session.user = "Guest"
+		self.saved_files = []
+
+		def save_file(fname, content, dt, dn, folder=None, decode=False, is_private=0, df=None):
+			file = self.s.add(
+				"File",
+				file_name=fname,
+				file_url=("/private" if is_private else "") + "/files/" + fname,
+				attached_to_doctype=dt,
+				attached_to_name=dn,
+				attached_to_field=df,
+				is_private=is_private,
+				is_folder=0,
+				owner="Guest",
+				content=content,
+			)
+
+			def copy(doctype, name, attached_to_field=None, ignore_permissions=False):
+				return self.s.add(
+					"File", file_url=file.file_url, attached_to_doctype=doctype, attached_to_name=name,
+					attached_to_field=attached_to_field, is_private=1,
+				)
+
+			file.create_attachment_copy = copy
+			file.save = lambda ignore_permissions=False: file
+			self.saved_files.append(file)
+			return file
+
+		patcher = mock.patch.object(self.signing, "save_file", save_file)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+		# The fake get_print returns the page and get_pdf its bytes; remember the doc it rendered.
+		self.rendered = []
+
+		def get_print(**kwargs):
+			self.rendered.append(kwargs)
+			doc = kwargs.get("doc")
+			signed = "signed" if doc is not None and doc.get("contract_signature") else "unsigned"
+			return "%PDF-" + signed
+
+		patcher = mock.patch.object(self.f, "get_print", get_print)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		self.get_pdf.side_effect = lambda page: page.encode()
+
+	def sent(self):
+		doc = self.make()
+		doc.reload = lambda: doc
+		doc.save = lambda ignore_permissions=False: self.save(doc)
+		self.transition(doc, "Contract Sent")
+		return doc
+
+	def save(self, doc):
+		before = doc.get("_before")
+		cls = self.applicant.ConsignorApplicant
+		doc.get_signed_contract_file = lambda: cls.get_signed_contract_file(doc)
+		doc.copy_signed_contract = lambda file, consignor: cls.copy_signed_contract(doc, file, consignor)
+		doc.create_consignor = lambda: cls.create_consignor(doc)
+		doc.send_contract_email = lambda: cls.send_contract_email(doc)
+		cls.validate(doc)
+		cls.on_update(doc)
+		doc._before = D({k: v for k, v in dict(doc).items() if k != "_before"})
+		return doc
+
+	def token_of(self, doc):
+		return doc.contract_signing_token
+
+	def test_contract_sent_issues_token_link_and_expiry(self):
+		doc = self.sent()
+		token = self.token_of(doc)
+		self.assertEqual(len(token), 64)
+		self.assertRegex(token, r"^[0-9a-f]+$")
+		self.assertEqual(doc.contract_signing_token_hash, self.signing.hash_token(token))
+		self.assertNotEqual(doc.contract_signing_token_hash, token)
+		self.assertEqual(doc.contract_signing_expires_on, datetime.datetime(2027, 3, 3, 12, 0, 0))
+		email = self.f.emails[-1]
+		self.assertIn("/consignor-contract-sign?token=" + token, email["message"])
+		self.assertEqual(email["attachments"][0]["fcontent"], b"%PDF-unsigned")
+		self.assertEqual(self.f.errors, [])
+
+	def test_expiry_days_are_configurable(self):
+		self.s.singles[("Consignor Settings", "contract_link_expiry_days")] = 7
+		doc = self.sent()
+		self.assertEqual(doc.contract_signing_expires_on, datetime.datetime(2027, 2, 8, 12, 0, 0))
+		self.assertIn("expires in 7 days", self.f.emails[-1]["message"])
+		self.s.singles[("Consignor Settings", "contract_link_expiry_days")] = 0
+		self.assertEqual(self.signing.expiry_days(), 30)
+
+	def test_resending_issues_new_token_and_invalidates_old(self):
+		doc = self.sent()
+		old = self.token_of(doc)
+		self.f.session.user = "staff@example.com"
+		self.signing.resend_contract(doc.name)
+		new = self.token_of(doc)
+		self.assertNotEqual(old, new)
+		self.assertEqual(len(self.f.emails), 2)
+		self.assertIn(new, self.f.emails[-1]["message"])
+		self.assertEqual(self.signing.page_state(old)["state"], "invalid")
+		self.assertEqual(self.signing.page_state(new)["state"], "ok")
+		# Moving away and back to Contract Sent also issues a new link.
+		self.transition(doc, "Hold")
+		self.transition(doc, "Contract Sent")
+		self.assertNotEqual(self.token_of(doc), new)
+		self.assertEqual(self.signing.page_state(new)["state"], "invalid")
+
+	def test_invalid_expired_and_unavailable_tokens(self):
+		doc = self.sent()
+		token = self.token_of(doc)
+		for bad in (None, "", "abc", "z" * 64, "0" * 64, token.upper()):
+			with self.subTest(bad=bad):
+				self.assertEqual(self.signing.page_state(bad)["state"], "invalid")
+				result = self.signing.sign_contract(bad, "Test Artist", PNG_1PX, 1)
+				self.assertFalse(result["ok"])
+				self.assertEqual(result["state"], "invalid")
+		self.assertEqual(self.signing.page_state(token)["state"], "ok")
+		self.assertIn("contract_html", self.signing.page_state(token))
+
+		doc.contract_signing_expires_on = datetime.datetime(2027, 1, 1, 0, 0, 0)
+		self.assertEqual(self.signing.page_state(token)["state"], "expired")
+		result = self.signing.sign_contract(token, "Test Artist", PNG_1PX, 1)
+		self.assertEqual(result["state"], "expired")
+		self.assertEqual(doc.application_status, "Contract Sent")
+
+		doc.contract_signing_expires_on = datetime.datetime(2027, 3, 3, 12, 0, 0)
+		doc.application_status = "Declined Terms"
+		self.assertEqual(self.signing.page_state(token)["state"], "unavailable")
+		self.assertEqual(self.s.find("Store Consignor"), [])
+		self.assertEqual(self.saved_files, [])
+
+	def test_signing_records_audit_fields_hash_and_creates_consignor(self):
+		import hashlib
+
+		doc = self.sent()
+		token = self.token_of(doc)
+		self.f.emails.clear()
+		self.s.singles[("Consignor Settings", "applicant_notification_email")] = "manager@example.com"
+		result = self.signing.sign_contract(token, "  Test   Q Artist ", PNG_1PX, "1")
+		self.assertTrue(result["ok"])
+		self.assertFalse(result["already_signed"])
+		self.assertEqual(doc.contract_signed_name, "Test Q Artist")
+		self.assertEqual(doc.contract_signature, PNG_1PX)
+		self.assertEqual(doc.contract_signed_on, datetime.datetime(2027, 2, 1, 12, 0, 0))
+		self.assertEqual(doc.contract_signed_ip, "203.0.113.9")
+		self.assertEqual(doc.contract_signed_user_agent, "TEST-Browser")
+		self.assertEqual(doc.contract_document_hash, hashlib.sha256(b"%PDF-signed").hexdigest())
+		self.assertEqual(len(self.saved_files), 1)
+		self.assertEqual(self.saved_files[0].is_private, 1)
+		self.assertTrue(doc.signed_contract.startswith("/private/files/"))
+		self.assertFalse(doc.contract_signing_token)
+		self.assertEqual(doc.application_status, "Consignor Created")
+		self.assertEqual(len(self.s.find("Store Consignor")), 1)
+		self.assertEqual(self.s.find("Store Consignor")[0].contract, doc.signed_contract)
+		self.assertTrue(self.s.find("User", "artist@example.com"))
+		# Confirmation to the applicant and notice to the notification address, both with the signed PDF.
+		self.assertEqual([e["recipients"] for e in self.f.emails], [["artist@example.com"], ["manager@example.com"]])
+		for e in self.f.emails:
+			self.assertEqual(e["attachments"][0]["fcontent"], b"%PDF-signed")
+		self.assertEqual(self.f.errors, [])
+		self.assertEqual(self.f.session.user, "Guest")
+
+	def test_second_submit_is_idempotent(self):
+		doc = self.sent()
+		token = self.token_of(doc)
+		self.signing.sign_contract(token, "Test Artist", PNG_1PX, 1)
+		counts = {dt: len(self.s.find(dt)) for dt in ("Store Consignor", "Brand", "User", "File")}
+		emails = len(self.f.emails)
+		again = self.signing.sign_contract(token, "Someone Else", PNG_1PX, 1)
+		self.assertTrue(again["ok"])
+		self.assertTrue(again["already_signed"])
+		self.assertEqual({dt: len(self.s.find(dt)) for dt in counts}, counts)
+		self.assertEqual(len(self.f.emails), emails)
+		self.assertEqual(doc.contract_signed_name, "Test Artist")
+		self.assertEqual(self.signing.page_state(token)["state"], "signed")
+
+	def test_signing_requires_name_signature_and_agreement(self):
+		doc = self.sent()
+		token = self.token_of(doc)
+		for args in (
+			("", PNG_1PX, 1),
+			("Test Artist", "", 1),
+			("Test Artist", "data:image/jpeg;base64,AAAA", 1),
+			("Test Artist", "data:image/png;base64,QUJD", 1),
+			("Test Artist", PNG_1PX, 0),
+		):
+			with self.subTest(args=args):
+				with self.assertRaises(ValidationError):
+					self.signing.sign_contract(token, *args)
+		self.assertEqual(doc.application_status, "Contract Sent")
+		self.assertEqual(self.saved_files, [])
+		self.assertEqual(self.s.find("Store Consignor"), [])
+
+	def test_pdf_failure_leaves_contract_unsigned(self):
+		doc = self.sent()
+		token = self.token_of(doc)
+		with mock.patch.object(self.f, "get_print", side_effect=RuntimeError("render failed")):
+			with self.assertRaisesRegex(ValidationError, "Nothing was signed"):
+				self.signing.sign_contract(token, "Test Artist", PNG_1PX, 1)
+		self.assertEqual(len(self.f.errors), 1)
+		self.assertEqual(self.saved_files, [])
+
+	def test_users_cannot_forge_signature_fields(self):
+		doc = self.sent()
+		doc.contract_signed_name = "Forged"
+		doc.contract_signing_token = "0" * 64
+		self.applicant.protect_signing_fields(doc)
+		self.assertFalse(doc.contract_signed_name)
+		self.assertNotEqual(doc.contract_signing_token, "0" * 64)
+
+	def test_signed_print_format_shows_signature_block(self):
+		from jinja2 import Environment
+
+		contract = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/print_format/consignor_applicant_contract/consignor_applicant_contract.json").read_text()
+		)
+		env = Environment()
+		base = D(first_name="Test", last_name="Artist", consignor_rate=50, payment_method="e-transfer", gst="no")
+		tf = template_frappe()
+		tf.utils.format_datetime = lambda value, fmt=None: "01-Feb-2027 12:00"
+		unsigned = env.from_string(contract["html"]).render(doc=base, frappe=tf)
+		self.assertIn("Date: ______________________", unsigned)
+		self.assertNotIn("Electronically signed", unsigned)
+		signed_doc = D(dict(base))
+		signed_doc.update(
+			contract_signature=PNG_1PX,
+			contract_signed_name="Test Q Artist",
+			contract_signed_on="2027-02-01 12:00:00",
+			contract_signed_ip="203.0.113.9",
+		)
+		signed = env.from_string(contract["html"]).render(doc=signed_doc, frappe=tf)
+		self.assertIn(PNG_1PX, signed)
+		self.assertIn("Test Q Artist", signed)
+		self.assertIn("01-Feb-2027 12:00", signed)
+		self.assertIn("IP address: 203.0.113.9", signed)
+
+	def test_signing_page_and_api_are_public_and_rate_limited(self):
+		page = (ROOT / "retail_consignor_management/www/consignor_contract_sign.html").read_text()
+		for text in ("Full legal name", "I have read and agree", ">Sign<", "canvas"):
+			self.assertIn(text, page)
+		self.assertNotIn("cdn", page.lower())
+		source = (ROOT / "retail_consignor_management/contract_signing.py").read_text()
+		self.assertIn("@frappe.whitelist(allow_guest=True, methods=[\"POST\"])", source)
+		self.assertIn("@rate_limit(", source)
+		for text in (page, source):
+			self.assertNotRegex(text, r"(?i)vendor|supplier|lightspeed|\bvend\b")
 
 
 if __name__ == "__main__":

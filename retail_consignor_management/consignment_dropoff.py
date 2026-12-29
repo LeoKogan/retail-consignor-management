@@ -650,6 +650,13 @@ def get_retail_price(product, item_code):
 	)
 
 
+def get_paid_price(product, item_code):
+	"""The price the consignor's share is worked out from. The store's own discounts don't lower it."""
+	from retail_consignor_management.pricing import get_consignor_price
+
+	return get_consignor_price(product) or get_retail_price(product, item_code)
+
+
 def resolve_item_code(product):
 	"""Map a Consignor Product to its ERPNext Item (link field, product_id, then SKU)."""
 	if product.get("item") and frappe.db.exists("Item", product.item):
@@ -763,7 +770,7 @@ def build_stock_entry(doc):
 			continue
 		product = _load_product(product_name, doc)
 		item_code = resolve_item_code(product)
-		retail = get_retail_price(product, item_code)
+		retail = get_paid_price(product, item_code)
 		rate = get_consignor_rate(product)
 		supply_price = flt(retail * rate / 100.0, 6)
 		se.append(
@@ -878,7 +885,7 @@ def build_return_stock_entry(doc):
 			continue
 		product = frappe.get_doc("Consignor Product", row.product_name)
 		item_code = resolve_item_code(product)
-		retail = get_retail_price(product, item_code)
+		retail = get_paid_price(product, item_code)
 		rate = get_consignor_rate(product)
 		supply_price = flt(retail * rate / 100.0, 6)
 		se.append(
@@ -998,7 +1005,7 @@ def post_quantity_changes(changes, warehouse=None, remarks=None):
 		se.remarks = remarks
 		for product, qty in lines:
 			item_code = resolve_item_code(product)
-			supply_price = flt(get_retail_price(product, item_code) * get_consignor_rate(product) / 100.0, 6)
+			supply_price = flt(get_paid_price(product, item_code) * get_consignor_rate(product) / 100.0, 6)
 			line = {
 				"item_code": item_code,
 				"qty": qty,

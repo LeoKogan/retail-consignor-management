@@ -5,6 +5,7 @@ import frappe
 from frappe.utils import flt, nowdate
 
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
+from retail_consignor_management.pricing import PRICE_FIELDS, get_consignor_price
 from retail_consignor_management.stock import adjust_product_stock, change_account_balance, create_ledger_entry
 
 
@@ -15,7 +16,7 @@ def get_consignor_product_for_item(item_code):
 		"Consignor Product",
 		# Any status: an edited product waits for approval again while it is still on sale.
 		{"item": item_code},
-		["name", "email_id", "consignor_rate", "variant_of", "product_sell_price", "sale_price"],
+		["name", "email_id", "consignor_rate", "variant_of", *PRICE_FIELDS],
 		as_dict=True,
 		order_by="approval_status asc",  # Approved first, if several products share an Item
 	)
@@ -26,19 +27,48 @@ def get_sale_remark(item_code, qty):
 	return f"Sale return of {item_code} x {-qty}" if qty < 0 else f"Sale of {item_code} x {qty}"
 
 
+def get_paid_amount(doc, item, product):
+	"""The amount of an invoice line that the consignor is paid their share of, without tax.
+
+	The store pays for its own discounts, on the product or at the till, so this is at least the
+	consignor's price. A line sold for more counts in full."""
+	net_amount = item.get("net_amount")
+	sold = flt(item.amount if net_amount is None else net_amount)
+	price = get_consignor_price(product)
+	if not price:
+		return sold
+	# Taxes that are part of the price don't belong to the consignor.
+	included = sum(
+		flt(tax.get("rate"))
+		for tax in doc.get("taxes") or []
+		if tax.get("included_in_print_rate") and tax.get("charge_type") == "On Net Total"
+	)
+	pieces = flt(item.get("stock_qty")) or flt(item.qty)
+	full = flt(price * abs(pieces) / (1 + included / 100), 2)
+	return max(sold, full) if flt(item.qty) >= 0 else min(sold, -full)
+
+
 def get_original_sale(doc, item):
-	"""The ledger entry of the sale that this line returns, for the rate used at the time."""
+	"""What the sale that this line returns gave: consignor, rate, and the share of one piece."""
 	if not doc.get("return_against"):
 		return None
+	sales = []
 	for entry in frappe.get_all(
 		"Consignor Ledger Entry",
 		filters={"entry_type": "Sale", "reference_doctype": doc.doctype, "reference_name": doc.return_against},
-		fields=["consignor", "consignor_rate", "remarks"],
+		fields=["consignor", "consignor_rate", "remarks", "qty", "amount"],
 		limit_page_length=0,
 	):
 		if (entry.remarks or "").startswith(f"Sale of {item.item_code} x "):
-			return entry
-	return None
+			sales.append(entry)
+	qty = -sum(flt(entry.qty) for entry in sales)
+	if qty <= 0:
+		return None
+	return frappe._dict(
+		consignor=sales[0].consignor,
+		consignor_rate=sales[0].consignor_rate,
+		share=sum(flt(entry.amount) for entry in sales) / qty,
+	)
 
 
 def is_history(doc):
@@ -75,9 +105,6 @@ def on_pos_invoice_submit(doc, method=None):
 			continue
 
 		# Calculate consignor's share
-		# Use the item's actual sold amount: after any discount on the invoice, and without tax
-		net_amount = item.get("net_amount")
-		sold_amount = flt(item.amount if net_amount is None else net_amount)
 		qty = flt(item.qty)
 		# A customer's return has negative quantities and amounts. It takes back what the sale gave.
 		original = get_original_sale(doc, item) if qty < 0 else None
@@ -85,7 +112,9 @@ def on_pos_invoice_submit(doc, method=None):
 		if original:
 			consignor = original.consignor
 			consignor_rate = flt(original.consignor_rate) or consignor_rate
-		consignor_share = flt(sold_amount * consignor_rate / 100, 2)
+			consignor_share = flt(original.share * qty, 2)
+		else:
+			consignor_share = flt(get_paid_amount(doc, item, product) * consignor_rate / 100, 2)
 
 		# Create ledger entry for the sale
 		create_ledger_entry(

@@ -51,7 +51,19 @@
   "consignor_fees",
   "applicant_rating",
   "notes",
-  "notification_email_available"
+  "notification_email_available",
+  "contract_signing_tab",
+  "contract_link_sent_on",
+  "contract_signing_expires_on",
+  "column_break_signing",
+  "contract_signed_name",
+  "contract_signed_on",
+  "contract_signed_ip",
+  "contract_signed_user_agent",
+  "contract_signature",
+  "contract_document_hash",
+  "contract_signing_token",
+  "contract_signing_token_hash"
  ],
  "fields": [
   {
@@ -150,7 +162,7 @@
    "label": "Consignor Id"
   },
   {
-   "description": "Upload the signed contract before setting the status to Contract Signed or Consignor Created.",
+   "description": "The signed contract. Filled automatically when the applicant signs online, or upload the signed copy before setting the status to Contract Signed or Consignor Created.",
    "fieldname": "signed_contract",
    "fieldtype": "Attach",
    "label": "Signed Contract",
@@ -312,12 +324,104 @@
    "no_copy": 1,
    "print_hide": 1,
    "report_hide": 1
+  },
+  {
+   "fieldname": "contract_signing_tab",
+   "fieldtype": "Tab Break",
+   "label": "Contract Signing"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_link_sent_on",
+   "fieldtype": "Datetime",
+   "label": "Contract Link Sent On"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signing_expires_on",
+   "fieldtype": "Datetime",
+   "label": "Signing Link Expires On"
+  },
+  {
+   "fieldname": "column_break_signing",
+   "fieldtype": "Column Break"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signed_name",
+   "fieldtype": "Data",
+   "label": "Signed Name"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signed_on",
+   "fieldtype": "Datetime",
+   "label": "Signed On"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signed_ip",
+   "fieldtype": "Data",
+   "label": "Signed From IP Address"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signed_user_agent",
+   "fieldtype": "Small Text",
+   "label": "Signed With Browser"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signature",
+   "fieldtype": "Signature",
+   "label": "Signature"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_document_hash",
+   "fieldtype": "Data",
+   "label": "Signed Contract SHA-256"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signing_token",
+   "fieldtype": "Data",
+   "label": "Signing Token",
+   "hidden": 1
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signing_token_hash",
+   "fieldtype": "Data",
+   "label": "Signing Token Hash",
+   "hidden": 1,
+   "search_index": 1
   }
  ],
  "icon": "fa fa-user-plus",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 10:45:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Applicant",
