@@ -248,6 +248,44 @@
    "description": "Cash payouts are paid from here. Leave empty to use the company's Default Cash Account."
   },
   {
+   "fieldname": "monthly_report_section",
+   "fieldtype": "Section Break",
+   "label": "Monthly Report Emails"
+  },
+  {
+   "fieldname": "report_email_message",
+   "fieldtype": "Small Text",
+   "label": "Message in the Email",
+   "description": "Optional. Shown above the figures in every monthly report email, such as when payments go out."
+  },
+  {
+   "fieldname": "column_break_monthly_report",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "auto_send_reports",
+   "fieldtype": "Check",
+   "default": "0",
+   "label": "Send Monthly Reports Automatically",
+   "description": "Creates last month's reports and emails them without a review. When this is off, a manager sends them from the Send Reports page."
+  },
+  {
+   "fieldname": "auto_send_day",
+   "fieldtype": "Int",
+   "default": "5",
+   "non_negative": 1,
+   "label": "Day of the Month to Send",
+   "depends_on": "auto_send_reports",
+   "description": "From 1 to 28. If you turn this on after that day, the first reports go out next month."
+  },
+  {
+   "fieldname": "auto_sent_month",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "label": "Last Month Sent Automatically"
+  },
+  {
    "fieldname": "applicant_notifications_section",
    "label": "Applicant Notifications",
    "fieldtype": "Section Break"
@@ -335,10 +373,16 @@
   "column_break_accounts",
   "payout_bank_account",
   "payout_cash_account",
+  "monthly_report_section",
+  "report_email_message",
+  "column_break_monthly_report",
+  "auto_send_reports",
+  "auto_send_day",
+  "auto_sent_month",
   "applicant_notifications_section",
   "applicant_notification_email",
   "contract_link_expiry_days"
  ],
- "modified": "2026-12-29 23:40:00.000000",
+ "modified": "2026-12-30 09:30:00.000000",
  "icon": "fa fa-cog"
 }

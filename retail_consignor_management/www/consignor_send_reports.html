@@ -1,0 +1,103 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+{%- set labels = {
+  "Missing": ("No report yet", "cx-badge-other"), "Changed": ("Sales changed", "cx-badge-pending"), "Ready": ("Ready to send", "cx-badge-pending"),
+  "Waiting": ("Going out", "cx-badge-approved"), "Sent": ("Sent", "cx-badge-approved"), "Failed": ("Not delivered", "cx-badge-rejected"),
+} -%}
+<div class="cx-wrap" id="send-reports" data-month="{{ month | e }}">
+  <div class="cx-toolbar">
+    <div>
+      <h2>Send reports for {{ month_label | e }}</h2>
+      <p class="cx-muted">Create the reports, check them, then email them. Each consignor only gets their own.</p>
+    </div>
+    <div class="cx-toolbar-actions">
+      {% if to_prepare %}<button class="cx-btn cx-btn-secondary" type="button" id="prepare-reports">Create or update {{ to_prepare | length }} report{{ "" if to_prepare | length == 1 else "s" }}</button>{% endif %}
+      {% if ready and is_finished and can_send_email %}<button class="cx-btn" type="button" id="send-all" data-names="{{ ready | map(attribute='report') | list | tojson | forceescape }}">Send all {{ ready | length }}</button>{% endif %}
+    </div>
+  </div>
+  <form class="cx-filters" method="get">
+    <label>Month<input type="month" name="month" value="{{ month | e }}" onchange="this.value && this.form.submit()"></label>
+  </form>
+  {% if not is_finished %}<div class="cx-alert">{{ month_label | e }} isn't over yet. You can create and check the reports now, and send them from the first day of the next month.</div>{% endif %}
+  {% if not can_send_email %}<div class="cx-alert">This site can't send email yet. Set up a default outgoing Email Account first.</div>
+  {% elif emails_muted %}<div class="cx-alert">Email is switched off on this site. Reports you send are marked as sent and wait in the Email Queue. They would go out if email is switched on later.</div>{% endif %}
+  <div class="cx-alert" id="send-result" role="status" hidden></div>
+  <div class="cx-table-wrap"><table class="cx-table">
+    <thead><tr><th>Consignor</th><th class="cx-num">Sales</th><th class="cx-num">Their share</th><th class="cx-num">Rent and fees</th><th class="cx-num">Payout</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td>{% if r.report %}<a href="/consignor-monthly-report-detail/{{ r.report | urlencode }}">{{ r.consignor_name | e }}</a>{% else %}{{ r.consignor_name | e }}{% endif %}
+          <div class="cx-muted">{{ (r.problem or r.email or "") | e }}</div></td>
+        <td class="cx-num">{{ money(r.sales) }}</td>
+        <td class="cx-num">{{ money(r.share) }}</td>
+        <td class="cx-num">{{ money(r.fees + r.carried) if r.fees or r.carried else "—" }}</td>
+        <td class="cx-num">{{ money(r.payout) }}</td>
+        <td><span class="cx-badge {{ labels[r.status][1] }}">{{ labels[r.status][0] }}</span>
+          {% if r.sent_on %}<div class="cx-muted">{{ frappe.format(r.sent_on, {"fieldtype": "Datetime"}) }}{% if r.sent_to != r.email %} to {{ r.sent_to | e }}{% endif %}</div>{% endif %}</td>
+        <td class="cx-num">
+          {% if r.report and is_finished and can_send_email and not r.problem and r.status != "Waiting" %}
+          <button class="cx-btn cx-btn-secondary send-one" type="button" data-report="{{ r.report | e }}" data-to="{{ r.email | e }}" data-status="{{ r.status }}">{{ "Send" if r.status in ("Ready", "Changed") else "Send again" }}</button>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="cx-muted">No sales or fees in {{ month_label | e }}.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+<script>
+frappe.ready(function(){
+  var page=document.getElementById("send-reports"), result=document.getElementById("send-result");
+  var month=page.getAttribute("data-month"), KEY="cx-send-reports";
+  function show(text){ result.textContent=text; result.hidden=!text; }
+  // The page reloads after each action, so the result is kept for the next view.
+  var kept=sessionStorage.getItem(KEY);
+  if(kept){ sessionStorage.removeItem(KEY); show(kept); }
+  function count(n, word){ return n+" "+word+(n===1 ? "" : "s"); }
+  function call(method, args, done){
+    var buttons=page.querySelectorAll("button");
+    buttons.forEach(function(b){ b.disabled=true; });
+    show("Working…");
+    frappe.call({
+      method:"retail_consignor_management.report_emails."+method, type:"POST", args:args,
+      callback:function(r){
+        if(!r.message) return;
+        sessionStorage.setItem(KEY, done(r.message));
+        location.reload();
+      },
+      error:function(){ show(""); buttons.forEach(function(b){ b.disabled=false; }); }
+    });
+  }
+  function names(text, list){ return list && list.length ? " "+text+" "+list.join(", ")+"." : ""; }
+  var prepare=document.getElementById("prepare-reports");
+  if(prepare) prepare.addEventListener("click", function(){
+    call("prepare_reports", {month:month}, function(m){
+      return count(m.saved, "report")+" created or updated."+names("These could not be created:", m.failed);
+    });
+  });
+  var all=document.getElementById("send-all");
+  if(all) all.addEventListener("click", function(){
+    var list=JSON.parse(all.getAttribute("data-names"));
+    if(!confirm("Email "+count(list.length, "report")+" now?")) return;
+    call("send_reports", {month:month, names:JSON.stringify(list)}, function(m){
+      return count(m.sent, "report")+" on the way."+names("Left out:", m.skipped)+names("Not sent, see the Error Log:", m.failed);
+    });
+  });
+  page.querySelectorAll(".send-one").forEach(function(button){
+    button.addEventListener("click", function(){
+      var to=button.getAttribute("data-to"), status=button.getAttribute("data-status");
+      var again=status==="Sent" || status==="Failed";
+      var question=again ? "This report was already sent. Send it to "+to+" again?"
+        : status==="Changed" ? "Sales or fees changed since this report was made. Send the old figures to "+to+" anyway?"
+        : "Send this report to "+to+"?";
+      if(!confirm(question)) return;
+      call("send_report", {name:button.getAttribute("data-report"), resend:again ? 1 : 0}, function(m){
+        return "The report is on its way to "+m.sent_to+".";
+      });
+    });
+  });
+});
+</script>
+{% endblock %}

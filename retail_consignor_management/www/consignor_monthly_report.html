@@ -61,7 +61,10 @@
     {% endif %}
     {% if report.carried_forward %}<p class="cx-muted">Rent and fees were more than the sales share. The rest is carried forward and deducted from later sales. It is not a bill.</p>{% endif %}
   {% else %}
-    <div class="cx-toolbar"><h2>Monthly reports</h2></div>
+    <div class="cx-toolbar">
+      <h2>Monthly reports</h2>
+      {% if can_send_reports %}<div class="cx-toolbar-actions"><a class="cx-btn cx-btn-secondary" href="/consignor-send-reports">Send reports by email</a></div>{% endif %}
+    </div>
     <div class="cx-table-wrap"><table class="cx-table">
       <thead><tr><th>Month</th><th class="cx-num">Total sales</th><th class="cx-num">GST</th><th class="cx-num">Payment</th><th>Status</th></tr></thead>
       <tbody>

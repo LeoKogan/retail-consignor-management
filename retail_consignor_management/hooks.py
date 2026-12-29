@@ -166,6 +166,7 @@ website_route_rules = [
 	{"from_route": "/consignor-sales", "to_route": "consignor_sales"},
 	{"from_route": "/consignor-monthly-report", "to_route": "consignor_monthly_report"},
 	{"from_route": "/consignor-monthly-report-detail/<report_number>", "to_route": "consignor_monthly_report"},
+	{"from_route": "/consignor-send-reports", "to_route": "consignor_send_reports"},
 	{"from_route": "/consignor-product-sales", "to_route": "consignor_sales"},
 ]
 
@@ -223,6 +224,7 @@ scheduler_events = {
 	"daily": [
 		"retail_consignor_management.retail_consignor_management.scheduled_tasks.process_consignment_pricing",
 		"retail_consignor_management.rent.charge_rent",
+		"retail_consignor_management.report_emails.send_scheduled_reports",
 	],
 }
 

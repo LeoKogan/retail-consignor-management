@@ -6,8 +6,10 @@ from frappe.model.document import Document
 class ConsignorSettings(Document):
 	def validate(self):
 		from retail_consignor_management.rent import validate_rent_settings
+		from retail_consignor_management.report_emails import validate_settings
 
 		validate_rent_settings(self)
+		validate_settings(self)
 		from retail_consignor_management.retail_consignor_management.doctype.consignor_applicant.consignor_applicant import (
 			parse_notification_emails,
 		)
