@@ -10,6 +10,7 @@ ROLES = {
 	"Consignor Manager": 1,
 	"Store Associate": 1,
 	"Store Manager": 1,
+	"Sales Store Manager": 1,
 	"Sales Associate": 1,
 }
 
