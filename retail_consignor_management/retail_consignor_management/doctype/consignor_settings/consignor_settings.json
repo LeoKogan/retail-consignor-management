@@ -161,7 +161,7 @@
    "fieldname": "rent_section",
    "fieldtype": "Section Break",
    "label": "Rent",
-   "description": "These are starting values. The contract has its own Rent text: change it there too, so both say the same."
+   "description": "The contract uses the rent per location below. Its text always says 90 days and every month, so change that text too if you change those."
   },
   {
    "fieldname": "charge_rent",
@@ -175,15 +175,8 @@
    "fieldtype": "Currency",
    "label": "Rent per Location per Month",
    "default": "25",
-   "non_negative": 1
-  },
-  {
-   "fieldname": "rent_locations",
-   "fieldtype": "Int",
-   "label": "Number of Locations",
-   "default": "2",
    "non_negative": 1,
-   "description": "How many locations the standard rent is for. A consignor can have their own amount, or no rent, on their record."
+   "description": "Charged for each location on the consignor. A consignor can have their own amount, or no rent, on their record."
   },
   {
    "fieldname": "column_break_rent",
@@ -212,6 +205,47 @@
    "default": "0",
    "non_negative": 1,
    "description": "0 means no GST is added."
+  },
+  {
+   "fieldname": "accounts_section",
+   "fieldtype": "Section Break",
+   "label": "Accounts",
+   "description": "Rent is not income. It lowers the store's cost, because the consignor is paid less."
+  },
+  {
+   "fieldname": "record_in_accounts",
+   "fieldtype": "Check",
+   "label": "Record Payouts and Rent in the Accounts",
+   "default": "1",
+   "description": "Every payout and rent deduction gets a Journal Entry. Cancelling it cancels the entry."
+  },
+  {
+   "fieldname": "consignment_cost_account",
+   "fieldtype": "Link",
+   "label": "Consignment Cost Account",
+   "options": "Account",
+   "depends_on": "eval:doc.record_in_accounts",
+   "description": "The cost of the consignors' goods. Leave empty to use the company's Default Cost of Goods Sold Account."
+  },
+  {
+   "fieldname": "column_break_accounts",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "payout_bank_account",
+   "fieldtype": "Link",
+   "label": "Bank Account for Payouts",
+   "options": "Account",
+   "depends_on": "eval:doc.record_in_accounts",
+   "description": "Payouts by e-Transfer, deposit, cheque and card are paid from here. Leave empty to use the company's Default Bank Account."
+  },
+  {
+   "fieldname": "payout_cash_account",
+   "fieldtype": "Link",
+   "label": "Cash Account for Payouts",
+   "options": "Account",
+   "depends_on": "eval:doc.record_in_accounts",
+   "description": "Cash payouts are paid from here. Leave empty to use the company's Default Cash Account."
   },
   {
    "fieldname": "monthly_report_section",
@@ -353,11 +387,16 @@
   "rent_section",
   "charge_rent",
   "rent_per_location",
-  "rent_locations",
   "column_break_rent",
   "rent_trial_days",
   "rent_period_months",
   "rent_gst_percent",
+  "accounts_section",
+  "record_in_accounts",
+  "consignment_cost_account",
+  "column_break_accounts",
+  "payout_bank_account",
+  "payout_cash_account",
   "monthly_report_section",
   "report_email_message",
   "column_break_monthly_report",

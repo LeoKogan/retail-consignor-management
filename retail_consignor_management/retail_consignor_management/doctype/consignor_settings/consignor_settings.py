@@ -80,6 +80,11 @@ class ConsignorSettings(Document):
 					_("The clearing account must be an enabled liability ledger account of company {0}.").format(company)
 				)
 
+		if self.record_in_accounts:
+			from retail_consignor_management.accounting import validate_accounts
+
+			validate_accounts(self, company)
+
 	def on_update(self):
 		if self.charge_rent and self.has_value_changed("charge_rent"):
 			from retail_consignor_management.rent import start_charging

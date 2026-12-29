@@ -132,12 +132,24 @@ def after_consignor_saved(doc):
 
 
 def add_payout(payout):
+	from retail_consignor_management.accounting import get_company, get_payout_debit_account, is_recorded
+
+	if is_recorded(payout):
+		company = get_company()
+		payout.credit_debit_account = get_payout_debit_account(company)
+		frappe.db.set_value(
+			payout.doctype, payout.name, "credit_debit_account", payout.credit_debit_account, update_modified=False
+		)
+		accounts = {"company": company, "offset_account": payout.credit_debit_account}
+	else:
+		accounts = {}  # Retail Store uses its own default account
 	_retail().add_credit(
 		ensure_customer(payout.consignor),
 		flt(payout.total_credit_applied, 2),
 		reference_doctype=payout.doctype,
 		reference_name=payout.name,
 		remarks=_("Consignor payout {0}").format(payout.name),
+		**accounts,
 	)
 
 
@@ -158,6 +170,7 @@ def take_back_payout(payout):
 		reference_name=payout.name,
 		remarks=_("Consignor payout {0} was cancelled").format(payout.name),
 		company=entry.company if entry else None,
+		offset_account=payout.get("credit_debit_account"),
 	)
 
 

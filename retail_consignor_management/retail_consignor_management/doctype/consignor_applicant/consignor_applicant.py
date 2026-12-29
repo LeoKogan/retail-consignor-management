@@ -9,11 +9,12 @@ from frappe import _
 from frappe.model.document import Document
 from urllib.parse import unquote
 
-from frappe.utils import escape_html, today
+from frappe.utils import escape_html, flt, today
 
 CONTRACT_PRINT_FORMAT = "Consignor Applicant Contract"
 
 from retail_consignor_management import application_photos, terms
+from retail_consignor_management.locations import set_chosen_locations, validate_locations
 from retail_consignor_management.validation import EMAIL_RE, validate_document
 
 
@@ -102,6 +103,7 @@ def protect_signing_fields(doc):
 		"contract_has_old_rent",
 		"terms_shared_on",
 		"terms_email_sent_on",
+		"contract_rent_per_location",
 	)
 	before = None if doc.get("__islocal") else doc.get_doc_before_save()
 	for fieldname in fields:
@@ -111,6 +113,15 @@ def protect_signing_fields(doc):
 			doc.set(fieldname, None)
 
 
+def get_standard_rent():
+	return flt(frappe.db.get_single_value("Consignor Settings", "rent_per_location"), 2)
+
+
+def has_other_locations(doc):
+	before = doc.get_doc_before_save()
+	return bool(before) and {r.location for r in before.get("locations") or []} != {r.location for r in doc.get("locations") or []}
+
+
 class ConsignorApplicant(Document):
 	def before_insert(self):
 		application_photos.take_submitted_photos(self)
@@ -118,12 +129,19 @@ class ConsignorApplicant(Document):
 	def validate(self):
 		"""Validate all fields and show all errors at once."""
 		validate_document(self)
+		if self.is_new():
+			set_chosen_locations(self)
+		validate_locations(self)
+		if self.get("contract_signed_on") and has_other_locations(self):
+			frappe.throw(_("This contract is signed, so its locations can't change. Change them on the consignor."))
 		# Notification conditions are restricted expressions, so store the result in a field.
 		self.notification_email_available = 1 if has_outgoing_email() else 0
 
 		protect_signing_fields(self)
 		application_photos.check_photos(self)
 		terms.check_step(self)
+		if self.application_status in ("Contract Signed", "Consignor Created") and not self.get("contract_rent_per_location"):
+			self.contract_rent_per_location = get_standard_rent()
 
 		if self.application_status in ("Contract Signed", "Consignor Created") and (
 			self.has_value_changed("application_status") or self.has_value_changed("signed_contract")
@@ -246,10 +264,12 @@ class ConsignorApplicant(Document):
 				_("Contract was not sent. The Print Format {0} is missing.").format(print_format)
 			)
 
-		if self.get("contract_has_old_rent"):
-			# Not signed yet, so a contract that is sent again has today's text.
-			self.contract_has_old_rent = 0
-			frappe.db.set_value(self.doctype, self.name, "contract_has_old_rent", 0, update_modified=False)
+		if not self.get("locations"):
+			frappe.throw(_("Contract was not sent. Choose the consignor's Locations first, because the contract lists them with the rent."))
+		# Not signed yet, so a contract that is sent again has today's text and rent. The rent stays with this contract.
+		terms = {"contract_has_old_rent": 0, "contract_rent_per_location": get_standard_rent()}
+		self.update(terms)
+		frappe.db.set_value(self.doctype, self.name, terms, update_modified=False)
 
 		try:
 			pdf_output = make_contract_pdf(self)
@@ -444,6 +464,7 @@ class ConsignorApplicant(Document):
 		):
 			values[fieldname] = self.get(fieldname)
 		rate = self.get("consignor_rate")
+		values["locations"] = [{"location": row.location} for row in self.get("locations") or []]
 		values["consignor_rate"] = 50 if rate is None or rate == "" else rate
 
 		# Only link a new or existing website user; never change a staff account.

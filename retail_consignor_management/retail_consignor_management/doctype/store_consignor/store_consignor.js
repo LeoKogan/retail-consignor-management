@@ -1,6 +1,9 @@
 // koganyyc01 / 2026-08-22 — consignor portal foundation
 // Copyright (c) 2026, Nardo and contributors
 frappe.ui.form.on("Store Consignor", {
+    setup: function(frm) {
+        if (frappe.user.has_role(["System Manager", "Consignor Manager"])) set_location_query(frm);
+    },
     refresh: function(frm) {
         if (!frm.doc.name) return;
         if (frappe.user.has_role("System Manager") || frappe.user.has_role("Consignor Manager")) {
@@ -51,3 +54,11 @@ frappe.ui.form.on("Store Consignor", {
         }, __("Reports"));
     }
 });
+
+function set_location_query(frm) {
+	// Only the stores. Other warehouses are refused when the document is saved.
+	frappe.call({
+		method: "retail_consignor_management.locations.get_location_warehouses",
+		callback: (r) => frm.set_query("locations", () => ({ filters: { name: ["in", r.message || []] } })),
+	});
+}

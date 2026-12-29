@@ -1,0 +1,137 @@
+# Copyright (c) 2026, Nardo and contributors
+"""Payouts and rent in the ERPNext accounts.
+
+Rent is not income. It lowers what the store pays the consignor, so it lowers the cost of their goods.
+
+With stock posting on, a sale already books the consignor's share as cost, and the store owes it on the
+Consignment Stock Clearing account:
+    payout: clearing account to bank or cash
+    rent:   clearing account to cost, so the cost goes down
+With stock posting off, a sale books no cost. The payout is the cost, and it is already lower by the rent:
+    payout: cost to bank or cash
+    rent:   no entry
+"""
+
+import frappe
+from frappe import _
+from frappe.utils import cint, flt
+
+from retail_consignor_management.consignment_dropoff import _require_clearing_account, get_company, posting_enabled
+from retail_consignor_management.stock import is_historical
+
+SETTINGS = "Consignor Settings"
+
+
+def is_recorded(doc):
+	return bool(cint(frappe.db.get_single_value(SETTINGS, "record_in_accounts"))) and not is_historical(doc)
+
+
+def _account(company, setting, company_field, label):
+	account = frappe.db.get_single_value(SETTINGS, setting) or frappe.db.get_value("Company", company, company_field)
+	if not account:
+		frappe.throw(
+			_("Choose the {0} in Consignor Settings first, so this can be recorded in the accounts.").format(label),
+			title=_("Account missing"),
+		)
+	return account
+
+
+def get_cost_account(company):
+	return _account(company, "consignment_cost_account", "default_expense_account", _("Consignment Cost Account"))
+
+
+def get_paid_from_account(company, payment_method):
+	if payment_method == "Cash":
+		return _account(company, "payout_cash_account", "default_cash_account", _("Cash Account for Payouts"))
+	return _account(company, "payout_bank_account", "default_bank_account", _("Bank Account for Payouts"))
+
+
+def get_payout_debit_account(company):
+	return _require_clearing_account(company) if posting_enabled() else get_cost_account(company)
+
+
+def record_payout(payout):
+	"""A payout in money. Store credit gets its entry from the Retail Store app, against the same account."""
+	if not is_recorded(payout):
+		return
+	company = get_company()
+	debit = get_payout_debit_account(company)
+	if payout.payout_as_store_credit:
+		# The store credit entry took the bonus from the debit account too, but the bonus is the store's cost.
+		cost, amount = get_cost_account(company), flt(payout.store_credit_bonus, 2)
+		entry = _post(company, cost, debit, amount, payout.payout_date, _("Store credit bonus of consignor payout {0}").format(payout.name)) if cost != debit else None
+	else:
+		entry = _post(
+			company, debit, get_paid_from_account(company, payout.payment_method), payout.payout_amount, payout.payout_date,
+			_("Consignor payout {0} to {1}").format(payout.name, payout.consignor),
+		)
+	_link(payout, entry)
+
+
+def record_fee(fee):
+	"""Rent and fees lower the cost of the consignor's goods. No income and no invoice."""
+	if not is_recorded(fee) or not posting_enabled():
+		return
+	if flt(fee.gst_amount):
+		frappe.throw(_("A fee with GST can't be recorded in the accounts. Set GST (%) to 0."))
+	company = get_company()
+	_link(
+		fee,
+		_post(
+			company, _require_clearing_account(company), get_cost_account(company), fee.total_amount, fee.posting_date,
+			_("Rent or fee {0} deducted from {1}").format(fee.name, fee.consignor),
+		),
+	)
+
+
+def cancel_entry(doc):
+	"""Documents from before this was recorded have no entry."""
+	if doc.get("journal_entry") and frappe.db.get_value("Journal Entry", doc.journal_entry, "docstatus") == 1:
+		entry = frappe.get_doc("Journal Entry", doc.journal_entry)
+		entry.flags.ignore_permissions = True
+		entry.cancel()
+
+
+def _post(company, debit, credit, amount, date, remark):
+	amount = flt(amount, 2)
+	if amount <= 0:
+		return None
+	cost_center = frappe.db.get_value("Company", company, "cost_center")
+	entry = frappe.get_doc(
+		{
+			"doctype": "Journal Entry",
+			"voucher_type": "Journal Entry",
+			"company": company,
+			"posting_date": date,
+			"user_remark": remark,
+			"accounts": [
+				{"account": debit, "debit_in_account_currency": amount, "cost_center": cost_center},
+				{"account": credit, "credit_in_account_currency": amount, "cost_center": cost_center},
+			],
+		}
+	)
+	entry.flags.ignore_permissions = True
+	entry.insert(ignore_permissions=True)
+	entry.submit()
+	return entry.name
+
+
+def _link(doc, entry):
+	if entry:
+		doc.journal_entry = entry
+		frappe.db.set_value(doc.doctype, doc.name, "journal_entry", entry, update_modified=False)
+
+
+def validate_accounts(settings, company):
+	"""Consignor Settings validate."""
+	for field, root_type, label in (
+		("payout_bank_account", "Asset", _("Bank Account for Payouts")),
+		("payout_cash_account", "Asset", _("Cash Account for Payouts")),
+		("consignment_cost_account", "Expense", _("Consignment Cost Account")),
+	):
+		if not settings.get(field):
+			continue
+		account = frappe.db.get_value("Account", settings.get(field), ["company", "is_group", "root_type", "disabled"], as_dict=True)
+		allowed = (root_type, "Liability") if field == "payout_bank_account" else (root_type,)
+		if not account or account.company != company or account.is_group or account.disabled or account.root_type not in allowed:
+			frappe.throw(_("{0} must be an enabled {1} account of company {2}, and not a group.").format(label, _(root_type), company))

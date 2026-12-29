@@ -6,6 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from retail_consignor_management.contract import make_private
+from retail_consignor_management.locations import validate_locations
 from retail_consignor_management.permissions import is_manager
 from retail_consignor_management.rent import validate_consignor_rent
 from retail_consignor_management.store_credit import after_consignor_saved, set_balance_field
@@ -30,6 +31,7 @@ class StoreConsignor(Document):
 		check_manager_fields(self)
 		validate_document(self)
 		set_balance_field(self)
+		validate_locations(self)
 		validate_consignor_rent(self)
 		self.contract = make_private(self.name, self.contract)
 		if self.portal_user:
@@ -48,7 +50,7 @@ class StoreConsignor(Document):
 
 
 def has_changed(doc, df):
-	if df.fieldtype != "Table":
+	if df.fieldtype not in ("Table", "Table MultiSelect"):
 		return doc.has_value_changed(df.fieldname)
 	# Rows are read again on every save, so compare what is in them.
 	fields = [f.fieldname for f in frappe.get_meta(df.options).fields]

@@ -7,6 +7,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
+from retail_consignor_management.accounting import cancel_entry, record_payout
 from retail_consignor_management.retail_consignor_management.doctype.consignor_fee.consignor_fee import (
     get_fees_since_last_payout,
 )
@@ -59,6 +60,7 @@ class ConsignorPayout(Document):
 
         # Create ledger entry
         self.create_ledger_entry()
+        record_payout(self)
 
         self.status = "Paid"
         frappe.db.set_value("Consignor Payout", self.name, "status", "Paid")
@@ -91,6 +93,7 @@ class ConsignorPayout(Document):
             take_back_payout(self)
 
         self.create_ledger_entry(cancelled=True)
+        cancel_entry(self)
 
         self.status = "Cancelled"
         frappe.db.set_value("Consignor Payout", self.name, "status", "Cancelled")

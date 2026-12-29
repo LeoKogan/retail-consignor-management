@@ -6,6 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, getdate
 
+from retail_consignor_management.accounting import cancel_entry, record_fee
 from retail_consignor_management.rent import get_overlapping_rent
 from retail_consignor_management.stock import change_account_balance, create_ledger_entry
 
@@ -39,6 +40,7 @@ class ConsignorFee(Document):
 			if other:
 				frappe.throw(_("{0} already charges rent for part of this period. Cancel it first.").format(other))
 		self.create_ledger_entry()
+		record_fee(self)
 		balance = flt(frappe.db.get_value("Store Consignor", self.consignor, "account_balance"), 2)
 		if balance < 0:
 			frappe.msgprint(
@@ -51,6 +53,7 @@ class ConsignorFee(Document):
 		"""Give the fee back. The ledger keeps both the charge and its reversal."""
 		change_account_balance(self.consignor, flt(self.total_amount))
 		self.create_ledger_entry(cancelled=True)
+		cancel_entry(self)
 
 	def create_ledger_entry(self, cancelled=False):
 		remarks = self.get_description()
