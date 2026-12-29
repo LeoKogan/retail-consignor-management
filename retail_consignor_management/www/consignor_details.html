@@ -79,6 +79,24 @@
     </div>
     {% endif %}
   </div>
+  {% if credit_uses %}
+  <h3>Store credit</h3>
+  <div class="cx-table-wrap">
+  <table class="cx-table">
+    <thead><tr><th>Date</th><th>Activity</th><th>Reference</th><th class="cx-num">Amount</th></tr></thead>
+    <tbody>
+      {% for use in credit_uses %}
+      <tr>
+        <td>{{ frappe.utils.formatdate(use.posting_date, "medium") }}</td>
+        <td>{{ use.label | e }}</td>
+        <td>{{ (use.reference_name or "") | e }}</td>
+        <td class="cx-num">{{ "-" if use.amount < 0 else "" }}${{ "{:,.2f}".format(use.amount | abs) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
   {% if can_see_emails %}
   <h3>Emails</h3>
   {% for m in emails %}

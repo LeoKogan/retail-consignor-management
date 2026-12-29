@@ -182,6 +182,9 @@ doc_events = {
 	"Company": {
 		"after_insert": "retail_consignor_management.install.on_company_created",
 	},
+	"Store Credit Entry": {
+		"on_submit": "retail_consignor_management.store_credit.on_credit_entry",
+	},
 	"POS Invoice": {
 		"on_submit": "retail_consignor_management.pos_integration.on_pos_invoice_submit",
 		"on_cancel": "retail_consignor_management.pos_integration.on_pos_invoice_cancel",

@@ -3,6 +3,7 @@ import frappe
 from frappe.utils import cint, flt
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.email_thread import get_email_thread
+from retail_consignor_management.store_credit import get_uses
 from retail_consignor_management.permissions import is_manager, is_staff
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 
@@ -21,6 +22,7 @@ def get_context(context):
     context.store_credit_enabled = cint(
         frappe.db.get_single_value("Consignor Settings", "enable_store_credit")
     )
+    context.credit_uses = get_uses(context.doc.customer)
     context.rate = get_consignor_rate(frappe._dict(email_id=consignor))
     products = frappe.get_all(
         "Consignor Product",

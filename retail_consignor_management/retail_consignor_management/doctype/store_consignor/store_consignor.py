@@ -7,6 +7,7 @@ from frappe.model.document import Document
 
 from retail_consignor_management.contract import make_private
 from retail_consignor_management.permissions import is_manager
+from retail_consignor_management.store_credit import after_consignor_saved, set_balance_field
 from retail_consignor_management.validation import validate_document
 
 # What consignors may change on their own record. Everything else, such as the
@@ -24,6 +25,7 @@ class StoreConsignor(Document):
 			self.payment_method = "Cash"
 		check_manager_fields(self)
 		validate_document(self)
+		set_balance_field(self)
 		self.contract = make_private(self.name, self.contract)
 		if self.portal_user:
 			other = frappe.db.get_value(
@@ -35,6 +37,9 @@ class StoreConsignor(Document):
 				frappe.throw(
 					_("Portal user {0} is already linked to {1}").format(self.portal_user, other)
 				)
+
+	def on_update(self):
+		after_consignor_saved(self)
 
 
 def check_manager_fields(doc):

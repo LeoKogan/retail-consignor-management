@@ -913,6 +913,114 @@ class ProductApprovalTests(OfflineTest):
 		check(self.product_with(["approval_status", "qty_on_hand"]))
 
 
+class StoreCreditTests(OfflineTest):
+	"""The balance is held by the Retail Store app, here replaced by a small stand-in."""
+
+	def setUp(self):
+		super().setUp()
+		self.credit = importlib.import_module("retail_consignor_management.store_credit")
+		self.payouts = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_payout.consignor_payout"
+		)
+		self.s.singles[("Selling Settings", "customer_group")] = "Individual"
+		self.s.singles[("Selling Settings", "territory")] = "Canada"
+		self.f.get_single = lambda dt: D(enable_store_credit=1, store_credit_bonus_percent=10)
+		self.s.add("Store Consignor", name="CONS-1", brand_name="Fern", email_id="fern@example.com",
+		           customer=None, account_balance=100, store_credit=0)
+		self.consignor = self.s.find("Store Consignor", "CONS-1")[0]
+
+		def get_balance(customer, company=None):
+			return sum(e.amount for e in self.s.find("Store Credit Entry", {"customer": customer}))
+
+		def add_credit(customer, amount, company=None, **values):
+			if get_balance(customer) + amount < 0:
+				self.f.throw("Not enough store credit")
+			doc = self.s.add("Store Credit Entry", customer=customer, amount=amount, docstatus=1,
+			                 entry_type="Added" if amount > 0 else "Removed", company="C", **values)
+			self.credit.on_credit_entry(doc)
+			return doc.name
+
+		retail = types.ModuleType("retail_store")
+		retail.store_credit = types.SimpleNamespace(
+			add_credit=add_credit, get_balance=get_balance,
+			is_walk_in_customer=lambda name: name == "Walk-in",
+		)
+		patcher = mock.patch.dict(sys.modules, {"retail_store": retail})
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def payout(self, amount=30):
+		doc = self.s.add("Consignor Payout", consignor="CONS-1", payout_amount=amount,
+		                 payment_method="Store Credit", payout_date="2026-12-01")
+		P = self.payouts.ConsignorPayout
+		for method in ("calculate_store_credit", "create_ledger_entry"):
+			object.__setattr__(doc, method, types.MethodType(getattr(P, method), doc))
+		P.validate(doc)
+		P.on_submit(doc)
+		return doc
+
+	def test_payout_with_bonus_goes_to_a_new_customer_and_can_be_cancelled(self):
+		doc = self.payout()
+		self.assertEqual(self.s.find("Customer")[0].customer_name, "Fern")
+		self.assertEqual(self.consignor.customer, self.s.find("Customer")[0].name)
+		self.assertEqual((self.consignor.store_credit, self.consignor.account_balance), (33, 70))
+		self.payouts.ConsignorPayout.on_cancel(doc)
+		self.assertEqual((self.consignor.store_credit, self.consignor.account_balance), (0, 100))
+		self.assertIn("Store Credit Entry", doc.ignore_linked_doctypes)
+		self.assertEqual([u.label for u in self.uses()], ["Payout", "Payout cancelled"])
+
+	def uses(self):
+		self.s.add("DocType", name="Store Credit Entry")
+		return self.credit.get_uses(self.consignor.customer)
+
+	def test_payout_cannot_be_cancelled_after_the_credit_is_spent(self):
+		doc = self.payout()
+		sys.modules["retail_store"].store_credit.add_credit(self.consignor.customer, -10)
+		self.assertEqual(self.consignor.store_credit, 23)
+		with self.assertRaisesRegex(ValidationError, "Not enough"):
+			self.payouts.ConsignorPayout.on_cancel(doc)
+
+	def test_customer_with_the_same_email_is_used_unless_it_is_shared(self):
+		self.s.add("Customer", name="Fern K", email_id="fern@example.com", disabled=0)
+		self.assertEqual(self.credit.ensure_customer("CONS-1"), "Fern K")
+		self.s.add("Store Consignor", name="CONS-2", brand_name="Moss", email_id="fern@example.com")
+		self.assertNotEqual(self.credit.ensure_customer("CONS-2"), "Fern K")
+		self.s.add("Customer", name="Walk-in", email_id="till@example.com", disabled=0)
+		self.s.add("Store Consignor", name="CONS-3", brand_name="Oak", email_id="till@example.com")
+		self.assertNotEqual(self.credit.ensure_customer("CONS-3"), "Walk-in")
+
+	def test_old_credit_moves_once(self):
+		self.consignor.store_credit = 12.5
+		customer = self.credit.ensure_customer("CONS-1")
+		self.credit.ensure_customer("CONS-1")
+		self.assertEqual([e.amount for e in self.s.find("Store Credit Entry", {"customer": customer})], [12.5])
+		self.assertEqual(self.consignor.store_credit, 12.5)
+
+	def save(self, before, **values):
+		doc = Doc(self.s, name="CONS-1", _before=before and D(before), **values)
+		object.__setattr__(doc, "is_new", lambda: before is None)
+		self.credit.set_balance_field(doc)
+		return doc
+
+	def test_balance_cannot_be_typed(self):
+		self.assertEqual(self.save(dict(customer=None, store_credit=5), customer=None, store_credit=500).store_credit, 5)
+		self.assertEqual(self.save(None, customer=None, store_credit=500).store_credit, 0)
+		self.assertEqual(self.save(dict(customer="A", store_credit=5), customer="A", store_credit=500).store_credit, 0)
+		self.assertEqual(self.save(dict(customer="A", store_credit=5), customer=None, store_credit=5).store_credit, 0)
+
+	def test_linking_a_customer_by_hand(self):
+		with self.assertRaisesRegex(ValidationError, "walk-in"):
+			self.save(dict(customer=None, store_credit=0), customer="Walk-in")
+		self.s.add("Store Consignor", name="CONS-2", customer="Taken")
+		with self.assertRaisesRegex(ValidationError, "already belongs"):
+			self.save(dict(customer=None, store_credit=0), customer="Taken")
+		self.consignor.store_credit = 8
+		doc = self.save(dict(customer=None, store_credit=8), customer="Own")
+		self.consignor.customer = "Own"
+		self.credit.after_consignor_saved(doc)
+		self.assertEqual((doc.store_credit, self.consignor.store_credit), (8, 8))
+
+
 class StoreConsignorFieldTests(OfflineTest):
 	def test_consignor_can_change_contact_details_only(self):
 		path = "retail_consignor_management.retail_consignor_management.doctype.store_consignor.store_consignor"
@@ -929,7 +1037,7 @@ class StoreConsignorFieldTests(OfflineTest):
 
 		self.f.user_roles = ["Consignor"]
 		check("phone_number")
-		for field in ("account_balance", "store_credit", "consignor_rate", "portal_user", "contract_status", "enabled"):
+		for field in ("account_balance", "store_credit", "customer", "consignor_rate", "portal_user", "contract_status", "enabled"):
 			with self.assertRaises(PermissionError_):
 				check(field)
 		self.f.user_roles = ["Consignor Manager"]

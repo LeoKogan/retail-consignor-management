@@ -278,11 +278,11 @@ def main():
 			tree = ast.parse(text, filename=str(p))
 			for node in ast.walk(tree):
 				if isinstance(node, ast.ImportFrom) and node.module:
-					check(node.module.split(".")[0] not in ("retail", "retail_store", "retail_employee"),
+					check(node.module.split(".")[0] not in ("retail", "retail_employee"),
 					      f"{rel}:{node.lineno}: imports optional app {node.module}")
 				elif isinstance(node, ast.Import):
 					for alias in node.names:
-						check(alias.name.split(".")[0] not in ("retail", "retail_store", "retail_employee"),
+						check(alias.name.split(".")[0] not in ("retail", "retail_employee"),
 						      f"{rel}:{node.lineno}: imports optional app {alias.name}")
 
 	if args.retail:

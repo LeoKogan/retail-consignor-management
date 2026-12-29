@@ -8,6 +8,7 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from retail_consignor_management.stock import create_ledger_entry
+from retail_consignor_management.store_credit import add_payout, take_back_payout
 
 
 class ConsignorPayout(Document):
@@ -30,7 +31,7 @@ class ConsignorPayout(Document):
             frappe.throw(_("Store credit payouts are not enabled in Consignor Settings"))
 
         bonus_percent = flt(settings.store_credit_bonus_percent)
-        self.store_credit_bonus = flt(self.payout_amount) * bonus_percent / 100
+        self.store_credit_bonus = flt(flt(self.payout_amount) * bonus_percent / 100, 2)
         self.total_credit_applied = flt(self.payout_amount) + self.store_credit_bonus
 
     def on_submit(self):
@@ -48,11 +49,8 @@ class ConsignorPayout(Document):
 
         frappe.db.set_value("Store Consignor", self.consignor, "account_balance", new_balance)
 
-        # If store credit, add to store_credit field
         if self.payout_as_store_credit:
-            current_credit = flt(consignor.store_credit)
-            new_credit = current_credit + flt(self.total_credit_applied)
-            frappe.db.set_value("Store Consignor", self.consignor, "store_credit", new_credit)
+            add_payout(self)
 
         # Create ledger entry
         self.create_ledger_entry()
@@ -84,10 +82,8 @@ class ConsignorPayout(Document):
         new_balance = flt(consignor.account_balance) + flt(self.payout_amount)
         frappe.db.set_value("Store Consignor", self.consignor, "account_balance", new_balance)
 
-        # If store credit, remove it
         if self.payout_as_store_credit:
-            new_credit = flt(consignor.store_credit) - flt(self.total_credit_applied)
-            frappe.db.set_value("Store Consignor", self.consignor, "store_credit", max(0, new_credit))
+            take_back_payout(self)
 
         self.create_ledger_entry(cancelled=True)
 

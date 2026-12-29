@@ -43,6 +43,7 @@
   "section_break_dggg",
   "account_balance",
   "store_credit",
+  "customer",
   "transaction_log",
   "tab_break_mlyg",
   "internal_notes",
@@ -326,9 +327,20 @@
    "fieldname": "store_credit",
    "fieldtype": "Currency",
    "label": "Store Credit Balance",
-   "description": "Credit the consignor can spend in the stores. A payout as store credit adds to it, with the bonus from Consignor Settings.",
+   "description": "What the consignor can spend at the till. A payout as store credit adds to it, with the bonus from Consignor Settings. To change it by hand, open the customer and use the Store Credit menu.",
+   "no_copy": 1,
    "non_negative": 1,
-   "precision": "2"
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Customer",
+   "description": "Holds the store credit, and is who to choose at the till when the consignor pays with it. Found by email or created with the first payout as store credit.",
+   "no_copy": 1,
+   "options": "Customer",
+   "unique": 1
   },
   {
    "description": "Consignor Transaction Log\n",
@@ -492,7 +504,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 00:30:00.000000",
+ "modified": "2026-12-29 00:45:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Store Consignor",
