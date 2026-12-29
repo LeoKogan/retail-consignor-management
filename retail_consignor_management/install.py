@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
+from frappe.utils import now_datetime
 
 # role -> desk access
 ROLES = {
@@ -43,6 +44,26 @@ def before_install():
 def before_migrate():
 	check_retail_store()
 	ensure_roles()
+	allow_overdue_updates()
+
+
+# Files of this app that Frappe only imports when the site's record is older: DocType -> its "standard" field.
+STANDARD_RECORDS = {"Web Form": ("is_standard", 1), "Print Format": ("standard", "Yes"), "Report": ("is_standard", "Yes")}
+
+
+def allow_overdue_updates():
+	"""Let a migrate update this app's records whose modified time is still in the future.
+
+	On a new site that time is written before the setup wizard sets the time zone, so it can be hours
+	ahead. Until then Frappe takes the record for newer than the file and skips the update silently.
+	"""
+	for doctype, (field, value) in STANDARD_RECORDS.items():
+		for name in frappe.get_all(
+			doctype,
+			filters={"module": "Retail Consignor Management", field: value, "modified": [">", now_datetime()]},
+			pluck="name",
+		):
+			frappe.db.set_value(doctype, name, "modified", "2000-01-01 00:00:00", update_modified=False)
 
 
 def check_retail_store():

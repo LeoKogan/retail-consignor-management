@@ -492,6 +492,16 @@ class InstallTests(OfflineTest):
 		self.assertEqual(self.s.find("Role", "Consignor")[0].desk_access, 0)
 		self.assertEqual(self.f.errors, [])
 
+	def test_records_from_the_future_are_updated_again(self):
+		module = "Retail Consignor Management"
+		self.s.add("Web Form", name="Form", module=module, is_standard=1, modified=datetime.datetime(2999, 1, 1))
+		self.s.add("Web Form", name="Own form", module=module, is_standard=0, modified=datetime.datetime(2999, 1, 1))
+		self.s.add("Web Form", name="Other app", module="Website", is_standard=1, modified=datetime.datetime(2999, 1, 1))
+		self.s.add("Print Format", name="Older", module=module, standard="Yes", modified=datetime.datetime(2020, 1, 1))
+		self.install.allow_overdue_updates()
+		modified = {r.name: str(r.modified)[:4] for dt in ("Web Form", "Print Format") for r in self.s.find(dt)}
+		self.assertEqual(modified, {"Form": "2000", "Own form": "2999", "Other app": "2999", "Older": "2020"})
+
 	def test_existing_roles_are_preserved(self):
 		self.s.add("Role", name="Consignor Manager", desk_access=0)
 		self.install.ensure_roles()
