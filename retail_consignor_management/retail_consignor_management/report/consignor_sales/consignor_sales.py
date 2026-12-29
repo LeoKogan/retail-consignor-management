@@ -41,13 +41,13 @@ def execute(filters=None):
 	conditions = ["cps.sale_date between %(from_date)s and %(to_date)s"]
 	values = {"from_date": from_date, "to_date": to_date}
 	if consignor:
-		conditions.append("cps.consignor_vend_id = %(consignor)s")
+		conditions.append("cps.consignor_external_id = %(consignor)s")
 		values["consignor"] = consignor
 	if filters.get("outlet"):
-		conditions.append("cps.outlet_vend_id = %(outlet)s")
+		conditions.append("cps.outlet_external_id = %(outlet)s")
 		values["outlet"] = filters.outlet
 	if filters.get("product"):
-		conditions.append("(cps.vend_product_id = %(product)s or cps.vend_product_id in"
+		conditions.append("(cps.external_product_id = %(product)s or cps.external_product_id in"
 			" (select name from `tabConsignor Product` where variant_of = %(product)s))")
 		values["product"] = filters.product
 
@@ -57,27 +57,27 @@ def execute(filters=None):
 		values["invoice"] = invoice
 		# A sale from the old till has one record for each line of the receipt.
 		sale = frappe.db.get_value(
-			"Consignor Product Sale", invoice, ["sale_receipt_number", "sale_date", "outlet_vend_id"], as_dict=True
+			"Consignor Product Sale", invoice, ["sale_receipt_number", "sale_date", "outlet_external_id"], as_dict=True
 		)
 		if sale and sale.sale_receipt_number and sale.sale_date:
 			conditions[0] = """cps.sale_receipt_number = %(receipt)s and cps.sale_date = %(receipt_date)s
-				and ifnull(cps.outlet_vend_id, '') = %(receipt_outlet)s"""
+				and ifnull(cps.outlet_external_id, '') = %(receipt_outlet)s"""
 			values.update(
-				receipt=sale.sale_receipt_number, receipt_date=sale.sale_date, receipt_outlet=sale.outlet_vend_id or ""
+				receipt=sale.sale_receipt_number, receipt_date=sale.sale_date, receipt_outlet=sale.outlet_external_id or ""
 			)
 	rows = frappe.db.sql(
 		f"""
 		select cps.sale_date, cps.sku, cps.product_name, cps.quantity, cps.unit_price,
-			cps.outlet_vend_id as outlet, cps.consignor_vend_id as consignor,
+			cps.outlet_external_id as outlet, cps.consignor_external_id as consignor,
 			cps.sale_receipt_number as invoice_number, cps.name as sale_record,
 			coalesce(linked.name, same_sku.name) as product,
 			coalesce(linked.email_id, same_sku.email_id) as product_owner,
 			ifnull(sc.consignor_rate, 0) as consignor_rate
 		from `tabConsignor Product Sale` cps
-		left join `tabStore Consignor` sc on sc.name = cps.consignor_vend_id
-		left join `tabConsignor Product` linked on linked.name = cps.vend_product_id
+		left join `tabStore Consignor` sc on sc.name = cps.consignor_external_id
+		left join `tabConsignor Product` linked on linked.name = cps.external_product_id
 		left join `tabConsignor Product` same_sku on same_sku.name = cps.sku
-			and same_sku.email_id = cps.consignor_vend_id
+			and same_sku.email_id = cps.consignor_external_id
 		where {" and ".join(conditions)}
 		order by cps.sale_date, cps.sku
 		""",
