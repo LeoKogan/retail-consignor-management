@@ -1,13 +1,5 @@
 document.addEventListener("DOMContentLoaded", function () {
   var path = (window.location.pathname || "").replace(/\/$/, "") || "/";
-  document.querySelectorAll(".cx-nav a").forEach(function (a) {
-    var href = (a.getAttribute("href") || "").replace(/\/$/, "");
-    if (!href) return;
-    if (path === href || (href !== "/consignor/home" && path.indexOf(href + "-detail") === 0 || path === href + "-edit")) {
-      a.classList.add("cx-nav-active");
-      a.setAttribute("aria-current", "page");
-    }
-  });
   // Frappe's account page offers Desk to website logins too, which can't open it.
   if (path === "/me" && /(?:^|;\s*)system_user=no(?:;|$)/.test(document.cookie)) {
     document.querySelectorAll('a[href="/desk"]').forEach(function (a) { a.remove(); });

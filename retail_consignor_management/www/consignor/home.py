@@ -10,7 +10,7 @@ def get_context(context):
         consignor = require_consignor_user()
     except frappe.PermissionError as e:
         context.no_cache = 1
-        context.show_sidebar = False
+        context.retail_menu_page = True
         context.access_denied = True
         context.access_message = str(e)
         return
