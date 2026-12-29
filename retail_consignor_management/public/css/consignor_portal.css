@@ -1,24 +1,25 @@
 /*
  * Consignor portal. The only stylesheet for these pages.
- * Colours, sizes and layout follow the ERPNext v16 desk: a sidebar on the left,
- * Inter, neutral greys, filled inputs, dark primary buttons and an 8px radius.
+ * Colours, fonts, sizes and layout follow the site's ERPNext v16 Website Theme
+ * (light and dark): a sidebar on the left, filled inputs, primary buttons and an 8px radius.
+ * The --cx-* names below are kept so the rules read the same, but each one points at a theme token.
  * Everything is scoped to pages with .cx-wrap, because this file loads on every website page.
  */
 .cx-wrap {
-  --cx-ink: #171717;
-  --cx-text: #383838;
-  --cx-muted: #6b6b6b;
-  --cx-line: #e2e2e2;
-  --cx-line-soft: #ededed;
-  --cx-fill: #f3f3f3;
-  --cx-fill-soft: #f8f8f8;
-  --cx-blue: #007be0;
-  --cx-green: #137949;
-  --cx-green-bg: #e4f5e9;
-  --cx-amber: #8a4b00;
-  --cx-amber-bg: #fff3d6;
-  --cx-red: #b52a2a;
-  --cx-red-bg: #ffe7e7;
+  --cx-ink: var(--heading-color);
+  --cx-text: var(--text-color);
+  --cx-muted: var(--text-muted);
+  --cx-line: var(--dark-border-color);
+  --cx-line-soft: var(--border-color);
+  --cx-fill: var(--control-bg);
+  --cx-fill-soft: var(--subtle-fg);
+  --cx-blue: var(--blue-600);
+  --cx-green: var(--text-on-green);
+  --cx-green-bg: var(--bg-green);
+  --cx-amber: var(--text-on-orange);
+  --cx-amber-bg: var(--bg-orange);
+  --cx-red: var(--text-on-red);
+  --cx-red-bg: var(--bg-red);
   --cx-radius: 8px;
   --cx-sidebar: 224px;
 
@@ -28,7 +29,7 @@
   box-sizing: border-box;
   min-height: 540px;
   padding: 0 0 48px calc(var(--cx-sidebar) + 24px);
-  font-family: InterVariable, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-stack);
   font-size: 14px;
   line-height: 1.5;
   color: var(--cx-text);
@@ -38,7 +39,7 @@
 .cx-wrap.cx-wrap-plain { padding-left: 0; }
 
 /* Page frame */
-body:has(.cx-wrap) { background: #fff; }
+body:has(.cx-wrap) { background: var(--bg-color); }
 body:has(.cx-wrap) .page-content-wrapper .main-column,
 body:has(.cx-wrap) .web-page-content,
 body:has(.cx-wrap) .page_content { width: 100%; max-width: 100%; }
@@ -66,10 +67,10 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
 }
 .cx-nav a:hover { background: var(--cx-fill); }
 .cx-nav a.cx-nav-active {
-  background: #fff;
+  background: var(--card-bg);
   color: var(--cx-ink);
   font-weight: 500;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-sm);
 }
 .cx-nav .cx-nav-role { margin-top: 12px; padding: 0 8px; }
 
@@ -99,7 +100,7 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
 /* Cards */
 .cx-card, .cx-order {
   margin-bottom: 16px;
-  background: #fff;
+  background: var(--card-bg);
   border: 1px solid var(--cx-line);
   border-radius: var(--cx-radius);
 }
@@ -143,7 +144,7 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
 .cx-badge-other { background: var(--cx-fill); color: var(--cx-text); }
 
 /* Tables */
-.cx-table-wrap { margin-bottom: 16px; overflow-x: auto; background: #fff; border: 1px solid var(--cx-line); border-radius: var(--cx-radius); }
+.cx-table-wrap { margin-bottom: 16px; overflow-x: auto; background: var(--card-bg); border: 1px solid var(--cx-line); border-radius: var(--cx-radius); }
 .cx-table { width: 100%; margin: 0; border-collapse: collapse; }
 .cx-table th, .cx-table td { padding: 8px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--cx-line-soft); }
 .cx-table th { background: var(--cx-fill-soft); color: var(--cx-muted); font-size: 13px; font-weight: 400; white-space: nowrap; }
@@ -165,8 +166,8 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
   justify-content: center;
   min-height: 32px;
   padding: 4px 12px;
-  color: #fff;
-  background: var(--cx-ink);
+  color: var(--neutral);
+  background: var(--btn-primary);
   border: 0;
   border-radius: var(--cx-radius);
   font: inherit;
@@ -175,10 +176,10 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
   white-space: nowrap;
   cursor: pointer;
 }
-.cx-btn:hover { color: #fff; background: #383838; text-decoration: none; }
+.cx-btn:hover { color: var(--neutral); background: var(--btn-primary); filter: brightness(1.15); text-decoration: none; }
 .cx-btn:disabled { opacity: 0.5; cursor: default; }
-.cx-btn-secondary { color: var(--cx-text); background: var(--cx-fill); }
-.cx-btn-secondary:hover { color: var(--cx-ink); background: var(--cx-line); }
+.cx-btn-secondary { color: var(--cx-text); background: var(--btn-default-bg); filter: none; }
+.cx-btn-secondary:hover { color: var(--cx-ink); background: var(--btn-default-hover-bg); }
 .cx-btn[hidden] { display: none; }
 .cx-wrap :is(a, button, summary):focus-visible { outline: 2px solid var(--cx-blue); outline-offset: 1px; }
 
@@ -195,7 +196,7 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
   border-radius: var(--cx-radius);
   font: inherit;
 }
-.cx-wrap :is(input, select, textarea):focus { outline: none; background-color: #fff; border-color: #999; box-shadow: 0 0 0 2px var(--cx-line); }
+.cx-wrap :is(input, select, textarea):focus { outline: none; background-color: var(--card-bg); border-color: var(--gray-500); box-shadow: 0 0 0 2px var(--cx-line); }
 .cx-wrap .cx-table input { min-width: 80px; }
 .cx-wrap .cx-table select { min-width: 180px; }
 .cx-picker { max-width: 360px; margin-bottom: 16px; }
@@ -209,8 +210,8 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
 .cx-wrap [hidden] { display: none !important; }
 .cx-import { margin: 8px 0 16px; padding: 12px; background: var(--cx-fill-soft); border-radius: var(--cx-radius); }
 .cx-import label { margin-top: 0; }
-.cx-import input { flex: 1; min-width: 200px; background-color: #fff; border-color: var(--cx-line); }
-.cx-import .cx-btn { background: #fff; border: 1px solid var(--cx-line); }
+.cx-import input { flex: 1; min-width: 200px; background-color: var(--card-bg); border-color: var(--cx-line); }
+.cx-import .cx-btn { background: var(--card-bg); color: var(--cx-text); border: 1px solid var(--cx-line); }
 .cx-import-result { margin-top: 8px; white-space: pre-line; }
 .cx-import-result:empty { display: none; }
 
@@ -229,7 +230,7 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
 
 /* Tiles: home page numbers, links and product pictures */
 .cx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.cx-tile { display: block; padding: 12px; color: var(--cx-text); background: #fff; border: 1px solid var(--cx-line); border-radius: var(--cx-radius); text-decoration: none; overflow-wrap: anywhere; }
+.cx-tile { display: block; padding: 12px; color: var(--cx-text); background: var(--card-bg); border: 1px solid var(--cx-line); border-radius: var(--cx-radius); text-decoration: none; overflow-wrap: anywhere; }
 a.cx-tile:hover { background: var(--cx-fill-soft); text-decoration: none; }
 .cx-tile strong { display: block; color: var(--cx-ink); font-weight: 500; }
 .cx-tile .cx-stat { color: var(--cx-ink); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -241,11 +242,11 @@ a.cx-tile:hover { background: var(--cx-fill-soft); text-decoration: none; }
 .cx-line-chart svg { display: block; touch-action: pan-y; }
 .cx-line-chart text { fill: var(--cx-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .cx-gridline { stroke: var(--cx-line-soft); }
-.cx-axis { stroke: #c7c7c7; }
-.cx-guide { stroke: #999; }
+.cx-axis { stroke: var(--dark-border-color); }
+.cx-guide { stroke: var(--text-light); }
 .cx-line { fill: none; stroke: var(--cx-blue); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.cx-dot { fill: var(--cx-blue); stroke: #fff; stroke-width: 2; }
-.cx-chart-tip { position: absolute; top: 12px; padding: 6px 10px; background: #fff; border: 1px solid var(--cx-line); border-radius: var(--cx-radius); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); font-size: 13px; pointer-events: none; white-space: nowrap; }
+.cx-dot { fill: var(--cx-blue); stroke: var(--card-bg); stroke-width: 2; }
+.cx-chart-tip { position: absolute; top: 12px; padding: 6px 10px; background: var(--card-bg); border: 1px solid var(--cx-line); border-radius: var(--cx-radius); box-shadow: var(--shadow-md); font-size: 13px; pointer-events: none; white-space: nowrap; }
 .cx-chart-tip[hidden] { display: none; }
 .cx-chart-tip strong { display: block; color: var(--cx-ink); }
 
