@@ -10,7 +10,7 @@
   {% else %}
   <div class="cx-grid">
     <div class="cx-tile"><span class="cx-muted">Account balance</span><div class="cx-stat">{{ "-" if (doc.account_balance or 0) < 0 else "" }}${{ "{:,.2f}".format((doc.account_balance or 0) | abs) }}</div></div>
-    {% if doc.store_credit %}<div class="cx-tile"><span class="cx-muted">Store credit</span><div class="cx-stat">${{ "{:,.2f}".format(doc.store_credit) }}</div></div>{% endif %}
+    {% if doc.store_credit or store_credit_enabled %}<div class="cx-tile"><span class="cx-muted">Store credit balance</span><div class="cx-stat">${{ "{:,.2f}".format(doc.store_credit or 0) }}</div></div>{% endif %}
     <div class="cx-tile"><span class="cx-muted">Items in stock</span><div class="cx-stat">{{ stock_qty }}</div></div>
     <div class="cx-tile"><span class="cx-muted">Stock value</span><div class="cx-stat">${{ "{:,.2f}".format(stock_value) }}</div></div>
   </div>

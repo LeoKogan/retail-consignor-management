@@ -18,6 +18,9 @@ def get_context(context):
         )
     if not consignor:
         return
+    context.store_credit_enabled = cint(
+        frappe.db.get_single_value("Consignor Settings", "enable_store_credit")
+    )
     context.rate = get_consignor_rate(frappe._dict(email_id=consignor))
     products = frappe.get_all(
         "Consignor Product",
