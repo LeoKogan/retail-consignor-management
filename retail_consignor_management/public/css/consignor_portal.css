@@ -63,6 +63,8 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
 .cx-wrap h4 { margin: 0 0 12px; font-size: 15px; }
 .cx-wrap p { margin: 0 0 8px; }
 .cx-wrap a:not(.cx-btn) { text-underline-offset: 2px; }
+.cx-wrap a:where(:not(.cx-btn)) { color: var(--cx-ink); }
+[data-theme="dark"] .cx-wrap { color-scheme: dark; }
 .cx-sub, .cx-muted { color: var(--cx-muted); font-size: 13px; }
 .cx-wrap .cx-help { margin: 4px 0 10px; }
 .cx-wrap .cx-sub, .cx-toolbar .cx-muted { margin: 2px 0 0; }
@@ -236,7 +238,19 @@ a.cx-tile:hover { background: var(--cx-fill-soft); text-decoration: none; }
 
 /* Printing a page: only what is in it, without menus and buttons */
 @media print {
-  .navbar, .web-footer, .cx-nav, .cx-picker, .cx-toolbar-actions, .cx-filters, .cx-no-print { display: none !important; }
-  .cx-wrap { padding: 0; }
+  .navbar, .web-footer, .cx-picker, .cx-toolbar-actions, .cx-filters, .cx-no-print { display: none !important; }
   .cx-table-wrap { overflow: visible; }
+  /* Paper is white, also when the screen is dark. */
+  body:has(.cx-wrap) { background: #fff; }
+  .cx-wrap {
+    --cx-ink: #171717;
+    --cx-text: #383838;
+    --cx-muted: #6b6b6b;
+    --cx-line: #e2e2e2;
+    --cx-line-soft: #ededed;
+    --cx-fill: #f3f3f3;
+    --cx-fill-soft: #f8f8f8;
+    --card-bg: #fff;
+    padding: 0;
+  }
 }
