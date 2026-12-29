@@ -34,6 +34,9 @@
   "city",
   "province",
   "postal_code",
+  "product_photos_section",
+  "product_photos_view",
+  "product_photos",
   "tab_break_payment",
   "payment_information_section",
   "company_name",
@@ -50,6 +53,8 @@
   "consignor_rate",
   "consignor_fees",
   "applicant_rating",
+  "terms_shared_on",
+  "terms_email_sent_on",
   "notes",
   "notification_email_available",
   "contract_signing_tab",
@@ -145,7 +150,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Application Status",
-   "options": "Received\nReplied\nRejected\nHold\nAccepted\nContract Sent\nContract Signed\nContract Received\nDeclined Terms\nConsignor Created"
+   "options": "Received\nTerms Shared\nRejected\nHold\nAccepted\nContract Sent\nContract Signed\nContract Received\nDeclined Terms\nConsignor Created"
   },
   {
    "fieldname": "amended_from",
@@ -172,12 +177,14 @@
   {
    "fieldname": "product_image",
    "fieldtype": "Image",
-   "label": "Product Image"
+   "label": "Product Image",
+   "depends_on": "eval:doc.attach_product_image"
   },
   {
    "fieldname": "attach_product_image",
    "fieldtype": "Attach Image",
-   "label": "Attach Product Image"
+   "label": "Attach Product Image",
+   "depends_on": "eval:doc.attach_product_image"
   },
   {
    "fieldname": "address",
@@ -203,6 +210,25 @@
    "fieldtype": "Data",
    "label": "Postal Code",
    "reqd": 1
+  },
+  {
+   "fieldname": "product_photos_section",
+   "fieldtype": "Section Break",
+   "label": "Product Photos"
+  },
+  {
+   "fieldname": "product_photos_view",
+   "fieldtype": "HTML",
+   "label": "Product Photos"
+  },
+  {
+   "fieldname": "product_photos",
+   "fieldtype": "Table",
+   "label": "Photos",
+   "options": "Consignor Applicant Photo",
+   "no_copy": 1,
+   "print_hide": 1,
+   "description": "Up to 10. Only Consignor Managers can open them."
   },
   {
    "fieldname": "tab_break_payment",
@@ -307,6 +333,23 @@
    "fieldtype": "Rating",
    "in_list_view": 1,
    "label": "Consignor Rating"
+  },
+  {
+   "fieldname": "terms_shared_on",
+   "fieldtype": "Datetime",
+   "label": "Terms Shared On",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "description": "When the application first reached Terms Shared."
+  },
+  {
+   "fieldname": "terms_email_sent_on",
+   "fieldtype": "Datetime",
+   "label": "Terms Email Sent On",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
   },
   {
    "fieldname": "notes",
@@ -421,7 +464,7 @@
  "icon": "fa fa-user-plus",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-29 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Applicant",

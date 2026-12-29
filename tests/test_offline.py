@@ -177,6 +177,9 @@ class DB:
 	def get_single_value(self, doctype, field):
 		return self.s.singles.get((doctype, field))
 
+	def set_single_value(self, doctype, field, value, update_modified=True):
+		self.s.singles[(doctype, field)] = value
+
 	def get_value(self, doctype, filters, field="name", as_dict=False, for_update=False, order_by=None, cache=False):
 		rows = self.s.find(doctype, filters)
 		if not rows:
@@ -380,6 +383,8 @@ class OfflineTest(unittest.TestCase):
 		for name in list(sys.modules):
 			if name.startswith("retail_consignor_management."):
 				del sys.modules[name]
+				# "from retail_consignor_management import x" would find the old module here.
+				vars(sys.modules.get("retail_consignor_management") or types.SimpleNamespace()).pop(name.split(".")[1], None)
 
 	@classmethod
 	def tearDownClass(cls):
@@ -2572,7 +2577,10 @@ class ApplicantTests(OfflineTest):
 			brand_description="Test description",
 			application_status="Received",
 		)
-		return self.s.add(values.pop("doctype"), **values)
+		doc = self.s.add(values.pop("doctype"), **values)
+		doc.comments = []
+		doc.add_comment = lambda kind, text: doc.comments.append(text)
+		return doc
 
 	def test_notifications_skip_when_no_outgoing_email(self):
 		doc = self.make()
@@ -2815,7 +2823,7 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(self.s.find("Store Consignor")[0].contract, "/private/files/TEST-public.pdf")
 
 	def test_other_statuses_and_legacy_records_do_not_create_consignor(self):
-		for status in ("Replied", "Rejected", "Hold", "Contract Received", "Declined Terms"):
+		for status in ("Terms Shared", "Rejected", "Hold", "Contract Received", "Declined Terms"):
 			doc = self.make()
 			self.transition(doc, status)
 			self.assertEqual(doc.application_status, status)
@@ -2823,6 +2831,107 @@ class ApplicantTests(OfflineTest):
 		legacy.application_status = "Consignor Created"
 		self.transition(legacy, "Consignor Created")
 		self.assertEqual(self.s.find("Store Consignor"), [])
+
+	def terms_setup(self, **settings):
+		from retail_consignor_management import terms
+
+		self.mail_setup()
+		terms.add_starting_text()
+		values = {field: value for (dt, field), value in self.s.singles.items() if dt == "Consignor Settings"}
+		values.update(settings)
+		for field, value in values.items():
+			self.s.singles[("Consignor Settings", field)] = value
+		self.s.add("Consignor Settings", name="Consignor Settings", **values)
+		return terms
+
+	def test_terms_email_is_off_until_staff_turn_it_on(self):
+		self.terms_setup()
+		doc = self.make()
+		self.transition(doc, "Terms Shared")
+		self.assertEqual(doc.application_status, "Terms Shared")
+		self.assertEqual(self.f.emails, [])
+		self.assertIn("terms email is off", self.f.messages[-1])
+
+	def test_terms_are_emailed_only_the_first_time(self):
+		terms = self.terms_setup(terms_email_enabled=1)
+		doc = self.make(first_name="<b>Ann</b>", brand_name="A & B {{ first_name }}")
+		doc.first_name, doc.brand_name = "<b>Ann</b>", "A & B"
+		self.transition(doc, "Terms Shared")
+		self.assertEqual(len(self.f.emails), 1)
+		self.assertEqual(self.f.emails[0]["recipients"], ["artist@example.com"])
+		self.assertEqual(self.f.emails[0]["subject"], "A & B Consignor Application Follow-Up")
+		self.assertIn("&lt;b&gt;Ann", self.f.emails[0]["message"])
+		self.assertNotIn("{{", self.f.emails[0]["message"])
+		self.assertTrue(doc.terms_email_sent_on)
+		self.transition(doc, "Hold")
+		self.transition(doc, "Terms Shared")
+		self.assertEqual(len(self.f.emails), 1)
+		terms.send_terms_email(doc)
+		self.assertEqual(len(self.f.emails), 2)
+
+	def test_terms_need_a_consignor_manager(self):
+		self.terms_setup(terms_email_enabled=1)
+		self.f.user_roles = ["Store Manager"]
+		with self.assertRaises(PermissionError_):
+			self.transition(self.make(), "Terms Shared")
+		self.assertEqual(self.f.emails, [])
+
+	def test_import_and_migration_send_no_terms(self):
+		self.terms_setup(terms_email_enabled=1)
+		for flag in ("in_import", "in_patch", "in_migrate"):
+			self.f.flags = D({flag: True})
+			doc = self.make()
+			self.transition(doc, "Terms Shared")
+			self.assertTrue(doc.terms_shared_on)
+		self.assertEqual(self.f.emails, [])
+
+	def test_terms_failure_undoes_the_step(self):
+		self.terms_setup(terms_email_enabled=1)
+		with mock.patch.object(self.f, "sendmail", mock.Mock(return_value=None)):
+			with self.assertRaisesRegex(ValidationError, "could not be sent"):
+				self.transition(self.make(), "Terms Shared")
+		self.s.rows["Email Account"] = []
+		with self.assertRaisesRegex(ValidationError, "outgoing Email Account"):
+			self.transition(self.make(), "Terms Shared")
+
+	def test_terms_email_needs_a_complete_text(self):
+		from retail_consignor_management import terms
+
+		good = {"terms_email_enabled": 1, "terms_email_subject": "Hi {{first_name}}", "terms_email_message": "<p>Terms</p>"}
+		terms.check_settings(good)
+		terms.check_settings({})
+		for change in (
+			{"terms_email_message": "<p><br></p>"},
+			{"terms_email_subject": ""},
+			{"terms_email_message": "{{ frappe.db }}"},
+			{"terms_email_message": "{% if x %}"},
+		):
+			with self.assertRaises(ValidationError):
+				terms.check_settings(good | change)
+
+	def test_starting_terms_never_replace_the_text_of_staff(self):
+		terms = self.terms_setup(terms_email_message="<p>Ours</p>")
+		terms.add_starting_text()
+		self.assertEqual(self.s.singles[("Consignor Settings", "terms_email_message")], "<p>Ours</p>")
+		self.assertFalse(self.s.singles.get(("Consignor Settings", "terms_email_enabled")))
+
+	def test_photos_are_checked_on_the_server(self):
+		from retail_consignor_management import application_photos as photos
+
+		for value in ("data:text/html;base64,PGI+", "/private/files/other.jpg", "https://example.com/a.jpg", None):
+			with self.assertRaisesRegex(ValidationError, "Photo 1 is not a picture"):
+				photos.read_photo(value, 1)
+		with self.assertRaisesRegex(ValidationError, "larger than 5 MB"):
+			photos.read_photo("data:image/png;base64," + "A" * (photos.MAX_BYTES * 2), 1)
+		with mock.patch.object(photos, "clean_photo", return_value=None):
+			with self.assertRaisesRegex(ValidationError, "could not be read"):
+				photos.read_photo("data:image/png;base64,AAAA", 1)
+		rows = [D(image=f"data:image/png;base64,AAA{i}") for i in range(11)]
+		self.f.session.user = "Guest"
+		with self.assertRaisesRegex(ValidationError, "up to 10"):
+			photos.take_submitted_photos(self.make(product_photos=rows))
+		with self.assertRaisesRegex(ValidationError, "Upload photo 1"):
+			photos.check_photos(self.make(product_photos=rows[:1]))
 
 	def add_notification(self):
 		notifications = json.loads(

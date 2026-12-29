@@ -21,6 +21,8 @@ frappe.ui.form.on("Consignor Applicant", {
             }, __("Social"));
         }
 
+        show_photos(frm);
+        show_terms_button(frm);
         show_contract_signing(frm);
     }
 });
@@ -34,6 +36,49 @@ const SIGNING_LABELS = {
     unavailable: [__("The signing link is not active while the status is not Contract Sent"), "gray"],
     not_sent: [__("Contract not sent yet"), "gray"],
 };
+
+function show_photos(frm) {
+    const field = frm.get_field("product_photos_view");
+    if (!field) return;
+    const wrapper = $(field.wrapper).empty();
+    const row = $('<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"></div>').appendTo(wrapper);
+    (frm.doc.product_photos || []).forEach((photo, i) => {
+        if (!photo.image) return;
+        const label = __("Photo {0}", [i + 1]);
+        $('<a target="_blank" rel="noopener"></a>')
+            .attr({ href: photo.image, title: label })
+            .append(
+                $('<img loading="lazy" style="width:140px;height:140px;object-fit:cover;border:1px solid var(--border-color);border-radius:var(--border-radius)">')
+                    .attr({ src: photo.image, alt: label })
+            )
+            .appendTo(row);
+    });
+}
+
+function show_terms_button(frm) {
+    if (frm.is_new() || !is_consignor_manager() || frm.doc.application_status !== "Terms Shared") {
+        return;
+    }
+    const sent_on = frm.doc.terms_email_sent_on;
+    frm.add_custom_button(sent_on ? __("Send terms again") : __("Send terms"), function() {
+        const email = frappe.utils.escape_html(frm.doc.email_id || "");
+        frappe.confirm(
+            sent_on
+                ? __("The terms were already emailed on {0}. Send them to {1} again?", [frappe.datetime.str_to_user(sent_on), email])
+                : __("Email the terms to {0}?", [email]),
+            function() {
+                frappe.call({
+                    method: "retail_consignor_management.terms.send_terms",
+                    args: { applicant: frm.doc.name },
+                    freeze: true,
+                    callback: function() {
+                        frm.reload_doc();
+                    },
+                });
+            }
+        );
+    }, __("Terms"));
+}
 
 function is_consignor_manager() {
     return frappe.session.user === "Administrator" || frappe.user.has_role(["System Manager", "Consignor Manager"]);

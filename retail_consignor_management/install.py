@@ -63,6 +63,9 @@ def after_sync():
 	from retail_consignor_management.consignment_dropoff import install_consignment_setup
 
 	install_consignment_setup()
+	from retail_consignor_management.terms import add_starting_text
+
+	add_starting_text()
 	sync_sidebar()
 
 

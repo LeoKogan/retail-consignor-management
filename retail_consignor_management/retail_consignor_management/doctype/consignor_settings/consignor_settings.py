@@ -17,6 +17,10 @@ class ConsignorSettings(Document):
 		if self.get("applicant_notification_email"):
 			self.applicant_notification_email = ", ".join(emails)
 
+		from retail_consignor_management.terms import check_settings
+
+		check_settings(self)
+
 		company = self.company
 		if not company:
 			from retail_consignor_management.consignment_dropoff import get_company

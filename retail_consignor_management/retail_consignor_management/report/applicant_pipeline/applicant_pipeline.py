@@ -130,7 +130,7 @@ def get_chart(data):
 def get_report_summary(data):
 	total = len(data)
 	received = sum(1 for d in data if d.get("application_status") == "Received")
-	replied = sum(1 for d in data if d.get("application_status") == "Replied")
+	terms_shared = sum(1 for d in data if d.get("application_status") == "Terms Shared")
 	accepted = sum(1 for d in data if d.get("application_status") in ("Accepted", "Consignor Created"))
 	rejected = sum(1 for d in data if d.get("application_status") == "Rejected")
 	conversion_rate = (accepted / total * 100) if total > 0 else 0
@@ -138,7 +138,7 @@ def get_report_summary(data):
 	return [
 		{"value": total, "label": _("Total Applications"), "datatype": "Int"},
 		{"value": received, "label": _("New/Received"), "datatype": "Int", "indicator": "blue"},
-		{"value": replied, "label": _("In Progress"), "datatype": "Int", "indicator": "orange"},
+		{"value": terms_shared, "label": _("Terms Shared"), "datatype": "Int", "indicator": "orange"},
 		{"value": accepted, "label": _("Converted"), "datatype": "Int", "indicator": "green"},
 		{"value": rejected, "label": _("Rejected"), "datatype": "Int", "indicator": "red"},
 		{"value": f"{conversion_rate:.1f}%", "label": _("Conversion Rate"), "datatype": "Data", "indicator": "green" if conversion_rate > 20 else "orange"},
