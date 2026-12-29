@@ -916,6 +916,24 @@ class ActivityLedgerTests(OfflineTest):
 			self.assertEqual(product.qty_on_hand, 0)
 
 
+class ScriptTests(unittest.TestCase):
+	def test_scripts_call_methods_that_exist(self):
+		"""The app was renamed once, and a call with the old name only fails when someone presses the button."""
+		app = ROOT / "retail_consignor_management"
+		called = set()
+		for path in [*app.rglob("*.js"), *app.rglob("*.html")]:
+			text = path.read_text(encoding="utf-8")
+			for name in re.findall(r"(?:/api/method/|method:\s*[\"'])((?:\w+\.){2,}\w+)(?=[\"'?])", text):
+				if not name.startswith("frappe."):
+					called.add((path.name, name))
+		self.assertTrue(called)
+		for script, name in sorted(called):
+			module, function = name.rsplit(".", 1)
+			source = ROOT / (module.replace(".", "/") + ".py")
+			self.assertTrue(source.is_file(), f"{script} calls {name}")
+			self.assertRegex(source.read_text(encoding="utf-8"), rf"@frappe\.whitelist[^\n]*\n(?:@[^\n]*\n)*def {function}\(", script)
+
+
 class ActivityLinkTests(OfflineTest):
 	def link(self, doctype, **values):
 		return self.stock.get_activity_link(D(name="CLE-1", reference_doctype=doctype, reference_name="X 1"), **values)
