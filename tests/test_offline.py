@@ -1425,13 +1425,13 @@ class DiscountAndRateTests(OfflineTest):
 				self.controller.check_rate_change(Doc(self.s, consignor_rate=rate))
 
 	def test_only_managers_can_mark_a_product_as_imported(self):
-		product = Doc(self.s, vend_product_id="abc", is_new=lambda: True)
+		product = Doc(self.s, external_product_id="abc", is_new=lambda: True)
 		self.as_role("Consignor")
 		self.assertFalse(self.controller.keeps_sku(product))
 		self.controller.check_manager_changes(product)
-		self.assertIsNone(product.vend_product_id)
+		self.assertIsNone(product.external_product_id)
 		self.as_role("Consignor Manager")
-		self.assertTrue(self.controller.keeps_sku(Doc(self.s, vend_product_id="abc")))
+		self.assertTrue(self.controller.keeps_sku(Doc(self.s, external_product_id="abc")))
 		self.assertFalse(self.controller.keeps_sku(Doc(self.s)))
 
 	def test_only_consignor_managers_set_stock_on_the_product(self):

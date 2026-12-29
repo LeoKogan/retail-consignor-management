@@ -97,7 +97,7 @@ fixtures = [
                 [
                     "Item-main-autoname",
                     "Item-main-search_fields",
-                    "Consignor Product-vend_product_id-hidden",
+                    "Consignor Product-external_product_id-hidden",
                     "Consignor Product-main-search_fields",
                 ],
             ]

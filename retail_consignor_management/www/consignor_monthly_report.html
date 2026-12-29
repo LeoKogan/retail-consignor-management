@@ -16,8 +16,8 @@
         <dt class="cx-muted">Report date</dt><dd>{{ report.report_date }}</dd>
         <dt class="cx-muted">Total sales</dt><dd>{{ frappe.format(report.total_month_sales, {"fieldtype":"Currency"}) }}</dd>
         <dt class="cx-muted">GST</dt><dd>{{ frappe.format(report.total_gst or 0, {"fieldtype":"Currency"}) }}</dd>
-        <dt class="cx-muted">Payment</dt><dd>{{ frappe.format(report.total_payment_to_artisan, {"fieldtype":"Currency"}) }}</dd>
-        <dt class="cx-muted">Payment method</dt><dd>{{ report.artisan_payment_method or "" }}</dd>
+        <dt class="cx-muted">Payment</dt><dd>{{ frappe.format(report.total_payment_to_consignor, {"fieldtype":"Currency"}) }}</dd>
+        <dt class="cx-muted">Payment method</dt><dd>{{ report.consignor_payment_method or "" }}</dd>
       </dl>
     </div>
     <div class="cx-table-wrap"><table class="cx-table">
@@ -45,7 +45,7 @@
           <td><a href="/consignor-monthly-report-detail/{{ r.name | urlencode }}">{{ r.month_of_sales | e }}</a></td>
           <td class="cx-num">{{ frappe.format(r.total_month_sales or 0, {"fieldtype":"Currency"}) }}</td>
           <td class="cx-num">{{ frappe.format(r.total_gst or 0, {"fieldtype":"Currency"}) }}</td>
-          <td class="cx-num">{{ frappe.format(r.total_payment_to_artisan or 0, {"fieldtype":"Currency"}) }}</td>
+          <td class="cx-num">{{ frappe.format(r.total_payment_to_consignor or 0, {"fieldtype":"Currency"}) }}</td>
           <td>{{ r.report_status or "" }}</td>
         </tr>
         {% else %}

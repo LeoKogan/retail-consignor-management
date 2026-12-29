@@ -33,7 +33,7 @@ MANAGER_FIELDS = (
 	"consignor_price",
 	"consignor_rate",
 	"online_url",
-	"vend_product_id",
+	"external_product_id",
 )
 STOCK_FIELDS = ("qty_on_hand", "quantity_in_stock")
 PRICE_FIELDS = ("sale_price", "product_sell_price", "original_price")
@@ -41,10 +41,10 @@ PRICE_FIELDS = ("sale_price", "product_sell_price", "original_price")
 
 def keeps_sku(doc):
 	"""Keep existing SKUs of imported products exactly as printed on labels and used for syncing.
-	Products imported from another system carry vend_product_id, which only managers can set.
+	Products imported from another system carry external_product_id, which only managers can set.
 	Only products newly created in ERPNext receive the consignor prefix. Staff file imports
 	also keep their SKUs."""
-	return bool(doc.flags.keep_sku or (is_manager() and (doc.get("vend_product_id") or frappe.flags.in_import)))
+	return bool(doc.flags.keep_sku or (is_manager() and (doc.get("external_product_id") or frappe.flags.in_import)))
 
 
 class ConsignorProduct(Document):
@@ -259,7 +259,7 @@ def check_manager_changes(doc):
 		doc.approval_status = doc.status = PENDING
 		for fieldname in MANAGER_FIELDS:
 			if fieldname != "email_id":  # has_permission limits new products to the user's own
-				doc.set(fieldname, None if fieldname in ("manual_discount_expiry", "discount_offered_by", "online_url", "vend_product_id") else 0)
+				doc.set(fieldname, None if fieldname in ("manual_discount_expiry", "discount_offered_by", "online_url", "external_product_id") else 0)
 		return
 	if doc.has_value_changed("approval_status") and doc.approval_status != PENDING:
 		frappe.throw(_("Only managers can approve products."), frappe.PermissionError)
