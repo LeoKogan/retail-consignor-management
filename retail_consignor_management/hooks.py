@@ -136,6 +136,12 @@ fixtures = [
             ["module", "=", "Retail Consignor Management"]
         ],
     },
+    {
+        "dt": "Email Template",
+        "filters": [
+            ["name", "=", "Contract to New Consignor"]
+        ],
+    },
 ]
 
 website_route_rules = [
