@@ -193,8 +193,9 @@ doc_events = {
 }
 
 doctype_js = {
-	"Consignor Dropoff": "public/js/consignment_warehouse_default.js",
-	"Consignor Adjustment": "public/js/consignment_warehouse_default.js",
+	"Consignor Dropoff": ["public/js/consignment_warehouse_default.js", "public/js/consignor_products_only.js"],
+	"Consignor Return": "public/js/consignor_products_only.js",
+	"Consignor Adjustment": ["public/js/consignment_warehouse_default.js", "public/js/consignor_products_only.js"],
 }
 
 # Scheduled tasks for consignment management

@@ -228,7 +228,8 @@ def main():
 			check(resolve(value), f"hooks.py {key}: cannot resolve {value}")
 
 	for dt, path in (hooks.get("doctype_js") or {}).items():
-		check((APP / path).is_file(), f"doctype_js {dt}: missing {path}")
+		for script in [path] if isinstance(path, str) else path:
+			check((APP / script).is_file(), f"doctype_js {dt}: missing {script}")
 	for key in ("web_include_css", "web_include_js", "app_include_css", "app_include_js"):
 		for value in walk_strings(hooks.get(key)):
 			if value.startswith("/assets/retail_consignor_management/"):
