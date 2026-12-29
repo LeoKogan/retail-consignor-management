@@ -1365,7 +1365,7 @@ class DiscountAndRateTests(OfflineTest):
 			with self.assertRaises(ValidationError):
 				self.controller.check_rate_change(Doc(self.s, consignor_rate=rate))
 
-	def test_only_managers_can_mark_a_product_as_a_lightspeed_product(self):
+	def test_only_managers_can_mark_a_product_as_imported(self):
 		product = Doc(self.s, vend_product_id="abc", is_new=lambda: True)
 		self.as_role("Consignor")
 		self.assertFalse(self.controller.keeps_sku(product))
@@ -1948,6 +1948,15 @@ class PosTests(OfflineTest):
 		self.pos.on_sales_invoice_cancel(merged)
 		self.assertEqual(len(self.ledger()), 1)
 		self.assertEqual(self.s.find("Consignor Product", "SKU-1")[0].qty_on_hand, 3)
+
+	def test_backfilled_sale_credits_nobody(self):
+		self.consignment(stock=5)
+		doc = self.invoice("Sales Invoice", is_backfilled_sale=1)
+		self.pos.on_sales_invoice_submit(doc)
+		doc.docstatus = 2
+		self.pos.on_sales_invoice_cancel(doc)
+		self.assertEqual(self.ledger(), [])
+		self.assertEqual(self.s.find("Consignor Product", "SKU-1")[0].qty_on_hand, 5)
 
 	def test_sale_uses_the_consignor_rate(self):
 		for rate, share in ((60, 48), (0.6, 48), (0, 0)):
