@@ -672,7 +672,7 @@ class MenuEntryTests(OfflineTest):
 
 		manager_only = {"/consignor-transfer", "/consignor-adjustments"}
 		self.assertTrue(manager_only <= routes("Consignor Manager"))
-		self.assertFalse(manager_only & routes("Store Manager"))
+		self.assertEqual(manager_only & routes("Store Manager"), {"/consignor-transfer"})
 		self.assertFalse({"/consignor-ledger", "/consignor-payout", "/consignor-sales"} & routes("Store Associate"))
 		self.assertIn("/consignor-ledger", routes("Consignor", linked="C-1"))
 		self.assertFalse(manager_only & routes("Consignor", linked="C-1"))
@@ -726,17 +726,23 @@ class OrderListTests(unittest.TestCase):
 
 
 class ManagerOnlyTests(OfflineTest):
-	def test_returns_and_adjustments_need_a_consignor_manager(self):
+	def test_returns_and_adjustments_need_a_manager(self):
 		portal = importlib.import_module("retail_consignor_management.portal")
-		for role in ("Consignor", "Store Associate", "Store Manager"):
+		returns = (
+			lambda: portal.create_return([]),
+			lambda: portal.respond_to_return("RET-1", "approve"),
+			lambda: portal.transfer_stock([], "A", "B"),
+			lambda: portal.read_order_file("Return"),
+		)
+		adjustments = (lambda: portal.create_inventory_adjustment([]), lambda: portal.create_inventory_count([]))
+		# Store managers make returns and transfers, but only consignor managers adjust stock.
+		for role, blocked in (
+			("Consignor", returns + adjustments),
+			("Store Associate", returns + adjustments),
+			("Store Manager", adjustments),
+		):
 			self.f.user_roles = [role]
-			for call in (
-				lambda: portal.create_return([]),
-				lambda: portal.respond_to_return("RET-1", "approve"),
-				lambda: portal.create_inventory_adjustment([]),
-				lambda: portal.create_inventory_count([]),
-				lambda: portal.read_order_file("Return"),
-			):
+			for call in blocked:
 				with self.assertRaisesRegex(PermissionError_, "consignor managers"):
 					call()
 
