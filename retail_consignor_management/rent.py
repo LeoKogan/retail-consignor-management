@@ -1,8 +1,9 @@
 # Copyright (c) 2026, Nardo and contributors
 """Rent that consignors pay for their place in the stores.
 
-A charge is a submitted Consignor Fee, made on the first day of each rent period. It comes off the
-consignor's balance, which may go below zero: later sales then pay it back first.
+Rent is deducted from what the consignor earns, never billed. A charge is a submitted Consignor Fee,
+made on the first day of each rent period. It comes off the consignor's balance. When that is too low,
+the balance goes below zero, and the rest is carried forward to later sales.
 
 Every consignor has a Next Rent Date. It only ever moves forward, also while nothing is charged, so
 turning rent on, or changing what one consignor pays, never charges a period that already started.
@@ -16,6 +17,10 @@ from retail_consignor_management.outlets import get_label
 from retail_consignor_management.permissions import is_consignment_manager
 
 STANDARD, OWN, NONE = "Standard rent", "Own amount", "No rent"
+# Ledger entries whose amount changes the balance. The amount of a drop-off is only an estimate.
+MONEY_ENTRY_TYPES = [
+	"Sale", "Sale Return", "Payout", "Store Credit", "Fee", "Adjustment", "Add", "Lost", "Damage", "Inventory Count",
+]
 NOT_CHARGED_STATUSES = ("Terminated", "On Hold")
 
 
@@ -24,8 +29,8 @@ STARTING_VALUES = {
 	"rent_per_location": 25,
 	"rent_locations": 2,
 	"rent_trial_days": 90,
-	"rent_period_months": 3,
-	"rent_gst_percent": 5,
+	"rent_period_months": 1,
+	"rent_gst_percent": 0,
 }
 
 
@@ -276,10 +281,26 @@ def get_month_fees(consignor, start, end):
 	]
 
 
-def set_report_fees(report, fees):
-	"""Fill the fees of a monthly report. Its payment stays the consignor's share of the sales."""
+def get_carried_amount(consignor, before):
+	"""What a consignor still owed from earlier months on a date: rent that was more than their sales."""
+	entries = frappe.get_all(
+		"Consignor Ledger Entry",
+		filters={"consignor": consignor, "posting_date": ["<", before], "entry_type": ["in", MONEY_ENTRY_TYPES]},
+		fields=["amount"],
+		limit_page_length=0,
+	)
+	return max(-flt(sum(flt(row.amount) for row in entries), 2), 0)
+
+
+def set_report_fees(report, fees, carried=0):
+	"""Sales share, less rent, equals payout. What the sales can't cover is carried forward, not billed.
+
+	The report's payment stays the consignor's share of the sales."""
 	report.set("fees", [])
 	for fee in fees:
 		report.append("fees", fee)
 	report.total_fees = flt(sum(fee["amount"] for fee in fees), 2)
-	report.total_after_fees = flt(flt(report.total_payment_to_consignor) - report.total_fees, 2)
+	report.carried_from_before = flt(carried, 2)
+	left = flt(flt(report.total_payment_to_consignor) - report.total_fees - report.carried_from_before, 2)
+	report.total_after_fees = max(left, 0)
+	report.carried_forward = max(-left, 0)

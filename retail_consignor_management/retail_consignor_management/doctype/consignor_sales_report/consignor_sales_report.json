@@ -18,7 +18,9 @@
   "total_gst",
   "total_payment_to_consignor",
   "total_fees",
+  "carried_from_before",
   "total_after_fees",
+  "carried_forward",
   "month_of_sales",
   "report_date",
   "report_status",
@@ -106,15 +108,30 @@
   {
    "fieldname": "total_fees",
    "fieldtype": "Currency",
-   "label": "Rent and Fees",
+   "label": "Less Rent and Fees",
    "read_only": 1,
-   "description": "Taken off the balance in this month, including GST."
+   "description": "Deducted in this month."
+  },
+  {
+   "fieldname": "carried_from_before",
+   "fieldtype": "Currency",
+   "label": "Less Carried from Earlier Months",
+   "read_only": 1,
+   "description": "Rent and other deductions that were more than the earlier sales."
   },
   {
    "fieldname": "total_after_fees",
    "fieldtype": "Currency",
-   "label": "Payment after Fees",
-   "read_only": 1
+   "label": "Payout after Rent",
+   "read_only": 1,
+   "description": "Never below zero."
+  },
+  {
+   "fieldname": "carried_forward",
+   "fieldtype": "Currency",
+   "label": "Carried Forward",
+   "read_only": 1,
+   "description": "More than this month's sales share. It is deducted from later sales. The consignor is not billed."
   },
   {
    "fieldname": "month_of_sales",
@@ -165,7 +182,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 19:30:00.000000",
+ "modified": "2026-12-29 22:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Sales Report",

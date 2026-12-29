@@ -30,11 +30,11 @@
    "label": "Amount",
    "in_list_view": 1,
    "read_only": 1,
-   "description": "Including GST. Below zero when a fee was given back."
+   "description": "Below zero when a fee was given back."
   }
  ],
  "links": [],
- "modified": "2026-12-29 18:30:00.000000",
+ "modified": "2026-12-29 22:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Sales Report Fee",

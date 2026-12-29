@@ -17,6 +17,7 @@ frappe.ui.form.on("Consignor Settings", {
 
 function show_rent_preview(rows, is_on) {
 	const esc = frappe.utils.escape_html;
+	const has_gst = rows.some((row) => row.gst);
 	const money = (value) => format_currency(value, frappe.boot.sysdefaults.currency);
 	const intro = is_on
 		? __("The next rent charge of each consignor.")
@@ -26,8 +27,7 @@ function show_rent_preview(rows, is_on) {
 			(row) => `<tr>
 				<td>${esc(row.consignor_name)}</td>
 				<td>${frappe.datetime.str_to_user(row.date)}</td>
-				<td class="text-right">${money(row.net)}</td>
-				<td class="text-right">${money(row.gst)}</td>
+				${has_gst ? `<td class="text-right">${money(row.net)}</td><td class="text-right">${money(row.gst)}</td>` : ""}
 				<td class="text-right">${money(row.total)}</td>
 				<td class="text-right">${money(row.account_balance)}</td>
 			</tr>`
@@ -35,8 +35,8 @@ function show_rent_preview(rows, is_on) {
 		.join("");
 	const table = `<table class="table table-bordered"><thead><tr>
 			<th>${__("Consignor")}</th><th>${__("Date")}</th>
-			<th class="text-right">${__("Rent")}</th><th class="text-right">${__("GST")}</th>
-			<th class="text-right">${__("Total")}</th><th class="text-right">${__("Balance Today")}</th>
+			${has_gst ? `<th class="text-right">${__("Before GST")}</th><th class="text-right">${__("GST")}</th>` : ""}
+			<th class="text-right">${__("Rent")}</th><th class="text-right">${__("Balance Today")}</th>
 		</tr></thead><tbody>${body}</tbody></table>`;
 	const dialog = new frappe.ui.Dialog({ title: __("Preview Rent"), size: "large" });
 	dialog.$body.html(`<p>${intro}</p>${rows.length ? table : `<p>${__("No consignor pays rent with these settings.")}</p>`}`);

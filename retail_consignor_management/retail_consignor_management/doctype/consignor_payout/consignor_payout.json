@@ -15,6 +15,7 @@
   "column_break_payout",
   "payout_amount",
   "payment_method",
+  "amount_before_fees",
   "fees_deducted",
   "status",
   "store_credit_section",
@@ -85,11 +86,17 @@
    "reqd": 1
   },
   {
+   "fieldname": "amount_before_fees",
+   "fieldtype": "Currency",
+   "label": "Sales Share before Rent and Fees",
+   "read_only": 1
+  },
+  {
    "fieldname": "fees_deducted",
    "fieldtype": "Currency",
-   "label": "Fees since the Last Payout",
+   "label": "Less Rent and Fees",
    "read_only": 1,
-   "description": "Already taken off the balance. For information only."
+   "description": "Deducted since the previous payout, so the payout is already lower."
   },
   {
    "fieldname": "status",
@@ -215,7 +222,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-29 19:30:00.000000",
+ "modified": "2026-12-29 22:30:00.000000",
  "module": "Retail Consignor Management",
  "name": "Consignor Payout",
  "naming_rule": "Expression",

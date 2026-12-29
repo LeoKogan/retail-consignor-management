@@ -1168,7 +1168,7 @@ class StoreConsignorFieldTests(OfflineTest):
 class RentTests(OfflineTest):
 	"""Today is 2027-02-01."""
 
-	SETTINGS = dict(charge_rent=1, rent_per_location=25, rent_locations=2, rent_trial_days=90, rent_period_months=3, rent_gst_percent=5)
+	SETTINGS = dict(charge_rent=1, rent_per_location=25, rent_locations=2, rent_trial_days=90, rent_period_months=3, rent_gst_percent=0)
 
 	def setUp(self):
 		super().setUp()
@@ -1227,7 +1227,7 @@ class RentTests(OfflineTest):
 		self.s.singles[("Consignor Settings", "rent_locations")] = 0
 		self.rent.set_starting_values()
 		self.assertEqual(self.s.singles[("Consignor Settings", "rent_locations")], 0)
-		self.assertEqual(self.s.singles[("Consignor Settings", "rent_period_months")], 3)
+		self.assertEqual(self.s.singles[("Consignor Settings", "rent_period_months")], 1)
 		self.assertNotIn(("Consignor Settings", "charge_rent"), self.s.singles)
 
 	def test_nothing_is_charged_while_rent_is_off(self):
@@ -1236,27 +1236,27 @@ class RentTests(OfflineTest):
 		self.rent.charge_rent()
 		self.assertEqual((self.charges(), consignor.account_balance), ([], 0))
 
-	def test_first_charge_after_the_trial_with_gst_and_only_once(self):
+	def test_first_charge_after_the_trial_and_only_once(self):
 		consignor = self.add(account_balance=200)  # 2026-11-03 + 90 days = 2027-02-01
 		self.rent.charge_rent()
 		self.rent.charge_rent()
-		self.assertEqual(self.charges(), [("CONS-1", "2027-02-01", "2027-04-30", 157.5)])
-		self.assertEqual(consignor.account_balance, 42.5)
+		self.assertEqual(self.charges(), [("CONS-1", "2027-02-01", "2027-04-30", 150)])
+		self.assertEqual(consignor.account_balance, 50)
 		self.assertEqual(str(consignor.rent_next_date), "2027-05-01")
 		entry = self.s.find("Consignor Ledger Entry")[0]
-		self.assertEqual((entry.entry_type, entry.qty, entry.amount), ("Fee", 0, -157.5))
+		self.assertEqual((entry.entry_type, entry.qty, entry.amount), ("Fee", 0, -150))
 		self.assertEqual(self.f.errors, [])
 
 	def test_low_balance_goes_below_zero_and_cancelling_gives_it_back(self):
 		consignor = self.add(account_balance=10)
 		self.rent.charge_rent()
-		self.assertEqual(consignor.account_balance, -147.5)
-		self.assertIn("-$147.50", self.f.messages[-1])
+		self.assertEqual(consignor.account_balance, -140)
+		self.assertIn("-$140.00", self.f.messages[-1])
 		fee = self.s.find("Consignor Fee")[0]
 		fee.docstatus = 2
 		self.fees.ConsignorFee.on_cancel(fee)
 		self.assertEqual(consignor.account_balance, 10)
-		self.assertEqual([e.amount for e in self.s.find("Consignor Ledger Entry")], [-157.5, 157.5])
+		self.assertEqual([e.amount for e in self.s.find("Consignor Ledger Entry")], [-150, 150])
 		self.assertTrue(self.s.find("Consignor Ledger Entry")[1].remarks.startswith("Cancelled:"))
 		self.rent.charge_rent()  # a fee that was given back is not charged again
 		self.assertEqual(len(self.charges()), 1)
@@ -1273,7 +1273,7 @@ class RentTests(OfflineTest):
 	def test_periods_that_ended_while_the_scheduler_was_off_are_not_charged(self):
 		consignor = self.add(rent_next_date="2026-06-15")
 		self.rent.charge_rent()
-		self.assertEqual(self.charges(), [("CONS-1", "2026-12-15", "2027-03-14", 157.5)])
+		self.assertEqual(self.charges(), [("CONS-1", "2026-12-15", "2027-03-14", 150)])
 		self.assertEqual(str(consignor.rent_next_date), "2027-03-15")
 
 	def test_who_is_not_charged_and_changing_it_later_does_not_charge_the_past(self):
@@ -1295,12 +1295,12 @@ class RentTests(OfflineTest):
 		self.rent.charge_rent()
 		fee = self.s.find("Consignor Fee")[0]
 		self.assertEqual([(r.description, r.qty, r.amount) for r in fee["items"]], [("Rent", 3, 120), ("Shelf", 3, 90), ("Wall", 2, 20)])
-		self.assertEqual((fee.net_amount, fee.gst_amount, fee.total_amount), (230, 11.5, 241.5))
+		self.assertEqual((fee.net_amount, fee.gst_amount, fee.total_amount), (230, 0, 230))
 
 	def test_same_days_are_not_charged_twice(self):
 		self.add()
 		manual = Doc(self.s, doctype="Consignor Fee", consignor="CONS-1", fee_type="Rent", posting_date="2027-02-01",
-		             period_start="2027-02-01", period_end="2027-04-30", gst_percent=5,
+		             period_start="2027-02-01", period_end="2027-04-30", gst_percent=0,
 		             items=[D(description="Rent", qty=3, rate=50)])
 		manual.insert()
 		manual.submit()
@@ -1327,7 +1327,7 @@ class RentTests(OfflineTest):
 		consignor = self.add()
 		self.add("CONS-2", rent_plan="No rent")
 		rows = self.rent.preview_rent()
-		self.assertEqual([(r["consignor"], r["date"], r["total"]) for r in rows], [("CONS-1", "2027-02-01", 157.5)])
+		self.assertEqual([(r["consignor"], r["date"], r["total"]) for r in rows], [("CONS-1", "2027-02-01", 150)])
 		self.assertIsNone(consignor.rent_next_date)
 		self.f.user_roles = ["Store Manager"]
 		with self.assertRaises(PermissionError_):
@@ -1349,16 +1349,42 @@ class RentTests(OfflineTest):
 
 	def test_monthly_report_lists_fees_and_reversals_beside_the_share_of_sales(self):
 		self.add()
-		for amount in (-157.5, -21, 21):
+		for amount in (-150, -21, 21):
 			self.stock.create_ledger_entry("CONS-1", "Fee", amount=amount, remarks="Rent")
 		with mock.patch.object(self.rent.frappe, "get_all", lambda *args, **kwargs: self.s.find("Consignor Ledger Entry")):
 			fees = self.rent.get_month_fees("CONS-1", "2027-02-01", "2027-02-28")
 		report = Doc(self.s, total_payment_to_consignor=100)
+
+		def totals():
+			return (report.total_fees, report.carried_from_before, report.total_after_fees, report.carried_forward)
+
 		self.rent.set_report_fees(report, fees)
-		self.assertEqual([f.amount for f in report.fees], [157.5, 21, -21])
-		self.assertEqual((report.total_payment_to_consignor, report.total_fees, report.total_after_fees), (100, 157.5, -57.5))
+		self.assertEqual([f.amount for f in report.fees], [150, 21, -21])
+		self.assertEqual(totals(), (150, 0, 0, 50))  # more rent than sales is carried forward
+		self.rent.set_report_fees(report, [], carried=50)
+		self.assertEqual((report.total_payment_to_consignor, *totals()), (100, 0, 50, 50, 0))
+		downloads = importlib.import_module("retail_consignor_management.downloads")
+		self.assertEqual([row[1] for row in downloads.get_rent_rows(report)], [0, 50, 50])
 		self.rent.set_report_fees(report, [])
-		self.assertEqual((report.fees, report.total_fees, report.total_after_fees), ([], 0, 100))
+		self.assertEqual((totals(), downloads.get_rent_rows(report)), ((0, 0, 100, 0), []))
+
+	def test_carried_amount_counts_only_money_owed_by_the_consignor(self):
+		for date, kind, amount in (("2027-01-01", "Fee", -150), ("2027-01-05", "Sale", 40), ("2027-01-06", "Drop-off", 900), ("2027-02-01", "Sale", 500)):
+			self.s.add("Consignor Ledger Entry", consignor="CONS-1", posting_date=date, entry_type=kind, amount=amount)
+		self.assertEqual(self.rent.get_carried_amount("CONS-1", "2027-02-01"), 110)
+		self.assertEqual(self.rent.get_carried_amount("CONS-1", "2027-03-01"), 0)
+
+	def test_gst_is_added_only_when_it_is_set(self):
+		self.settings.rent_gst_percent = 5
+		self.add()
+		self.rent.charge_rent()
+		self.assertEqual(self.charges()[0][3], 157.5)
+
+	def test_monthly_deduction(self):
+		self.settings.rent_period_months = 1
+		self.add()
+		self.rent.charge_rent()
+		self.assertEqual(self.charges(), [("CONS-1", "2027-02-01", "2027-02-28", 50)])
 
 	def test_fees_page_shows_the_charge_and_the_next_one(self):
 		from jinja2 import DictLoader, Environment
@@ -1373,8 +1399,9 @@ class RentTests(OfflineTest):
 			get_line_label=self.rent.get_line_label, store_name="Crafted", store_gst_number="123",
 			frappe=D(utils=D(formatdate=lambda value, fmt=None: str(value))),
 		)
-		for part in ("$252.00", "2027-05-01", "Shelf &lt;b&gt;", "Rent for 2 locations", "GST number 123", "2027-07-31"):
+		for part in ("$240.00", "2027-05-01", "Shelf &lt;b&gt;", "Rent for 2 locations", "2027-07-31"):
 			self.assertIn(part, text)
+		self.assertNotIn("GST", text)
 
 
 class WarehouseStockTests(OfflineTest):
@@ -3453,6 +3480,19 @@ class ContractSigningTests(OfflineTest):
 		self.applicant.protect_signing_fields(doc)
 		self.assertFalse(doc.contract_signed_name)
 		self.assertNotEqual(doc.contract_signing_token, "0" * 64)
+
+	def test_only_new_contracts_have_the_new_rent_text(self):
+		from jinja2 import Environment
+
+		contract = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/print_format/consignor_applicant_contract/consignor_applicant_contract.json").read_text()
+		)
+		template = Environment().from_string(contract["html"])
+		for old, there, gone in ((0, "deducted each month", "$150 + GST"), (1, "$150 + GST", "deducted each month")):
+			doc = D(contract_has_old_rent=old, consignor_rate=50, first_name="A", last_name="B", contract_signed_on=None)
+			text = template.render(doc=doc, frappe=template_frappe())
+			self.assertIn(there, text)
+			self.assertNotIn(gone, text)
 
 	def test_signed_print_format_shows_signature_block(self):
 		from jinja2 import Environment

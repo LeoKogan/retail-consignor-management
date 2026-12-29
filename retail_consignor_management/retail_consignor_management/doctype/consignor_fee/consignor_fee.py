@@ -42,7 +42,7 @@ class ConsignorFee(Document):
 		balance = flt(frappe.db.get_value("Store Consignor", self.consignor, "account_balance"), 2)
 		if balance < 0:
 			frappe.msgprint(
-				_("The consignor's balance is now {0}. Later sales pay this back first, and there is no payout until the balance is above zero.").format(
+				_("The consignor's balance is now {0}. The rest is carried forward and deducted from later sales. The consignor is not billed.").format(
 					f"-${-balance:,.2f}"
 				)
 			)
