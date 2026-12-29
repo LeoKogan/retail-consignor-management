@@ -95,6 +95,8 @@ def get_allowed_warehouses(company=None):
 
 
 def no_stores_message():
+	if "System Manager" not in frappe.get_roles():
+		return _("There are no stores yet. Ask an administrator to set up the stores.")
 	return _("There are no stores yet. Use Set Up Stores in the Store Outlets list, or add each store under the {0} group in the Warehouse tree.").format(
 		_setting("outlet_warehouse_group") or OUTLET_GROUP
 	)

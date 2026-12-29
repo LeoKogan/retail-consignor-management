@@ -25,13 +25,17 @@ class ConsignorAdjustment(Document):
 				)
 		if self.docstatus == 0:
 			self.status = "Prepared"
+			self._check_store_stock()
 
-	def before_submit(self):
+	def _check_store_stock(self):
 		if posting_enabled() and not is_historical(self):
 			wanted = {}
 			for row in self.products or []:
 				wanted[row.product_name] = wanted.get(row.product_name, 0) + cint(row.quantity)
 			check_available(wanted, self.get("custom_source_warehouse"))
+
+	def before_submit(self):
+		self._check_store_stock()  # stock may have moved since the draft was saved
 		self.workflow_state = "Approved"
 		self.status = "Approved"
 
