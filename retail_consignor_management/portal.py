@@ -58,9 +58,23 @@ def resolve_staff_consignor():
 	return None
 
 
+def get_portal_rights():
+	"""What the logged-in person sees and does in the portal. The menu uses it too."""
+	manager, staff, consignment_manager = is_manager(), is_staff(), is_consignment_manager()
+	return {
+		"can_approve": manager,
+		"can_adjust": consignment_manager,
+		"can_set_rate": consignment_manager,
+		"can_create_return": consignment_manager,
+		"can_see_ledger": manager or not staff,
+		"can_see_sales": manager or not staff or "Sales Associate" in frappe.get_roles(),
+		"can_create_product": manager or not staff,
+	}
+
+
 def apply_portal_context(context, consignor):
 	context.no_cache = 1
-	context.show_sidebar = False
+	context.retail_menu_page = True  # the menu, from Retail Store
 	context.consignor_name = consignor
 	context.sku_code = get_consignor_code(consignor) if consignor else None
 	context.is_staff = is_staff()
@@ -71,14 +85,7 @@ def apply_portal_context(context, consignor):
 	)
 	context.consignor_list = list_store_consignors() if is_staff() else []
 	context.has_pending_returns = has_pending_returns(consignor) if consignor else False
-	# nav flags
-	context.can_approve = is_manager()
-	context.can_adjust = is_consignment_manager()
-	context.can_set_rate = is_consignment_manager()
-	context.can_create_return = is_consignment_manager()
-	context.can_see_ledger = is_manager() or (not is_staff())
-	context.can_see_sales = is_manager() or (not is_staff()) or "Sales Associate" in frappe.get_roles()
-	context.can_create_product = is_manager() or (not is_staff())
+	context.update(get_portal_rights())
 
 
 def require_consignor_user():

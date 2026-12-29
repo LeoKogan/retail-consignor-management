@@ -645,10 +645,13 @@ class PackagingTests(OfflineTest):
 
 class MenuTests(unittest.TestCase):
 	def test_every_portal_page_shows_the_menu(self):
+		# Retail Store draws the menu on pages whose context has retail_menu_page.
+		portal = (ROOT / "retail_consignor_management" / "portal.py").read_text(encoding="utf-8")
+		self.assertIn("context.retail_menu_page = True", portal)
 		for page in (ROOT / "retail_consignor_management" / "www").rglob("*.html"):
 			text = page.read_text(encoding="utf-8")
-			if "cx-wrap" in text or "consignor_picker" in text:
-				self.assertIn("includes/portal_nav.html", text, page.name)
+			if "consignor_picker" in text:
+				self.assertIn("apply_portal_context", page.with_suffix(".py").read_text(encoding="utf-8"), page.name)
 
 	def test_desk_sidebar_lists_every_top_level_doctype(self):
 		module = ROOT / "retail_consignor_management" / "retail_consignor_management"
@@ -656,6 +659,25 @@ class MenuTests(unittest.TestCase):
 		listed = {i["link_to"] for i in sidebar["items"] if i.get("link_type") == "DocType" and i.get("link_to")}
 		docs = [json.loads(p.read_text()) for p in (module / "doctype").glob("*/*.json")]
 		self.assertEqual(listed, {d["name"] for d in docs if not d.get("istable")})
+
+
+class MenuEntryTests(OfflineTest):
+	def test_menu_entries_by_role(self):
+		menu = importlib.import_module("retail_consignor_management.menu")
+
+		def routes(*roles, linked=None):
+			with mock.patch.object(menu.frappe, "get_roles", lambda *a: list(roles)), \
+				mock.patch.object(menu, "get_store_consignor_for_user", lambda: linked):
+				return {i["route"] for i in menu.get_menu_items()}
+
+		manager_only = {"/consignor-transfer", "/consignor-adjustments"}
+		self.assertTrue(manager_only <= routes("Consignor Manager"))
+		self.assertFalse(manager_only & routes("Store Manager"))
+		self.assertFalse({"/consignor-ledger", "/consignor-payout", "/consignor-sales"} & routes("Store Associate"))
+		self.assertIn("/consignor-ledger", routes("Consignor", linked="C-1"))
+		self.assertFalse(manager_only & routes("Consignor", linked="C-1"))
+		self.assertEqual(routes("Consignor"), set())
+		self.assertEqual(routes("HR Manager"), set())
 
 
 class PageScriptTests(unittest.TestCase):

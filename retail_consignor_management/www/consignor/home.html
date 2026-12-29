@@ -2,7 +2,7 @@
 {% block page_content %}
 
 {% if access_denied %}
-<div class="cx-wrap cx-wrap-plain">
+<div class="cx-wrap">
   <div class="cx-toolbar"><h2>Access denied</h2></div>
   <div class="cx-empty">{{ (access_message or "You don't have permission to open the consignor portal.") | e }}</div>
   <div class="cx-actions">
@@ -13,7 +13,6 @@
 {% else %}
 
 <div class="cx-wrap">
-  {% include "templates/includes/portal_nav.html" %}
   <div class="cx-toolbar">
     <div>
       <h2>Consignor Portal</h2>
