@@ -1,4 +1,11 @@
 frappe.ui.form.on('Consignor Batch Payout', {
+	onload: function(frm) {
+		if (frm.is_new() && !frm.doc.minimum_balance) {
+			frappe.db.get_single_value('Consignor Settings', 'minimum_payout_amount')
+				.then((minimum) => minimum && frm.set_value('minimum_balance', minimum));
+		}
+	},
+
 	refresh: function(frm) {
 		if (frm.doc.docstatus === 0) {
 			frm.add_custom_button(__('Fetch Eligible Consignors'), function() {
@@ -15,7 +22,7 @@ frappe.ui.form.on('Consignor Batch Payout', {
 		frappe.call({
 			method: 'retail_consignor_management.retail_consignor_management.doctype.consignor_batch_payout.consignor_batch_payout.fetch_eligible_consignors',
 			args: {
-				minimum_balance: frm.doc.minimum_balance || 25
+				minimum_balance: frm.doc.minimum_balance || 0
 			},
 			callback: function(r) {
 				if (r.message && r.message.length > 0) {
@@ -32,7 +39,7 @@ frappe.ui.form.on('Consignor Batch Payout', {
 					frm.refresh_field('consignors');
 					frappe.msgprint(__('Found {0} eligible consignors', [r.message.length]));
 				} else {
-					frappe.msgprint(__('No consignors found with balance >= {0}', [frm.doc.minimum_balance || 25]));
+					frappe.msgprint(frm.doc.minimum_balance ? __('No consignors found with balance >= {0}', [frm.doc.minimum_balance]) : __('No consignors have a balance above zero.'));
 				}
 			}
 		});

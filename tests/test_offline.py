@@ -799,6 +799,38 @@ class ActivityLedgerTests(OfflineTest):
 		self.assertEqual(self.entries()[2], ("Sale Return", -1, 21.6))
 		self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (72, 2))
 
+	def test_store_pays_for_lost_and_damaged_products(self):
+		self.consignment(rate=60, stock=9)
+		portal = importlib.import_module("retail_consignor_management.portal")
+		self.f.user_roles = ["Consignor Manager"]
+		product, consignor = self.s.find("Consignor Product")[0], self.s.find("Store Consignor")[0]
+
+		def adjust(qty, reason):
+			portal.create_inventory_adjustment([{"product": "SKU-1", "qty_delta": qty}], "Note", reason=reason)
+
+		with mock.patch.object(portal, "require_consignor_user", lambda: "artist@example.com"):
+			adjust(-2, "Lost")
+			product.product_sell_price = 50  # later price changes don't touch what was paid
+			adjust(-1, "Damage")
+			adjust(-1, "Correction")
+			portal.create_inventory_count([{"product": "SKU-1", "counted": 4}], pay_missing="0")
+			portal.create_inventory_count([{"product": "SKU-1", "counted": 3}])
+			self.assertEqual([e[2] for e in self.entries()], [48, 30, 0, 0, 30])
+			self.assertEqual((consignor.account_balance, product.qty_on_hand), (108, 3))
+			adjust(1, "Found")
+			self.assertEqual(self.entries()[-1], ("Lost", 1, -27))
+			with self.assertRaisesRegex(ValidationError, "found again"):
+				adjust(4, "Found")
+			product.qty_on_hand = 4  # Frappe rolls back the refused request
+			adjust(3, "Found")
+			self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (0, 7))
+			for qty, reason in ((1, "Lost"), (-1, "Found"), (1, "Because")):
+				with self.assertRaises(ValidationError):
+					adjust(qty, reason)
+			product.product_sell_price = 0
+			with self.assertRaisesRegex(ValidationError, "no price"):
+				adjust(-1, "Lost")
+
 	def test_inventory_count_sets_stock_and_is_always_recorded(self):
 		self.consignment(stock=5)
 		portal = importlib.import_module("retail_consignor_management.portal")
@@ -808,7 +840,7 @@ class ActivityLedgerTests(OfflineTest):
 			portal.create_inventory_count([{"product": "SKU-1", "counted": "3"}])
 			portal.create_inventory_count([{"product": "SKU-1", "counted": "3"}])
 			self.assertEqual(product.qty_on_hand, 3)
-			self.assertEqual(self.entries(), [("Inventory Count", -2, 0), ("Inventory Count", 0, 0)])
+			self.assertEqual(self.entries(), [("Inventory Count", -2, 40), ("Inventory Count", 0, 0)])
 			for bad in ("", None, "-1", "1.5"):
 				with self.assertRaises(Exception):
 					portal.create_inventory_count([{"product": "SKU-1", "counted": bad}])

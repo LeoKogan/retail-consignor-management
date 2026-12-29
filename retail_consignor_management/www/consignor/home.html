@@ -38,7 +38,7 @@
     <div class="cx-tile">
       <span class="cx-muted">Account balance</span>
       <div class="cx-stat">{{ "-" if (account_balance) < 0 else "" }}${{ "{:,.2f}".format((account_balance) | abs) }}</div>
-      {% if not can_request_payout %}<span class="cx-muted">Min ${{ "{:,.0f}".format(minimum_payout) }} for payout</span>{% endif %}
+      {% if minimum_payout > 0 and not can_request_payout %}<span class="cx-muted">Min ${{ "{:,.0f}".format(minimum_payout) }} for payout</span>{% endif %}
     </div>
     <div class="cx-tile">
       <span class="cx-muted">Sales this month</span>

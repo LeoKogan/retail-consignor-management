@@ -107,8 +107,8 @@ class ConsignorBatchPayout(Document):
 
 
 @frappe.whitelist()
-def fetch_eligible_consignors(minimum_balance=25):
-	"""Fetch consignors with balance >= minimum."""
+def fetch_eligible_consignors(minimum_balance=0):
+	"""Consignors with a balance above zero that reaches the minimum."""
 	if not frappe.has_permission("Consignor Batch Payout", "create"):
 		frappe.throw("Not permitted", frappe.PermissionError)
 
@@ -118,7 +118,7 @@ def fetch_eligible_consignors(minimum_balance=25):
 		"Store Consignor",
 		filters={
 			"enabled": 1,
-			"account_balance": [">=", minimum_balance],
+			"account_balance": [">=", max(minimum_balance, 0.01)],
 		},
 		fields=["name", "brand_name", "account_balance", "payment_method"],
 		order_by="account_balance desc",

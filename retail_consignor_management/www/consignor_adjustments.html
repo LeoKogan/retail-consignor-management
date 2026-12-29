@@ -26,6 +26,16 @@
       <option value="count">Inventory count</option>
       {% if outlets and outlets | length > 1 %}<option value="transfer">Transfer to another outlet</option>{% endif %}
     </select>
+    <div id="adj-reason-box">
+      <label for="adj-reason">Reason</label>
+      <select id="adj-reason">
+        <option value="Lost">Lost or stolen</option>
+        <option value="Damage">Damaged</option>
+        <option value="Found">Found again</option>
+        <option value="Correction">Correct the quantity</option>
+      </select>
+    </div>
+    <p id="adj-pay-box" hidden><label class="cx-check"><input type="checkbox" id="adj-pay" checked> Pay the consignor for missing products</label></p>
     <p class="cx-muted" id="adj-help"></p>
     {% set outlet_label = "Outlet whose stock changes" %}
     {% include "templates/includes/outlet_select.html" %}
@@ -42,6 +52,7 @@
       <button type="button" class="cx-btn cx-btn-secondary" id="add-adj-line">+ Add product</button>
       <button type="button" class="cx-btn cx-btn-secondary" id="add-all-adj" hidden>Add all products</button>
     </p>
+    <p id="adj-loss" aria-live="polite"></p>
     <label for="adj-notes">Note</label>
     <textarea id="adj-notes" name="notes" rows="2" required></textarea>
     <p class="cx-form-actions"><button class="cx-btn" type="submit">Post to ledger</button></p>
@@ -52,7 +63,7 @@
   <h3>{{ "Ledger entry" if focus_entry else "Recent adjustments" }}</h3>
   <div class="cx-table-wrap">
   <table class="cx-table">
-    <thead><tr><th>Date</th><th>Type</th><th>Outlet</th><th>Product</th><th class="cx-num">Qty</th><th>Note</th></tr></thead>
+    <thead><tr><th>Date</th><th>Type</th><th>Outlet</th><th>Product</th><th class="cx-num">Qty</th><th class="cx-num">Amount</th><th>Note</th></tr></thead>
     <tbody>
     {% for a in recent_adjustments %}
       <tr>
@@ -61,10 +72,11 @@
         <td>{{ a.outlet_name | e if a.outlet_name else "—" }}</td>
         <td>{{ a.reference_name or "—" }}</td>
         <td class="cx-num">{{ a.qty | int }}</td>
+        <td class="cx-num">{% if a.amount %}{{ "-" if a.amount < 0 else "" }}${{ "{:,.2f}".format(a.amount | abs) }}{% else %}—{% endif %}</td>
         <td>{{ (a.remarks or "") | e }}</td>
       </tr>
     {% else %}
-      <tr><td colspan="6" class="cx-muted">{{ "This entry was not found for this consignor." if focus_entry else "No adjustments yet." }}</td></tr>
+      <tr><td colspan="7" class="cx-muted">{{ "This entry was not found for this consignor." if focus_entry else "No adjustments yet." }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -96,6 +108,22 @@
   }
   function isCount(){ return document.getElementById("adj-mode").value==="count"; }
   function isTransfer(){ return document.getElementById("adj-mode").value==="transfer"; }
+  function reason(){ return document.getElementById("adj-reason").value; }
+  function showLoss(){
+    var qty=0, amount=0, count=isCount();
+    if(!isTransfer() && (count ? document.getElementById("adj-pay").checked : ["Lost","Damage"].indexOf(reason())>-1)){
+      document.querySelectorAll("#adj-lines tbody tr").forEach(function(tr){
+        var name=tr.querySelector(".line-product").value, value=tr.querySelector(".line-qty").value;
+        var p=products().find(function(x){ return x.name===name; });
+        if(!p || value==="") return;
+        var missing=count ? Math.max(0, cxHeld(p)-Number(value)) : Math.abs(Number(value));
+        qty+=missing;
+        amount+=missing*(p.loss_value||0);
+      });
+    }
+    document.getElementById("adj-loss").textContent=qty
+      ? "The store pays the consignor $"+amount.toFixed(2)+" for "+qty+(qty===1 ? " piece." : " pieces.") : "";
+  }
   function resetLines(){
     var count=isCount(), moving=isTransfer(), target=document.getElementById("adj-target");
     if(target){ document.getElementById("adj-target-box").hidden=!moving; target.required=moving; }
@@ -103,12 +131,20 @@
       ? "Move products from one outlet to another. The consignor's total stays the same."
       : count
       ? "Enter the quantity you counted. Stock is set to that number, and the difference is recorded."
-      : "Qty change is signed: use positive to add stock, negative to remove. Stock cannot go below zero.";
-    document.getElementById("adj-qty-label").textContent=moving ? "Qty to move" : count ? "Counted qty" : "Qty change";
+      : {
+          Lost:"Enter how many are lost. The store pays the consignor their share of today's price, and it shows in the ledger.",
+          Damage:"Enter how many are damaged. The store pays the consignor their share of today's price, and it shows in the ledger.",
+          Found:"Enter how many you found again. What the store paid for them is taken back.",
+          Correction:"Only changes the quantity, with no payment. Use a number above zero to add and below zero to remove."
+        }[reason()];
+    document.getElementById("adj-reason-box").hidden=count || moving;
+    document.getElementById("adj-pay-box").hidden=!count;
+    document.getElementById("adj-qty-label").textContent=moving ? "Qty to move" : count ? "Counted qty" : reason()==="Correction" ? "Qty change" : "Qty";
     document.getElementById("add-all-adj").hidden=!count;
     document.getElementById("adj-notes").required=!count && !moving;
     document.querySelector("#adj-lines tbody").innerHTML="";
     addLine();
+    showLoss();
   }
   function addLine(name){
     var tbody=document.querySelector("#adj-lines tbody");
@@ -117,7 +153,7 @@
     tr.innerHTML=
       '<td><select class="line-product" required>'+productOptionsHtml()+'</select></td>'+
       '<td class="line-onhand cx-muted">—</td>'+
-      '<td><input class="line-qty" type="number" step="1" '+(isTransfer()?'min="1"':isCount()?'min="0"':'value="0"')+' required></td>'+
+      '<td><input class="line-qty" type="number" step="1" '+(isCount()?'min="0"':!isTransfer() && reason()==="Correction"?'value="0"':'min="1"')+' required></td>'+
       '<td><button type="button" class="cx-btn cx-btn-secondary line-remove">Remove</button></td>';
     tbody.appendChild(tr);
     var sel=tr.querySelector(".line-product");
@@ -136,6 +172,10 @@
     if(addBtn){
       addBtn.addEventListener("click", function(){ addLine(); });
       document.getElementById("adj-mode").addEventListener("change", resetLines);
+      document.getElementById("adj-reason").addEventListener("change", resetLines);
+      ["input", "change", "click"].forEach(function(type){
+        document.getElementById("new-adjustment").addEventListener(type, function(){ setTimeout(showLoss); });
+      });
       document.getElementById("add-all-adj").addEventListener("click", function(){
         document.querySelector("#adj-lines tbody").innerHTML="";
         products().forEach(function(p){ addLine(p.name); });
@@ -156,7 +196,11 @@
           var qty_delta=tr.querySelector(".line-qty").value;
           if(isTransfer()){ if(product) items.push({product:product, qty:qty_delta}); }
           else if(count && product) items.push({product:product, counted:qty_delta});
-          else if(product && Number(qty_delta)!==0) items.push({product:product, qty_delta:qty_delta});
+          else if(product && Number(qty_delta)!==0){
+            var pieces=Number(qty_delta);
+            if(reason()==="Lost" || reason()==="Damage") pieces=-Math.abs(pieces);
+            items.push({product:product, qty_delta:pieces});
+          }
         });
         if(!items.length){
           frappe.msgprint(count ? "Add at least one product." : "Add at least one product with a non-zero qty change.");
@@ -176,7 +220,9 @@
         }
         frappe.call({
           method:"retail_consignor_management.portal."+(count ? "create_inventory_count" : "create_inventory_adjustment"),
-          args:{ items:items, notes:form.notes.value, warehouse:cxOutlet() },
+          type:"POST",
+          args:Object.assign({ items:items, notes:form.notes.value, warehouse:cxOutlet() },
+            count ? {pay_missing:document.getElementById("adj-pay").checked ? 1 : 0} : {reason:reason()}),
           callback:function(r){
             if(r && r.message){ location.reload(); }
           }

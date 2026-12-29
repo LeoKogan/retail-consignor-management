@@ -11,7 +11,7 @@ from retail_consignor_management.permissions import get_store_consignor_for_user
 from retail_consignor_management.sku import get_consignor_code, with_consignor_code
 from retail_consignor_management.consignment_dropoff import get_default_store_warehouse
 from retail_consignor_management.outlets import check_available, choose_outlet, get_holdings, transfer
-from retail_consignor_management.stock import assert_no_pending_returns, has_pending_returns, adjust_product_stock, create_ledger_entry
+from retail_consignor_management.stock import assert_no_pending_returns, has_pending_returns, adjust_product_stock, change_account_balance, create_ledger_entry
 from retail_consignor_management.variants import create_variant, get_variants
 
 
@@ -568,9 +568,14 @@ def respond_to_return(return_name, action):
 
 
 @frappe.whitelist()
-def create_inventory_adjustment(items, notes=None, posting_date=None, warehouse=None):
-	"""Staff: adjust qty for one or more products; each line posts a ledger Adjustment."""
-	from retail_consignor_management.consignment_dropoff import post_quantity_changes
+def create_inventory_adjustment(items, notes=None, posting_date=None, warehouse=None, reason=None):
+	"""Staff: adjust qty for one or more products; each line posts a ledger entry.
+
+	The store pays the consignor for Lost and Damage. Found takes that payment back. Correction
+	only changes the quantity.
+	"""
+	from retail_consignor_management.consignment_dropoff import get_consignor_rate, post_quantity_changes
+	from retail_consignor_management.losses import get_found_amount, get_loss_amount
 
 	if not is_consignment_manager():
 		frappe.throw(_("Only consignor managers can post inventory adjustments."), frappe.PermissionError)
@@ -584,6 +589,8 @@ def create_inventory_adjustment(items, notes=None, posting_date=None, warehouse=
 		items = frappe.parse_json(items)
 	if not items:
 		frappe.throw(_("Add at least one product line."))
+	if reason and reason not in ("Lost", "Damage", "Found", "Correction"):
+		frappe.throw(_("Choose why the quantity changes."))
 
 	outlet = choose_outlet(warehouse)
 	posted, changes, removed = [], [], {}
@@ -602,27 +609,35 @@ def create_inventory_adjustment(items, notes=None, posting_date=None, warehouse=
 		adjust_product_stock(product, qty_delta)
 		changes.append((prod, qty_delta))
 		label = prod.product_name or product
-		adj_type = (row.get("entry_type") or row.get("type") or "").strip()
-		if adj_type not in ("Add", "Lost", "Damage", "Sale", "Return"):
-			# positive delta = add stock; negative = lost unless notes say damage
+		adj_type = reason or ("Add" if qty_delta > 0 else "Damage" if "damage" in notes.lower() else "Lost")
+		amount, remarks = 0, f"{notes} · {label}"
+		if adj_type in ("Lost", "Damage"):
 			if qty_delta > 0:
-				adj_type = "Add"
-			elif "damage" in notes.lower():
-				adj_type = "Damage"
-			else:
-				adj_type = "Lost"
+				frappe.throw(_("Lost and damaged products lower the quantity. Use a quantity below zero."))
+			amount = get_loss_amount(prod, -qty_delta)
+			remarks += " · paid by the store"
+		elif adj_type == "Found":
+			if qty_delta < 0:
+				frappe.throw(_("Found products raise the quantity. Use a quantity above zero."))
+			adj_type, amount = "Lost", get_found_amount(prod, qty_delta)
+			remarks += " · found again, payment taken back"
+		elif adj_type == "Correction":
+			adj_type = "Adjustment"
 		entry = create_ledger_entry(
 			consignor=consignor,
 			entry_type=adj_type,
 			qty=qty_delta,
-			amount=0,
+			amount=amount,
 			reference_doctype="Consignor Product",
 			reference_name=product,
-			remarks=notes + " · " + label,
+			remarks=remarks,
 			posting_date=posting_date or nowdate(),
+			consignor_rate=get_consignor_rate(prod) if amount else None,
 			outlet=outlet,
 		)
-		posted.append({"product": product, "qty_delta": qty_delta, "ledger": entry})
+		if amount:
+			change_account_balance(consignor, amount)
+		posted.append({"product": product, "qty_delta": qty_delta, "amount": amount, "ledger": entry})
 
 	if not posted:
 		frappe.throw(_("Add at least one product with a non-zero qty change."))
@@ -632,12 +647,14 @@ def create_inventory_adjustment(items, notes=None, posting_date=None, warehouse=
 
 
 @frappe.whitelist(methods=["POST"])
-def create_inventory_count(items, notes=None, warehouse=None):
+def create_inventory_count(items, notes=None, warehouse=None, pay_missing=1):
 	"""Set stock to the counted quantities and record every count in the ledger, even without a difference.
 
 	With outlets, a count is of one outlet and leaves the others as they are.
+	The store pays the consignor for what is missing, unless pay_missing is off.
 	"""
-	from retail_consignor_management.consignment_dropoff import post_quantity_changes
+	from retail_consignor_management.consignment_dropoff import get_consignor_rate, post_quantity_changes
+	from retail_consignor_management.losses import get_loss_amount
 
 	if not is_consignment_manager():
 		frappe.throw(_("Only consignor managers can post inventory counts."), frappe.PermissionError)
@@ -668,15 +685,23 @@ def create_inventory_count(items, notes=None, warehouse=None):
 			adjust_product_stock(product, counted - expected)
 			changes.append((prod, counted - expected))
 		remarks = f"{prod.product_name or product}: counted {counted}, expected {expected}"
+		amount = 0
+		if counted < expected and cint(pay_missing):
+			amount = get_loss_amount(prod, expected - counted)
+			remarks += " · missing, paid by the store"
 		create_ledger_entry(
 			consignor=consignor,
 			entry_type="Inventory Count",
 			qty=counted - expected,
+			amount=amount,
+			consignor_rate=get_consignor_rate(prod) if amount else None,
 			reference_doctype="Consignor Product",
 			reference_name=product,
 			remarks=f"{remarks} · {notes}" if notes else remarks,
 			outlet=outlet,
 		)
+		if amount:
+			change_account_balance(consignor, amount)
 	stock_entries = post_quantity_changes(changes, outlet, _("Consignment inventory count"))
 	return {"count": len(items), "stock_entries": stock_entries}
 

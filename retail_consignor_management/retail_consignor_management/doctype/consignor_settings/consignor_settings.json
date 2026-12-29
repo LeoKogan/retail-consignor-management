@@ -147,8 +147,8 @@
    "fieldname": "minimum_payout_amount",
    "label": "Minimum Payout Amount",
    "fieldtype": "Currency",
-   "default": "25",
-   "description": "Minimum balance required before payout can be requested"
+   "default": "0",
+   "description": "Shown to consignors, and where a new batch payout starts. Zero means no minimum."
   },
   {
    "fieldname": "auto_payout_threshold",
@@ -213,6 +213,6 @@
   "minimum_payout_amount",
   "auto_payout_threshold"
  ],
- "modified": "2026-12-28 23:50:00.000000",
+ "modified": "2026-12-29 01:00:00.000000",
  "icon": "fa fa-cog"
 }

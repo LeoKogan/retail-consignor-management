@@ -1,5 +1,7 @@
 # koganyyc01 portal-experience-v1 — manager inventory adjustments
 import frappe
+from retail_consignor_management.consignment_dropoff import get_consignor_rate
+from retail_consignor_management.losses import get_loss_value
 from retail_consignor_management.outlets import add_holdings, add_outlets, get_label
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 from retail_consignor_management.stock import ACTIVITY_LABELS
@@ -21,10 +23,16 @@ def get_context(context):
     context.products = frappe.get_all(
         "Consignor Product",
         filters={"email_id": consignor, "has_variants": 0},
-        fields=["name", "product_name", "product_sku", "qty_on_hand", "quantity_in_stock"],
+        fields=["name", "product_name", "product_sku", "qty_on_hand", "quantity_in_stock", "item", "email_id",
+                "product_sell_price", "consignor_rate", "variant_of"],
         order_by="product_name asc",
         limit_page_length=500,
     )
+    if context.can_adjust and not context.focus_entry:
+        overall = get_consignor_rate(frappe._dict(email_id=consignor))
+        for product in context.products:
+            own = product.consignor_rate or product.variant_of
+            product.loss_value = get_loss_value(product, get_consignor_rate(product) if own else overall)
     context.products_json = frappe.as_json(add_holdings(context.products)).replace("<", "\\u003c")
 
     if frappe.db.exists("DocType", "Consignor Ledger Entry"):

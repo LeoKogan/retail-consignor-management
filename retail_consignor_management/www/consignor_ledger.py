@@ -1,6 +1,7 @@
 # koganyyc01 portal — movement history ledger
 import frappe
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
+from retail_consignor_management.losses import LOSS_TYPES
 from retail_consignor_management.stock import ACTIVITY_LABELS, get_activity_link
 from retail_consignor_management.outlets import get_label
 
@@ -43,7 +44,7 @@ def get_context(context):
                 original = frappe._dict(reference_doctype=entry.reference_doctype, reference_name=entry.original_invoice)
                 entry.original_link = get_activity_link(original, consignor if context.is_staff else None)
             # A drop-off's amount is an estimate, not money owed or paid.
-            entry.show_amount = entry.entry_type in MONEY_TYPES
+            entry.show_amount = entry.entry_type in MONEY_TYPES or (entry.entry_type in LOSS_TYPES and entry.amount)
         if context.entries:
             context.totals["qty_holding"] = context.entries[0].qty_holding or 0
             context.totals["movement_qty"] = sum((e.qty or 0) for e in context.entries)
