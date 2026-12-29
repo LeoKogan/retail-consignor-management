@@ -158,6 +158,62 @@
    "description": "Automatically create payout when balance exceeds this amount (0 = disabled)"
   },
   {
+   "fieldname": "rent_section",
+   "fieldtype": "Section Break",
+   "label": "Rent",
+   "description": "These are starting values. The contract has its own Rent text: change it there too, so both say the same."
+  },
+  {
+   "fieldname": "charge_rent",
+   "fieldtype": "Check",
+   "label": "Charge Rent Automatically",
+   "default": "0",
+   "description": "Off: nothing is charged. On: rent is taken off each consignor's balance on the first day of their rent period. Periods that already started are never charged. Save, then use Preview Rent to see who pays what."
+  },
+  {
+   "fieldname": "rent_per_location",
+   "fieldtype": "Currency",
+   "label": "Rent per Location per Month",
+   "default": "25",
+   "non_negative": 1,
+   "description": "Before GST."
+  },
+  {
+   "fieldname": "rent_locations",
+   "fieldtype": "Int",
+   "label": "Number of Locations",
+   "default": "2",
+   "non_negative": 1,
+   "description": "How many locations the standard rent is for. A consignor can have their own amount, or no rent, on their record."
+  },
+  {
+   "fieldname": "column_break_rent",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "rent_trial_days",
+   "fieldtype": "Int",
+   "label": "Days before Rent Starts",
+   "default": "90",
+   "non_negative": 1,
+   "description": "Counted from the contract start date, or from the day the consignor was added. For consignors without a Next Rent Date."
+  },
+  {
+   "fieldname": "rent_period_months",
+   "fieldtype": "Int",
+   "label": "Months per Rent Charge",
+   "default": "3",
+   "non_negative": 1,
+   "description": "Each charge is for this many months, paid in advance."
+  },
+  {
+   "fieldname": "rent_gst_percent",
+   "fieldtype": "Percent",
+   "label": "GST on Rent (%)",
+   "default": "5",
+   "non_negative": 1
+  },
+  {
    "fieldname": "applicant_notifications_section",
    "label": "Applicant Notifications",
    "fieldtype": "Section Break"
@@ -232,10 +288,18 @@
   "column_break_payout",
   "minimum_payout_amount",
   "auto_payout_threshold",
+  "rent_section",
+  "charge_rent",
+  "rent_per_location",
+  "rent_locations",
+  "column_break_rent",
+  "rent_trial_days",
+  "rent_period_months",
+  "rent_gst_percent",
   "applicant_notifications_section",
   "applicant_notification_email",
   "contract_link_expiry_days"
  ],
- "modified": "2026-12-29 19:00:00.000000",
+ "modified": "2026-12-29 19:30:00.000000",
  "icon": "fa fa-cog"
 }

@@ -1,0 +1,47 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 18:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "posting_date",
+  "description",
+  "amount"
+ ],
+ "fields": [
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Date",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Data",
+   "label": "Description",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount",
+   "in_list_view": 1,
+   "read_only": 1,
+   "description": "Including GST. Below zero when a fee was given back."
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-29 18:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Consignor Management",
+ "name": "Consignor Sales Report Fee",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1
+}

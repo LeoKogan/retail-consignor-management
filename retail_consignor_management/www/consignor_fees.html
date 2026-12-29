@@ -1,0 +1,52 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+{% macro money(value) %}{{ "-" if (value or 0) < 0 else "" }}${{ "{:,.2f}".format((value or 0) | abs) }}{% endmacro %}
+<div class="cx-wrap">
+{% include "templates/includes/consignor_picker.html" %}
+
+  <div class="cx-toolbar">
+    <div>
+      <h2>{{ "Fee" if focus_name else "Rent and fees" }}</h2>
+      <p class="cx-muted">{% if focus_name %}Viewing a single fee. <a href="/consignor-fees">All rent and fees</a> · {% endif %}<a href="/consignor-ledger">Back to ledger</a></p>
+    </div>
+  </div>
+  {% if not can_see_ledger %}
+  <div class="cx-empty">Rent and fees are for consignors and store managers.</div>
+  {% else %}
+  {% if next_charge %}
+  <div class="cx-card">
+    <h4>Next rent</h4>
+    <p><strong>{{ money(next_charge.total) }}</strong> on {{ frappe.utils.formatdate(next_charge.date, "medium") }}, for the time until {{ frappe.utils.formatdate(next_charge.until, "medium") }}{% if next_charge.gst %} ({{ money(next_charge.net) }} plus {{ money(next_charge.gst) }} GST){% endif %}.</p>
+  </div>
+  {% endif %}
+  {% if not focus_name %}<p class="cx-muted">Rent and fees are taken off the account balance. If the balance is too low, it goes below zero and later sales pay it back first.</p>{% endif %}
+  {% for fee in fees %}
+  <details class="cx-order"{% if focus_name %} open{% endif %}>
+    <summary>
+      <strong>{{ fee.name | e }}</strong>
+      <span class="cx-muted">{{ frappe.utils.formatdate(fee.posting_date, "medium") }}</span>
+      <span class="cx-badge {% if fee.docstatus == 2 %}cx-badge-rejected{% else %}cx-badge-other{% endif %}">{{ fee.fee_type | e }}{% if fee.docstatus == 2 %} (cancelled){% endif %}</span>
+      <span class="cx-muted cx-order-count">{{ money(fee.total_amount) }}</span>
+    </summary>
+    <div class="cx-order-body">
+      {% if fee.docstatus == 2 %}<p>This fee was cancelled and given back.</p>{% endif %}
+      {% if fee.period_start and fee.period_end %}<p class="cx-muted">For {{ frappe.utils.formatdate(fee.period_start, "medium") }} to {{ frappe.utils.formatdate(fee.period_end, "medium") }}</p>{% endif %}
+      <div class="cx-table-wrap"><table class="cx-table">
+        <thead><tr><th>Description</th><th class="cx-num">{{ "Months" if fee.fee_type == "Rent" else "Qty" }}</th><th class="cx-num">{{ "Per month" if fee.fee_type == "Rent" else "Price" }}</th><th class="cx-num">Amount</th></tr></thead>
+        <tbody>
+          {% for line in fee.get("items") %}
+          <tr><td>{{ get_line_label(line) | e }}</td><td class="cx-num">{{ "%g" | format(line.qty or 0) }}</td><td class="cx-num">{{ money(line.rate) }}</td><td class="cx-num">{{ money(line.amount) }}</td></tr>
+          {% endfor %}
+          <tr><td colspan="3">GST ({{ "%g" | format(fee.gst_percent or 0) }}%)</td><td class="cx-num">{{ money(fee.gst_amount) }}</td></tr>
+          <tr><td colspan="3"><strong>Total</strong></td><td class="cx-num"><strong>{{ money(fee.total_amount) }}</strong></td></tr>
+        </tbody>
+      </table></div>
+      {% if store_name %}<p class="cx-muted">Charged by {{ store_name | e }}{% if store_gst_number %}, GST number {{ store_gst_number | e }}{% endif %}</p>{% endif %}
+    </div>
+  </details>
+  {% else %}
+  <div class="cx-empty">{{ "This fee was not found for this consignor." if focus_name else "No rent or fees yet." }}</div>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}

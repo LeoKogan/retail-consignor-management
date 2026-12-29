@@ -5,7 +5,7 @@ from retail_consignor_management.stock import ACTIVITY_LABELS, get_activity_link
 from retail_consignor_management.outlets import get_label
 
 MAX_ENTRIES = 500
-MONEY_TYPES = ("Sale", "Sale Return", "Payout", "Store Credit")
+MONEY_TYPES = ("Sale", "Sale Return", "Payout", "Store Credit", "Fee")
 # These only change the balance when the entry has an amount, such as a lost product that the store pays for.
 SOMETIMES_MONEY = ("Adjustment", "Add", "Lost", "Damage", "Inventory Count")
 

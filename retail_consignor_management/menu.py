@@ -23,6 +23,7 @@ def get_menu_items():
 		("Adjustments", "/consignor-adjustments", rights["can_adjust"]),
 		("Ledger", "/consignor-ledger", rights["can_see_ledger"]),
 		("Payouts", "/consignor-payout", rights["can_see_ledger"]),
+		("Rent and fees", "/consignor-fees", rights["can_see_ledger"]),
 		("Sales", "/consignor-sales", rights["can_see_sales"]),
 		("Monthly reports", "/consignor-monthly-report", True),
 	]

@@ -46,6 +46,7 @@ permission_query_conditions = {
     "Consignor Sales Report": "retail_consignor_management.permissions.pqc_sales_report",
     "Consignor Return": "retail_consignor_management.permissions.pqc_return",
     "Consignor Ledger Entry": "retail_consignor_management.permissions.pqc_ledger",
+    "Consignor Fee": "retail_consignor_management.permissions.pqc_fee",
     "Consignor Adjustment": "retail_consignor_management.permissions.pqc_adjustment",
     "Consignor Product Sale": "retail_consignor_management.permissions.pqc_product_sale",
 }
@@ -58,6 +59,7 @@ has_permission = {
     "Consignor Sales Report": "retail_consignor_management.permissions.has_permission",
     "Consignor Return": "retail_consignor_management.permissions.has_permission",
     "Consignor Ledger Entry": "retail_consignor_management.permissions.has_permission",
+    "Consignor Fee": "retail_consignor_management.permissions.has_permission",
     "Consignor Adjustment": "retail_consignor_management.permissions.has_permission",
     "Consignor Product Sale": "retail_consignor_management.permissions.has_permission",
 }
@@ -160,6 +162,7 @@ website_route_rules = [
 	{"from_route": "/consignor-transfer", "to_route": "consignor_adjustments"},
 	{"from_route": "/consignor-ledger", "to_route": "consignor_ledger"},
 	{"from_route": "/consignor-payout", "to_route": "consignor_payout"},
+	{"from_route": "/consignor-fees", "to_route": "consignor_fees"},
 	{"from_route": "/consignor-sales", "to_route": "consignor_sales"},
 	{"from_route": "/consignor-monthly-report", "to_route": "consignor_monthly_report"},
 	{"from_route": "/consignor-monthly-report-detail/<report_number>", "to_route": "consignor_monthly_report"},
@@ -219,6 +222,7 @@ doctype_js = {
 scheduler_events = {
 	"daily": [
 		"retail_consignor_management.retail_consignor_management.scheduled_tasks.process_consignment_pricing",
+		"retail_consignor_management.rent.charge_rent",
 	],
 }
 

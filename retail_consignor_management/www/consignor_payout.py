@@ -18,7 +18,7 @@ def get_context(context):
             "docstatus": ["in", [1, 2]],
             **({"name": context.focus_name} if context.focus_name else {}),
         },
-        fields=["name", "docstatus", "payout_date", "payout_amount", "payment_method", "status", "cheque_number"],
+        fields=["name", "docstatus", "payout_date", "payout_amount", "fees_deducted", "payment_method", "status", "cheque_number"],
         order_by="payout_date desc, creation desc",
         limit_page_length=100,
     )

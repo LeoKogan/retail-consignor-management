@@ -20,6 +20,10 @@
         <dt class="cx-muted">Total sales</dt><dd>{{ frappe.format(report.total_month_sales, {"fieldtype":"Currency"}) }}</dd>
         <dt class="cx-muted">GST</dt><dd>{{ frappe.format(report.total_gst or 0, {"fieldtype":"Currency"}) }}</dd>
         <dt class="cx-muted">Payment</dt><dd>{{ frappe.format(report.total_payment_to_consignor, {"fieldtype":"Currency"}) }}</dd>
+        {% if report.fees %}
+        <dt class="cx-muted">Rent and fees</dt><dd>{{ frappe.format(report.total_fees or 0, {"fieldtype":"Currency"}) }}</dd>
+        <dt class="cx-muted">Payment after fees</dt><dd>{{ frappe.format(report.total_after_fees or 0, {"fieldtype":"Currency"}) }}</dd>
+        {% endif %}
         <dt class="cx-muted">Payment method</dt><dd>{{ report.consignor_payment_method or "" }}</dd>
       </dl>
     </div>
@@ -38,6 +42,22 @@
         {% endfor %}
       </tbody>
     </table></div>
+    {% if report.fees %}
+    <h3>Rent and fees</h3>
+    <div class="cx-table-wrap"><table class="cx-table">
+      <thead><tr><th>Date</th><th>Description</th><th class="cx-num">Amount with GST</th></tr></thead>
+      <tbody>
+        {% for fee in report.fees %}
+        <tr>
+          <td class="cx-nowrap">{{ fee.posting_date }}</td>
+          <td>{{ (fee.description or "") | e }}</td>
+          <td class="cx-num">{{ frappe.format(fee.amount or 0, {"fieldtype":"Currency"}) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    {% if report.total_after_fees < 0 %}<p class="cx-muted">The fees are more than this month's sales. The difference comes off the account balance, and later sales pay it back.</p>{% endif %}
+    {% endif %}
   {% else %}
     <div class="cx-toolbar"><h2>Monthly reports</h2></div>
     <div class="cx-table-wrap"><table class="cx-table">

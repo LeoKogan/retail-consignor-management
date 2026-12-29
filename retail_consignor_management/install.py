@@ -61,8 +61,10 @@ def after_sync():
 	"""Runs after fixtures are imported on a fresh install."""
 	ensure_roles()
 	from retail_consignor_management.consignment_dropoff import install_consignment_setup
+	from retail_consignor_management.rent import set_starting_values
 
 	install_consignment_setup()
+	set_starting_values()
 	sync_sidebar()
 
 

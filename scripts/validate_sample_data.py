@@ -107,6 +107,7 @@ CSV_DOCTYPES = {
 	"14_consignor_applicant.csv": "Consignor Applicant",
 	"15_consignor_product_with_variants.csv": "Consignor Product",
 	"16_consignor_product_variant.csv": "Consignor Product",
+	"17_consignor_fee.csv": "Consignor Fee",
 }
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")

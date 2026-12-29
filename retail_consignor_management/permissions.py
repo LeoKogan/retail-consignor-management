@@ -19,6 +19,7 @@ CONSIGNOR_FIELD = {
     "Consignor Sales Report": "email_id",
     "Consignor Return": "consignor",
     "Consignor Ledger Entry": "consignor",
+    "Consignor Fee": "consignor",
     "Consignor Adjustment": "consignor",
     "Consignor Product Sale": "consignor_external_id",
 }
@@ -144,6 +145,10 @@ def pqc_return(user):
 
 def pqc_ledger(user):
     return _pqc("Consignor Ledger Entry", user)
+
+
+def pqc_fee(user):
+    return _pqc("Consignor Fee", user)
 
 
 def pqc_product_sale(user):

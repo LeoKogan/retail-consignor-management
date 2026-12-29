@@ -15,6 +15,7 @@
   "column_break_payout",
   "payout_amount",
   "payment_method",
+  "fees_deducted",
   "status",
   "store_credit_section",
   "payout_as_store_credit",
@@ -82,6 +83,13 @@
    "label": "Payment Method",
    "options": "e-Transfer\nDirect Deposit\nCheque\nCash\nStore Credit\nCredit Card",
    "reqd": 1
+  },
+  {
+   "fieldname": "fees_deducted",
+   "fieldtype": "Currency",
+   "label": "Fees since the Last Payout",
+   "read_only": 1,
+   "description": "Already taken off the balance. For information only."
   },
   {
    "fieldname": "status",
@@ -207,7 +215,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-28 23:30:00.000000",
+ "modified": "2026-12-29 19:30:00.000000",
  "module": "Retail Consignor Management",
  "name": "Consignor Payout",
  "naming_rule": "Expression",

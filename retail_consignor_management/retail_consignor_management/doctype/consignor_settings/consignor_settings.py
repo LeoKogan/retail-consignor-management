@@ -5,6 +5,9 @@ from frappe.model.document import Document
 
 class ConsignorSettings(Document):
 	def validate(self):
+		from retail_consignor_management.rent import validate_rent_settings
+
+		validate_rent_settings(self)
 		from retail_consignor_management.retail_consignor_management.doctype.consignor_applicant.consignor_applicant import (
 			parse_notification_emails,
 		)
@@ -72,6 +75,10 @@ class ConsignorSettings(Document):
 				)
 
 	def on_update(self):
+		if self.charge_rent and self.has_value_changed("charge_rent"):
+			from retail_consignor_management.rent import start_charging
+
+			start_charging(self)
 		if self.enable_stock_posting:
 			from retail_consignor_management.consignment_dropoff import ensure_clearing_account, get_company
 

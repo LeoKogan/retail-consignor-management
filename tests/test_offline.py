@@ -4,6 +4,7 @@ Frappe is replaced by a small in-memory fake; no site or database is needed.
 All records below exist only in memory during the tests.
 """
 
+import calendar
 import configparser
 import datetime
 import html
@@ -187,6 +188,12 @@ class DB:
 			return values if as_dict else tuple(values.values())
 		return row.get(field)
 
+	def get_singles_dict(self, doctype):
+		return D({field: value for (dt, field), value in self.s.singles.items() if dt == doctype})
+
+	def set_single_value(self, doctype, field, value, **kwargs):
+		self.s.singles[(doctype, field)] = value
+
 	def set_value(self, doctype, name, field, value=None, **kwargs):
 		row = self.s.find(doctype, name)[0]
 		if isinstance(field, dict):
@@ -199,6 +206,13 @@ class DB:
 
 	def escape(self, value):
 		return "'" + str(value).replace("'", "''") + "'"
+
+
+def add_months(date, months):
+	"""Like Frappe: the 31st becomes the last day of a shorter month."""
+	month = date.month - 1 + months
+	year, month = date.year + month // 12, month % 12 + 1
+	return date.replace(year=year, month=month, day=min(date.day, calendar.monthrange(year, month)[1]))
 
 
 def make_frappe():
@@ -266,6 +280,7 @@ def make_frappe():
 	utils.get_url = lambda uri=None: "https://test.example.com" + (uri or "")
 	utils.format_datetime = lambda value, fmt=None: str(value)
 	utils.get_first_day = lambda value: utils.getdate(value).replace(day=1)
+	utils.add_months = lambda value, months: add_months(utils.getdate(value), months)
 	utils.date_diff = lambda a, b: (utils.getdate(a) - utils.getdate(b)).days
 	f.utils = utils
 
@@ -1113,18 +1128,233 @@ class StoreConsignorFieldTests(OfflineTest):
 		self.assertFalse(module.CONSIGNOR_FIELDS - {f.fieldname for f in fields})
 
 		def check(changed):
-			doc = D(meta=D(fields=fields))
+			doc = D(meta=D(fields=fields), rented_spaces=[D(space="Shelf", monthly_amount=30)])
+			# Read from the database again, so the same rows are other objects.
+			doc.get_doc_before_save = lambda: D(rented_spaces=[D(space="Shelf", monthly_amount=30 if changed != "rented_spaces" else 60)])
 			doc.is_new = lambda: False
 			doc.has_value_changed = lambda field: field == changed
 			module.check_manager_fields(doc)
 
+		self.f.get_meta = lambda doctype: D(fields=[D(fieldname="space"), D(fieldname="monthly_amount")])
 		self.f.user_roles = ["Consignor"]
 		check("phone_number")
-		for field in ("account_balance", "store_credit", "customer", "consignor_rate", "portal_user", "contract_status", "enabled"):
+		for field in ("rent_plan", "rented_spaces", "account_balance", "store_credit", "customer", "consignor_rate", "portal_user", "contract_status", "enabled"):
 			with self.assertRaises(PermissionError_):
 				check(field)
 		self.f.user_roles = ["Consignor Manager"]
 		check("account_balance")
+
+
+class RentTests(OfflineTest):
+	"""Today is 2027-02-01."""
+
+	SETTINGS = dict(charge_rent=1, rent_per_location=25, rent_locations=2, rent_trial_days=90, rent_period_months=3, rent_gst_percent=5)
+
+	def setUp(self):
+		super().setUp()
+		self.rent = importlib.import_module("retail_consignor_management.rent")
+		self.fees = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_fee.consignor_fee"
+		)
+		self.settings = D(self.SETTINGS)
+		self.f.get_single = lambda dt: self.settings
+		self.f.get_traceback = lambda: "traceback"
+		self.f.db.commit = self.f.db.rollback = lambda: None
+		self.f.utils.nowdate = lambda: "2027-02-01"
+		self.f._dict = D
+		self.set_today("2027-02-01")
+		Fee = self.fees.ConsignorFee
+
+		def submit(doc):
+			if doc.doctype != "Consignor Fee":
+				return original(doc)
+			Fee.validate(doc)
+			doc.docstatus = 1
+			Fee.on_submit(doc)
+
+		original = Doc.submit
+		for name in ("set_totals", "create_ledger_entry", "get_description"):
+			patch = mock.patch.object(Doc, name, getattr(Fee, name), create=True)
+			patch.start()
+			self.addCleanup(patch.stop)
+		patch = mock.patch.object(Doc, "submit", submit)
+		patch.start()
+		self.addCleanup(patch.stop)
+
+	def set_today(self, date):
+		for module in (self.rent, self.stock):
+			patch = mock.patch.object(module, "nowdate", lambda: date)
+			patch.start()
+			self.addCleanup(patch.stop)
+
+	def add(self, name="CONS-1", **values):
+		return self.s.add("Store Consignor", **{"name": name, "brand_name": name, "enabled": 1, "account_balance": 0,
+		                  "contract_start_date": "2026-11-03", **values})
+
+	def charges(self):
+		return [(f.consignor, str(f.period_start), str(f.period_end), f.total_amount) for f in self.s.find("Consignor Fee")]
+
+	def test_starting_values_match_the_settings_page(self):
+		folder = ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_settings"
+		fields = {f["fieldname"]: f for f in json.loads((folder / "consignor_settings.json").read_text())["fields"]}
+		self.assertEqual({k: int(fields[k]["default"]) for k in self.rent.STARTING_VALUES}, self.rent.STARTING_VALUES)
+		self.assertEqual(fields["charge_rent"]["default"], "0")
+
+	def test_migrate_fills_missing_settings_and_keeps_saved_ones(self):
+		self.rent.set_starting_values()
+		self.assertEqual(self.s.singles, {})  # or Frappe would stop using the other defaults
+		self.s.singles[("Consignor Settings", "company")] = "C"
+		self.s.singles[("Consignor Settings", "rent_locations")] = 0
+		self.rent.set_starting_values()
+		self.assertEqual(self.s.singles[("Consignor Settings", "rent_locations")], 0)
+		self.assertEqual(self.s.singles[("Consignor Settings", "rent_period_months")], 3)
+		self.assertNotIn(("Consignor Settings", "charge_rent"), self.s.singles)
+
+	def test_nothing_is_charged_while_rent_is_off(self):
+		self.settings.charge_rent = 0
+		consignor = self.add(rent_next_date="2027-02-01")
+		self.rent.charge_rent()
+		self.assertEqual((self.charges(), consignor.account_balance), ([], 0))
+
+	def test_first_charge_after_the_trial_with_gst_and_only_once(self):
+		consignor = self.add(account_balance=200)  # 2026-11-03 + 90 days = 2027-02-01
+		self.rent.charge_rent()
+		self.rent.charge_rent()
+		self.assertEqual(self.charges(), [("CONS-1", "2027-02-01", "2027-04-30", 157.5)])
+		self.assertEqual(consignor.account_balance, 42.5)
+		self.assertEqual(str(consignor.rent_next_date), "2027-05-01")
+		entry = self.s.find("Consignor Ledger Entry")[0]
+		self.assertEqual((entry.entry_type, entry.qty, entry.amount), ("Fee", 0, -157.5))
+		self.assertEqual(self.f.errors, [])
+
+	def test_low_balance_goes_below_zero_and_cancelling_gives_it_back(self):
+		consignor = self.add(account_balance=10)
+		self.rent.charge_rent()
+		self.assertEqual(consignor.account_balance, -147.5)
+		self.assertIn("-$147.50", self.f.messages[-1])
+		fee = self.s.find("Consignor Fee")[0]
+		fee.docstatus = 2
+		self.fees.ConsignorFee.on_cancel(fee)
+		self.assertEqual(consignor.account_balance, 10)
+		self.assertEqual([e.amount for e in self.s.find("Consignor Ledger Entry")], [-157.5, 157.5])
+		self.assertTrue(self.s.find("Consignor Ledger Entry")[1].remarks.startswith("Cancelled:"))
+		self.rent.charge_rent()  # a fee that was given back is not charged again
+		self.assertEqual(len(self.charges()), 1)
+
+	def test_turning_rent_on_never_charges_a_period_that_started(self):
+		old = self.add(contract_start_date="2022-01-10")
+		passed = self.add("CONS-2", rent_next_date="2026-12-15")
+		later = self.add("CONS-3", rent_next_date="2027-08-01")
+		self.rent.start_charging(self.settings)
+		self.rent.charge_rent()
+		self.assertEqual(self.charges(), [])
+		self.assertEqual([str(c.rent_next_date) for c in (old, passed, later)], ["2027-04-10", "2027-03-15", "2027-08-01"])
+
+	def test_periods_that_ended_while_the_scheduler_was_off_are_not_charged(self):
+		consignor = self.add(rent_next_date="2026-06-15")
+		self.rent.charge_rent()
+		self.assertEqual(self.charges(), [("CONS-1", "2026-12-15", "2027-03-14", 157.5)])
+		self.assertEqual(str(consignor.rent_next_date), "2027-03-15")
+
+	def test_who_is_not_charged_and_changing_it_later_does_not_charge_the_past(self):
+		none = self.add(rent_plan="No rent", rent_next_date="2027-02-01")
+		for number, values in enumerate(({"enabled": 0}, {"contract_status": "Terminated"}, {"contract_end_date": "2027-01-31"})):
+			self.add(f"OTHER-{number}", rent_next_date="2027-02-01", **values)
+		self.rent.charge_rent()
+		none.rent_plan = "Standard rent"
+		self.rent.charge_rent()
+		self.assertEqual(self.charges(), [])
+		self.assertEqual(str(none.rent_next_date), "2027-05-01")
+
+	def test_own_amount_and_rented_spaces(self):
+		self.add(rent_plan="Own amount", rent_monthly_amount=40, rented_spaces=[
+			D(space="Shelf", monthly_amount=30),
+			D(space="Wall", monthly_amount=10, to_date="2027-03-01"),
+			D(space="Window", monthly_amount=99, from_date="2027-05-01"),
+		])
+		self.rent.charge_rent()
+		fee = self.s.find("Consignor Fee")[0]
+		self.assertEqual([(r.description, r.qty, r.amount) for r in fee["items"]], [("Rent", 3, 120), ("Shelf", 3, 90), ("Wall", 2, 20)])
+		self.assertEqual((fee.net_amount, fee.gst_amount, fee.total_amount), (230, 11.5, 241.5))
+
+	def test_same_days_are_not_charged_twice(self):
+		self.add()
+		manual = Doc(self.s, doctype="Consignor Fee", consignor="CONS-1", fee_type="Rent", posting_date="2027-02-01",
+		             period_start="2027-02-01", period_end="2027-04-30", gst_percent=5,
+		             items=[D(description="Rent", qty=3, rate=50)])
+		manual.insert()
+		manual.submit()
+		self.rent.charge_rent()
+		self.assertEqual(len(self.charges()), 1)
+		again = Doc(self.s, **{**manual, "name": None, "docstatus": 0})
+		again.insert()
+		with self.assertRaisesRegex(ValidationError, "already charges rent"):
+			again.submit()
+
+	def test_one_problem_does_not_stop_the_other_consignors(self):
+		self.add(contract_start_date="not a date")
+		self.add("CONS-2")
+		self.rent.charge_rent()
+		self.assertEqual([c[0] for c in self.charges()], ["CONS-2"])
+		self.assertEqual(len(self.f.errors), 1)
+
+	def test_month_ends_leave_no_gap(self):
+		self.assertEqual(str(self.rent.get_period_end("2027-01-31", 1)), "2027-02-27")
+		self.assertEqual(str(self.rent.roll_forward("2026-01-31", 3, "2027-05-01")), "2027-07-31")
+
+	def test_preview_changes_nothing_and_is_for_managers(self):
+		self.settings.charge_rent = 0
+		consignor = self.add()
+		self.add("CONS-2", rent_plan="No rent")
+		rows = self.rent.preview_rent()
+		self.assertEqual([(r["consignor"], r["date"], r["total"]) for r in rows], [("CONS-1", "2027-02-01", 157.5)])
+		self.assertIsNone(consignor.rent_next_date)
+		self.f.user_roles = ["Store Manager"]
+		with self.assertRaises(PermissionError_):
+			self.rent.preview_rent()
+
+	def test_next_rent_date_cannot_be_moved_into_the_past(self):
+		doc = D(rent_next_date="2027-01-31", has_value_changed=lambda field: True)
+		with self.assertRaisesRegex(ValidationError, "past"):
+			self.rent.validate_consignor_rent(doc)
+		doc.has_value_changed = lambda field: False
+		self.rent.validate_consignor_rent(doc)
+
+	def test_payout_shows_only_fees_after_the_previous_payout(self):
+		self.s.add("Consignor Payout", name="PAY-1", consignor="CONS-1", docstatus=1)
+		for creation, kind, amount, ref in ((1, "Fee", -50, "F1"), (2, "Payout", -20, "PAY-1"), (3, "Fee", -30, "F2"), (4, "Fee", 10, "F3")):
+			self.s.add("Consignor Ledger Entry", consignor="CONS-1", creation=creation, entry_type=kind, amount=amount, reference_name=ref)
+		self.assertEqual(self.fees.get_fees_since_last_payout("CONS-1", "PAY-2"), 20)
+		self.assertEqual(self.fees.get_fees_since_last_payout("CONS-1", "PAY-1"), 70)
+
+	def test_monthly_report_lists_fees_and_reversals_beside_the_share_of_sales(self):
+		self.add()
+		for amount in (-157.5, -21, 21):
+			self.stock.create_ledger_entry("CONS-1", "Fee", amount=amount, remarks="Rent")
+		with mock.patch.object(self.rent.frappe, "get_all", lambda *args, **kwargs: self.s.find("Consignor Ledger Entry")):
+			fees = self.rent.get_month_fees("CONS-1", "2027-02-01", "2027-02-28")
+		report = Doc(self.s, total_payment_to_consignor=100)
+		self.rent.set_report_fees(report, fees)
+		self.assertEqual([f.amount for f in report.fees], [157.5, 21, -21])
+		self.assertEqual((report.total_payment_to_consignor, report.total_fees, report.total_after_fees), (100, 157.5, -57.5))
+		self.rent.set_report_fees(report, [])
+		self.assertEqual((report.fees, report.total_fees, report.total_after_fees), ([], 0, 100))
+
+	def test_fees_page_shows_the_charge_and_the_next_one(self):
+		from jinja2 import DictLoader, Environment
+
+		page = (ROOT / "retail_consignor_management/www/consignor_fees.html").read_text()
+		page = re.sub(r"{%[^%]*(extends|include)[^%]*%}", "", page)
+		self.add(rented_spaces=[D(space="Shelf <b>", monthly_amount=30)])
+		self.rent.charge_rent()
+		fee = self.s.find("Consignor Fee")[0]
+		text = Environment(loader=DictLoader({"page": page})).get_template("page").render(
+			can_see_ledger=True, fees=[fee], next_charge=self.rent.get_next_charge(self.s.find("Store Consignor")[0], self.settings),
+			get_line_label=self.rent.get_line_label, store_name="Crafted", store_gst_number="123",
+			frappe=D(utils=D(formatdate=lambda value, fmt=None: str(value))),
+		)
+		for part in ("$252.00", "2027-05-01", "Shelf &lt;b&gt;", "Rent for 2 locations", "GST number 123", "2027-07-31"):
+			self.assertIn(part, text)
 
 
 class WarehouseStockTests(OfflineTest):
