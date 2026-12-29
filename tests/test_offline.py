@@ -374,7 +374,8 @@ class OfflineTest(unittest.TestCase):
 			root_type="Liability",
 		)
 		wh = f"Stores - {abbr}"
-		self.s.add("Warehouse", name=wh, warehouse_name="Stores", company=name, is_group=0, disabled=0)
+		self.s.add("Warehouse", name=f"Retail - {abbr}", warehouse_name="Retail", company=name, is_group=1, disabled=0, lft=1, rgt=100)
+		self.s.add("Warehouse", name=wh, warehouse_name="Stores", company=name, is_group=0, disabled=0, lft=2, rgt=3)
 		return wh
 
 	def consignment(self, rate=50, stock=0):
@@ -492,13 +493,10 @@ class ResolutionTests(OfflineTest):
 		other = self.company("Other", "OTH")
 		self.s.add("Warehouse", name="Disabled - TST", company="Test Company", disabled=1, is_group=0)
 		self.s.add("Warehouse", name="Group - TST", company="Test Company", disabled=0, is_group=1)
-		self.s.add(
-			"Warehouse", name="Transit - TST", company="Test Company", disabled=0, is_group=0,
-			warehouse_type="Transit",
-		)
+		self.s.add("Warehouse", name="Goods In Transit - TST", company="Test Company", disabled=0, is_group=0, lft=101, rgt=102)
 		self.assertEqual(self.drop.get_allowed_warehouses(), [wh])
 		self.assertEqual(self.drop.get_default_store_warehouse(), wh)
-		self.s.add("Warehouse", name="Second - TST", company="Test Company", disabled=0, is_group=0)
+		self.s.add("Warehouse", name="Second - TST", company="Test Company", disabled=0, is_group=0, lft=6, rgt=7)
 		self.assertIsNone(self.drop.get_default_store_warehouse())
 		self.s.singles[("Consignor Settings", "default_warehouse")] = "Second - TST"
 		self.assertEqual(self.drop.get_default_store_warehouse(), "Second - TST")
@@ -1107,7 +1105,7 @@ class WarehouseStockTests(OfflineTest):
 
 	def test_opening_stock_posts_only_what_is_missing(self):
 		self.s.singles[("Consignor Settings", "company")] = "Test Company"
-		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0)
+		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0, lft=4, rgt=5)
 		item = self.s.find("Item", "SKU-1")[0]
 		item.update(is_stock_item=1, disabled=0)
 		product = self.product
@@ -1119,7 +1117,7 @@ class WarehouseStockTests(OfflineTest):
 			post = self.drop.post_opening_stock
 			for rows, reason in (
 				([("South", 4), ("Stores", -1)], "negative"),
-				([("Wharehouse", 3)], "not one of the outlets"),
+				([("Wharehouse", 3)], "not one of the stores"),
 				([("South", 2)], "add up"),
 			):
 				split(*rows)
@@ -1157,7 +1155,7 @@ class OutletTests(OfflineTest):
 	def setUp(self):
 		super().setUp()
 		self.wh = self.consignment(stock=5)
-		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0)
+		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0, lft=4, rgt=5)
 		self.outlets = importlib.import_module("retail_consignor_management.outlets")
 		self.portal = importlib.import_module("retail_consignor_management.portal")
 		self.product = self.s.find("Consignor Product", "SKU-1")[0]
@@ -1178,9 +1176,9 @@ class OutletTests(OfflineTest):
 		self.assertEqual([(line["label"], line["qty"]) for line in lines], [("South", 1), ("Stores", 5), ("No outlet yet", 2)])
 
 	def test_an_outlet_must_be_chosen_and_hold_enough(self):
-		with self.assertRaisesRegex(ValidationError, "Choose the outlet"):
+		with self.assertRaisesRegex(ValidationError, "Choose the store"):
 			self.portal.create_return([{"product": "SKU-1", "qty": 1}])
-		with self.assertRaisesRegex(ValidationError, "not one of the outlets"):
+		with self.assertRaisesRegex(ValidationError, "not one of the stores"):
 			self.portal.create_return([{"product": "SKU-1", "qty": 1}], outlet="Elsewhere")
 		for call in (
 			lambda: self.portal.create_return([{"product": "SKU-1", "qty": 1}], outlet="South - TST"),
@@ -1209,19 +1207,49 @@ class OutletTests(OfflineTest):
 		with self.assertRaises(PermissionError_):
 			move("1")
 
-	def test_a_warehouse_group_decides_the_outlets(self):
-		for name, bounds in (("Retail - TST", (1, 6)), (self.wh, (2, 3)), ("South - TST", (4, 5)), ("Back - TST", (7, 8))):
-			if not self.s.find("Warehouse", name):
-				self.s.add("Warehouse", name=name, company="Test Company", is_group=int(name == "Retail - TST"), disabled=0)
-			self.s.find("Warehouse", name)[0].update(lft=bounds[0], rgt=bounds[1])
+	def test_only_stores_under_the_group_are_offered(self):
+		self.s.add("Warehouse", name="Finished - TST", company="Test Company", is_group=0, disabled=0, lft=101, rgt=102)
 		names = lambda: [o.name for o in self.outlets.get_outlets()]
-		self.assertIn("Back - TST", names())
-		self.s.find("Warehouse", "Retail - TST")[0].warehouse_name = "Retail"
+		retail = self.s.find("Warehouse", "Retail - TST")[0]
 		self.assertEqual(names(), [self.wh, "South - TST"])
+		retail.warehouse_name = "Shops"
+		self.assertEqual(names(), [])  # no other warehouse steps in
+		with self.assertRaisesRegex(ValidationError, "no stores yet"):
+			self.portal.create_return([{"product": "SKU-1", "qty": 1}])
 		self.s.singles[("Consignor Settings", "outlet_warehouse_group")] = "Retail - TST"
 		self.assertEqual(names(), [self.wh, "South - TST"])
 		self.s.find("Warehouse", "South - TST")[0].disabled = 1
 		self.assertEqual(names(), [self.wh])
+
+	def test_desk_forms_refuse_other_warehouses_and_missing_stock(self):
+		self.s.add("Warehouse", name="Finished - TST", company="Test Company", is_group=0, disabled=0, lft=101, rgt=102)
+		def back(warehouse, qty=1, **values):
+			return Doc(self.s, consignor="artist@example.com", name="RET-1", status="Pending Approval", return_warehouse=warehouse,
+			           items=[D(product="SKU-1", qty=qty)], **values)
+		def save(doc):
+			doc._validate_items = lambda: None
+			doc.is_new = lambda: False
+			doc._validate_stock = lambda: self.returns.ConsignorReturn._validate_stock(doc)
+			self.returns.ConsignorReturn.validate(doc)
+		save(back(self.wh, 5))
+		with self.assertRaisesRegex(ValidationError, "not one of the stores"):
+			save(back("Finished - TST"))
+		with self.assertRaisesRegex(ValidationError, "only 0 at South.*Other stores have Stores: 5"):
+			save(back("South - TST"))
+		with self.assertRaisesRegex(ValidationError, "Choose the store"):
+			save(back(None))
+		rejected = back("South - TST", 9)
+		rejected.status = "Rejected"
+		save(rejected)
+		with self.assertRaisesRegex(ValidationError, "not one of the stores"):
+			self.drop.set_default_dropoff_warehouse(Doc(self.s, name="D-1", custom_target_warehouse="Finished - TST"))
+		self.drop.set_default_dropoff_warehouse(Doc(self.s, name="HIST-1", custom_target_warehouse="Finished - TST"))
+
+	def test_approval_checks_the_store_again(self):
+		adjustment = self.adjustment("South - TST")
+		with self.assertRaisesRegex(ValidationError, "only 0 at South"):
+			adjustment.submit()
+		self.assertEqual(self.product.qty_on_hand, 5)
 
 	def test_open_till_sales_count_as_gone(self):
 		self.s.add("POS Invoice", name="POS-1", docstatus=1)
@@ -2092,7 +2120,7 @@ class DropoffReturnTests(OfflineTest):
 
 	def test_missing_warehouse_and_wrong_owner_fail(self):
 		wh = self.consignment()
-		with self.assertRaisesRegex(ValidationError, "Receiving Warehouse"):
+		with self.assertRaisesRegex(ValidationError, "Receiving Store"):
 			self.drop.post_dropoff_stock(self.dropoff(None))
 		self.s.find("Consignor Product", "SKU-1")[0].email_id = "other@example.com"
 		with self.assertRaisesRegex(ValidationError, "does not belong"):
@@ -2142,7 +2170,7 @@ class DropoffReturnTests(OfflineTest):
 
 	def test_return_cannot_make_stock_negative(self):
 		wh = self.consignment(stock=1)
-		with self.assertRaisesRegex(ValidationError, "below zero"):
+		with self.assertRaisesRegex(ValidationError, "only 1 at Stores"):
 			self.adjustment(wh, qty=2).submit()
 
 	def test_approved_portal_return_creates_one_adjustment(self):

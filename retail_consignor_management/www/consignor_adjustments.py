@@ -10,6 +10,8 @@ from retail_consignor_management.stock import ACTIVITY_LABELS
 def get_context(context):
     consignor = require_consignor_user()
     apply_portal_context(context, consignor)
+    # /consignor-transfer shows the same page for transfers only.
+    context.transfer_page = frappe.local.request.path.rstrip("/").endswith("/consignor-transfer")
     context.products = []
     context.products_json = "[]"
     context.recent_adjustments = []
@@ -41,6 +43,7 @@ def get_context(context):
             filters={
                 "consignor": consignor,
                 "reference_doctype": "Consignor Product",
+                **({"entry_type": "Transfer"} if context.transfer_page else {}),
                 **({"name": context.focus_entry} if context.focus_entry else {}),
             },
             fields=["name", "posting_date", "entry_type", "qty", "qty_holding", "amount", "reference_name", "remarks", "creation", "outlet"],

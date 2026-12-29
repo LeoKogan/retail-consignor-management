@@ -144,6 +144,7 @@ website_route_rules = [
 	{"from_route": "/consignor-dropoff", "to_route": "consignor_dropoff"},
 	{"from_route": "/consignor-return", "to_route": "consignor_return"},
 	{"from_route": "/consignor-adjustments", "to_route": "consignor_adjustments"},
+	{"from_route": "/consignor-transfer", "to_route": "consignor_adjustments"},
 	{"from_route": "/consignor-ledger", "to_route": "consignor_ledger"},
 	{"from_route": "/consignor-payout", "to_route": "consignor_payout"},
 	{"from_route": "/consignor-sales", "to_route": "consignor_sales"},
@@ -154,7 +155,7 @@ website_route_rules = [
 
 # Portal website assets
 web_include_css = [
-	"/assets/retail_consignor_management/css/consignor_portal.css?v=7"
+	"/assets/retail_consignor_management/css/consignor_portal.css?v=8"
 ]
 web_include_js = [
 	"/assets/retail_consignor_management/js/consignor_portal.js?v=4"
@@ -197,7 +198,7 @@ doc_events = {
 
 doctype_js = {
 	"Consignor Dropoff": ["public/js/consignment_warehouse_default.js", "public/js/consignor_products_only.js"],
-	"Consignor Return": "public/js/consignor_products_only.js",
+	"Consignor Return": ["public/js/consignment_warehouse_default.js", "public/js/consignor_products_only.js"],
 	"Consignor Adjustment": ["public/js/consignment_warehouse_default.js", "public/js/consignor_products_only.js"],
 }
 

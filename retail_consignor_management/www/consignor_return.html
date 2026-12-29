@@ -31,10 +31,13 @@
   <summary><strong>+ New stock return</strong></summary>
   <form id="new-return" class="cx-order-body">
     <p class="cx-muted">Add one or more products, then submit the order for approval.</p>
-    {% set outlet_label = "Outlet the products leave" %}
+    {% set outlet_label = "Store we take the products from" %}
+    {% set outlet_help = "This store's stock goes down when the return is approved. Only products it has in stock are listed." %}
     {% include "templates/includes/outlet_select.html" %}
     {% set import_type = "Return" %}
     {% include "templates/includes/order_import.html" %}
+    <h4>Products to be returned</h4>
+    <p class="cx-muted cx-help">Choose each product and enter how many pieces go back to the consignor. The reason is optional, for example unsold or damaged.</p>
     <div class="cx-table-wrap"><table class="cx-table" id="return-lines">
       <thead><tr><th>Product</th><th style="width:110px">Qty</th><th>Reason</th><th style="width:70px"></th></tr></thead>
       <tbody></tbody>
@@ -42,8 +45,9 @@
     <p>
       <button type="button" class="cx-btn cx-btn-secondary" id="add-return-line">+ Add product</button>
     </p>
-    <label>Order remarks</label>
-    <textarea name="remarks" rows="2" placeholder="Optional remarks for this stock return"></textarea>
+    <label for="return-remarks">Notes</label>
+    <p class="cx-muted cx-help">Optional. The consignor sees these notes with the return.</p>
+    <textarea id="return-remarks" name="remarks" rows="2"></textarea>
     <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit stock return for approval</button></p>
   </form>
   </details>
@@ -67,7 +71,8 @@
     if(!el) return '<option value="">— none —</option>';
     var products=[];
     try { products=JSON.parse(el.textContent||"[]"); } catch(e) { products=[]; }
-    var opts='<option value="">— select product —</option>';
+    products=products.filter(cxInStock);
+    var opts='<option value="">'+cxFirstOption(products)+'</option>';
     products.forEach(function(p){
       var hold=cxHeld(p);
       var label=(p.product_sku||"")+" — "+(p.product_name||p.name)+" (hold "+hold+")";

@@ -63,15 +63,15 @@ def get_company_abbr(company=None):
 
 
 def get_allowed_warehouses(company=None):
-	"""Enabled, non-group warehouses of the company: those of the outlet group in Consignor
-	Settings, or listed there, or under a group named Retail, or all."""
+	"""The stores: enabled, non-group warehouses of the company in the outlet group of Consignor
+	Settings, or listed there, or under the group named Retail. Other warehouses never count."""
 	company = company or get_company(required=False)
 	if not company:
 		return []
 	rows = frappe.get_all(
 		"Warehouse",
 		filters={"company": company, "is_group": 0, "disabled": 0},
-		fields=["name", "warehouse_name", "warehouse_type"],
+		fields=["name"],
 		order_by="name asc",
 	)
 	group = _setting("outlet_warehouse_group")
@@ -91,9 +91,13 @@ def get_allowed_warehouses(company=None):
 		"Warehouse", {"warehouse_name": OUTLET_GROUP, "company": company, "is_group": 1, "disabled": 0}, "name"
 	)
 	inside = get_group_warehouses(retail) if retail else []
-	return [r.name for r in rows if r.name in inside] or [
-		r.name for r in rows if (r.warehouse_type or "") != "Transit"
-	]
+	return [r.name for r in rows if r.name in inside]
+
+
+def no_stores_message():
+	return _("There are no stores yet. Use Set Up Stores in the Store Outlets list, or add each store under the {0} group in the Warehouse tree.").format(
+		_setting("outlet_warehouse_group") or OUTLET_GROUP
+	)
 
 
 def get_group_warehouses(group):
@@ -217,12 +221,19 @@ def _is_editable(doc):
 	return doc.docstatus == 0 or getattr(doc, "_action", None) == "submit"
 
 
+def check_store(doc, fieldname, label):
+	"""Refuse a warehouse that isn't a store when the form is saved, not only on approval."""
+	if _is_editable(doc) and doc.get(fieldname) and posting_enabled() and not is_historical(doc):
+		_validate_warehouse(doc.get(fieldname), label, doc.name, get_company())
+
+
 def set_default_dropoff_warehouse(doc, method=None):
 	"""Hook: Consignor Dropoff before_validate. Prefill Receiving Warehouse for staff."""
 	if _is_editable(doc) and not doc.get("custom_target_warehouse"):
 		wh = get_default_store_warehouse()
 		if wh:
 			doc.custom_target_warehouse = wh
+	check_store(doc, "custom_target_warehouse", _("Receiving Store"))
 
 
 def set_default_adjustment_warehouse(doc, method=None):
@@ -231,6 +242,7 @@ def set_default_adjustment_warehouse(doc, method=None):
 		wh = get_default_store_warehouse()
 		if wh:
 			doc.custom_source_warehouse = wh
+	check_store(doc, "custom_source_warehouse", _("Return From Store"))
 
 
 # ---------------------------------------------------------------------------
@@ -666,12 +678,12 @@ def _validate_warehouse(wh, label, doc_name, company):
 	allowed = get_allowed_warehouses(company)
 	if not allowed:
 		frappe.throw(
-			_("Company {0} has no enabled consignment warehouse. Create a Warehouse or configure Consignor Settings.").format(company)
+			no_stores_message()
 		)
 	if wh not in allowed:
 		frappe.throw(
-			_("{0} {1} is not an enabled warehouse of company {2} allowed for consignment.").format(
-				label, wh, company
+			_("{0}: {1} is not one of the stores. Choose a warehouse under the {2} group.").format(
+				label, wh, _setting("outlet_warehouse_group") or OUTLET_GROUP
 			)
 		)
 	return wh
@@ -727,7 +739,7 @@ def _existing_submitted_stock_entry(dropoff_name):
 def build_stock_entry(doc):
 	"""Build (not insert) the Material Receipt for an approved drop-off."""
 	company = get_company()
-	warehouse = _validate_warehouse(doc.get("custom_target_warehouse"), "Receiving Warehouse", doc.name, company)
+	warehouse = _validate_warehouse(doc.get("custom_target_warehouse"), "Receiving Store", doc.name, company)
 	account = _require_clearing_account(company)
 
 	se = frappe.new_doc("Stock Entry")
@@ -844,7 +856,7 @@ def _existing_submitted_return_entry(adjustment_name):
 def build_return_stock_entry(doc):
 	"""Build (not insert) the Material Issue for an approved consignor return."""
 	company = get_company()
-	warehouse = _validate_warehouse(doc.get("custom_source_warehouse"), "Stock Return Warehouse", doc.name, company)
+	warehouse = _validate_warehouse(doc.get("custom_source_warehouse"), "Return From Store", doc.name, company)
 	account = _require_clearing_account(company)
 
 	se = frappe.new_doc("Stock Entry")
@@ -1089,7 +1101,7 @@ def _split_by_store(product, quantity, stores):
 	for row in rows:
 		store = stores.get((row.outlet_id or "").strip().lower())
 		if not store:
-			return None, _("{0} is not one of the outlets.").format(row.outlet_id)
+			return None, _("{0} is not one of the stores.").format(row.outlet_id)
 		held[store] = held.get(store, 0) + flt(row.quantity_in_stock)
 	if min(held.values()) < 0:
 		return None, _("A store has a negative quantity.")

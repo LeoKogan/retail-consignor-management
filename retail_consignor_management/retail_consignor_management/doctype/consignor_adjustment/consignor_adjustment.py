@@ -3,6 +3,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint
 
+from retail_consignor_management.consignment_dropoff import posting_enabled
+from retail_consignor_management.outlets import check_available
 from retail_consignor_management.stock import (
 	adjust_product_stock,
 	create_ledger_entry,
@@ -25,6 +27,11 @@ class ConsignorAdjustment(Document):
 			self.status = "Prepared"
 
 	def before_submit(self):
+		if posting_enabled() and not is_historical(self):
+			wanted = {}
+			for row in self.products or []:
+				wanted[row.product_name] = wanted.get(row.product_name, 0) + cint(row.quantity)
+			check_available(wanted, self.get("custom_source_warehouse"))
 		self.workflow_state = "Approved"
 		self.status = "Approved"
 

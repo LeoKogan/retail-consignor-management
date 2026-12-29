@@ -45,7 +45,7 @@
    "label": "Outlets",
    "fieldtype": "Table",
    "options": "Consignor Settings Warehouse",
-   "description": "Used when there is no Outlet Warehouse Group. The stores that hold consignment products. If both are empty, the warehouses under a group named Retail are the outlets, or every enabled warehouse of the company when there is no such group.",
+   "description": "Used when there is no Outlet Warehouse Group. The stores that hold consignment products. If both are empty, the warehouses under the group named Retail are the outlets.",
    "depends_on": "eval:!doc.outlet_warehouse_group"
   },
   {
@@ -213,6 +213,6 @@
   "minimum_payout_amount",
   "auto_payout_threshold"
  ],
- "modified": "2026-12-29 01:00:00.000000",
+ "modified": "2026-12-29 17:00:00.000000",
  "icon": "fa fa-cog"
 }

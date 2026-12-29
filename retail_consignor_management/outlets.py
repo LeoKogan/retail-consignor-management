@@ -14,6 +14,7 @@ from retail_consignor_management.consignment_dropoff import (
 	get_allowed_warehouses,
 	get_company,
 	get_default_store_warehouse,
+	no_stores_message,
 	posting_enabled,
 	resolve_item_code,
 )
@@ -35,6 +36,7 @@ def add_outlets(context):
 	"""The outlets to choose from, with the one that fits this person."""
 	context.outlets = get_outlets()
 	context.default_outlet = _get_default(context.outlets)
+	context.no_stores = no_stores_message() if posting_enabled() and not context.outlets else None
 
 
 def _get_default(outlets):
@@ -46,12 +48,14 @@ def choose_outlet(outlet=None):
 	"""The outlet of a new entry, or None where outlets are not used."""
 	outlets = get_outlets()
 	if not outlets:
+		if posting_enabled():
+			frappe.throw(no_stores_message())
 		return None
 	outlet = outlet or _get_default(outlets)
 	if not outlet:
-		frappe.throw(_("Choose the outlet."))
+		frappe.throw(_("Choose the store."))
 	if outlet not in [o.name for o in outlets]:
-		frappe.throw(_("{0} is not one of the outlets.").format(outlet))
+		frappe.throw(_("{0} is not one of the stores.").format(outlet))
 	return outlet
 
 
@@ -125,13 +129,17 @@ def check_available(quantities, outlet):
 	for product, wanted in quantities.items():
 		held = holdings[product].get(outlet, 0)
 		if wanted > held:
-			frappe.throw(_("{0}: only {1} at {2}, so {3} can't be taken out.").format(product, held, get_label(outlet), wanted))
+			message = _("{0}: only {1} at {2}, so {3} can't be taken out.").format(product, held, get_label(outlet), wanted)
+			elsewhere = [f"{get_label(wh)}: {qty}" for wh, qty in sorted(holdings[product].items()) if wh != outlet and qty > 0]
+			if elsewhere:
+				message += " " + _("Other stores have {0}.").format(", ".join(elsewhere))
+			frappe.throw(message)
 
 
 def transfer(quantities, source, target, notes=None):
 	"""Move {product: quantity} from one outlet to another. The consignor's total stays the same."""
 	if source == target:
-		frappe.throw(_("Choose two different outlets."))
+		frappe.throw(_("Choose two different stores."))
 	check_available(quantities, source)
 	company = get_company()
 	entry = frappe.new_doc("Stock Entry")
