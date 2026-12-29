@@ -74,6 +74,8 @@ fixtures = [
                 "in",
                 [
                     "Item-product_id",
+                    "Item-consignor_products_section",
+                    "Item-consignor_products_html",
                     "Consignor Product-item",
                     "Consignor Product-product_id",
                     "Consignor Dropoff-custom_target_warehouse",
