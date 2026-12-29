@@ -162,7 +162,8 @@
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "shopping-bag"
   },
   {
    "added": 0,
@@ -177,7 +178,8 @@
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "file-text"
   },
   {
    "added": 0,
@@ -192,7 +194,8 @@
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "book-open"
   },
   {
    "added": 0,
@@ -207,7 +210,8 @@
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "coins"
   },
   {
    "added": 0,
@@ -222,7 +226,8 @@
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "banknote"
   },
   {
    "added": 0,
@@ -237,7 +242,8 @@
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "wallet"
   },
   {
    "added": 0,
@@ -267,7 +273,8 @@
    "link_type": "Report",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "trending-up"
   },
   {
    "added": 0,
@@ -282,7 +289,8 @@
    "link_type": "Report",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "chart-column"
   },
   {
    "added": 0,
@@ -297,7 +305,8 @@
    "link_type": "Report",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "boxes"
   },
   {
    "added": 0,
@@ -312,7 +321,8 @@
    "link_type": "Report",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "funnel"
   },
   {
    "added": 0,
@@ -342,7 +352,8 @@
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "settings"
   },
   {
    "added": 0,
@@ -357,7 +368,8 @@
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "icon": "tag"
   },
   {
    "added": 0,
@@ -373,10 +385,10 @@
    "open_in_new_tab": 0,
    "show_arrow": 0,
    "type": "Link",
-   "icon": "list"
+   "icon": "layers"
   }
  ],
- "modified": "2026-12-29 19:30:00",
+ "modified": "2026-12-29 22:10:00",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignment",

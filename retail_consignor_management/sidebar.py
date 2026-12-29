@@ -14,7 +14,7 @@ adds or reorders later still come through.
 
 This module keeps a collapsible "Consignors" section, listing every top-level Consignor
 DocType, in the SITE layer of the Selling, Stock and Buying sidebars. It runs from
-`after_migrate` (see consignor/install.py), is idempotent, and only writes when something is
+`after_migrate` (see retail_consignor_management/install.py), is idempotent, and only writes when something is
 missing or out of date. It never removes anything the site or a user arranged.
 
 DocTypes are discovered at migrate time, so this works whether the Consignor DocTypes are
@@ -88,30 +88,82 @@ def _section_bounds(items: list[dict]) -> tuple[int, int] | None:
 	return None
 
 
-def _desired_arrangement(current: list[dict], doctypes: list[str]) -> list[dict] | None:
+STOCK_TOP_LEVEL_LINKS = (
+	{
+		"after_link_to": "Item",
+		"row": {
+			"type": "Link",
+			"label": "Consignor Product",
+			"link_type": "DocType",
+			"link_to": "Consignor Product",
+			"icon": "tag",
+			"child": 0,
+			"indent": 0,
+			"collapsible": 1,
+			"keep_closed": 0,
+			"added": 1,
+		},
+	},
+)
+
+
+def _insert_stock_top_level_links(items: list[dict]) -> tuple[list[dict], bool]:
+	"""Ensure Consignor Product sits as a top-level menu item under Stock, right after Item."""
+	updated = list(items)
+	changed = False
+	for spec in STOCK_TOP_LEVEL_LINKS:
+		row = spec["row"]
+		already = any(
+			not it.get("child")
+			and it.get("link_type") == "DocType"
+			and it.get("link_to") == row["link_to"]
+			for it in updated
+		)
+		if already:
+			continue
+		insert_at = next(
+			(
+				i + 1
+				for i, it in enumerate(updated)
+				if not it.get("child") and it.get("link_to") == spec["after_link_to"]
+			),
+			len(updated),
+		)
+		updated.insert(insert_at, dict(row))
+		changed = True
+	return updated, changed
+
+
+def _desired_arrangement(current: list[dict], doctypes: list[str], sidebar: str | None = None) -> list[dict] | None:
 	"""Return the arrangement with an up-to-date Consignors section, or None if nothing changes.
 
 	Existing rows are kept exactly as they are (including `added` flags), so the site's other
-	customizations are preserved. Only the Consignors section and its links are added.
+	customizations are preserved. Only the Consignors section and its links (plus top-level
+	Consignor Product under Stock) are added.
 	"""
+	base = list(current)
+	changed = False
+	if sidebar == "Stock":
+		base, changed = _insert_stock_top_level_links(base)
+
 	wanted = [_link_row(dt) for dt in doctypes]
-	bounds = _section_bounds(current)
+	bounds = _section_bounds(base)
 
 	if bounds is None:
 		# Append after everything, like a new section at the bottom of the sidebar.
-		return [*current, _section_row(), *wanted]
+		return [*base, _section_row(), *wanted]
 
 	start, end = bounds
 	present = {
 		item.get("link_to")
-		for item in current[start + 1 : end]
+		for item in base[start + 1 : end]
 		if item.get("link_type") == "DocType"
 	}
 	missing = [row for row in wanted if row["link_to"] not in present]
 	if not missing:
-		return None
+		return base if changed else None
 	# Add only the DocTypes that are not listed yet, at the end of the section.
-	return [*current[:end], *missing, *current[end:]]
+	return [*base[:end], *missing, *base[end:]]
 
 
 def sync_consignor_sidebar_sections() -> dict:
@@ -141,7 +193,7 @@ def sync_consignor_sidebar_sections() -> dict:
 		address = SidebarAddress.of(sidebar=sidebar)
 		# The site layer as it stands (base + site layer), hidden rows included.
 		current = arrangement_of(address, None)
-		desired = _desired_arrangement(current, doctypes)
+		desired = _desired_arrangement(current, doctypes, sidebar=sidebar)
 		if desired is None:
 			result["sidebars"][sidebar] = "unchanged"
 			continue
