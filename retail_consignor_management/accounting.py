@@ -7,6 +7,8 @@ With stock posting on, a sale already books the consignor's share as cost, and t
 Consignment Stock Clearing account:
     payout: clearing account to bank or cash
     rent:   clearing account to cost, so the cost goes down
+Store credit: the Retail Store app moves the credit with its bonus out of the same account, and the bonus is
+then moved to cost, because the store pays it.
 With stock posting off, a sale books no cost. The payout is the cost, and it is already lower by the rent:
     payout: cost to bank or cash
     rent:   no entry
@@ -18,6 +20,7 @@ from frappe.utils import cint, flt
 
 from retail_consignor_management.consignment_dropoff import _require_clearing_account, get_company, posting_enabled
 from retail_consignor_management.stock import is_historical
+from retail_consignor_management.store_credit import get_money_part
 
 SETTINGS = "Consignor Settings"
 
@@ -51,21 +54,21 @@ def get_payout_debit_account(company):
 
 
 def record_payout(payout):
-	"""A payout in money. Store credit gets its entry from the Retail Store app, against the same account."""
+	"""The money part and the bonus. The store credit itself gets its entry from the Retail Store app, against the same account."""
 	if not is_recorded(payout):
 		return
 	company = get_company()
-	debit = get_payout_debit_account(company)
-	if payout.payout_as_store_credit:
+	debit, money, bonus = get_payout_debit_account(company), get_money_part(payout), flt(payout.store_credit_bonus, 2)
+	lines = []
+	if money > 0:
+		lines.append((debit, get_paid_from_account(company, payout.payment_method), money))
+	if bonus > 0:
 		# The store credit entry took the bonus from the debit account too, but the bonus is the store's cost.
-		cost, amount = get_cost_account(company), flt(payout.store_credit_bonus, 2)
-		entry = _post(company, cost, debit, amount, payout.payout_date, _("Store credit bonus of consignor payout {0}").format(payout.name)) if cost != debit else None
-	else:
-		entry = _post(
-			company, debit, get_paid_from_account(company, payout.payment_method), payout.payout_amount, payout.payout_date,
-			_("Consignor payout {0} to {1}").format(payout.name, payout.consignor),
-		)
-	_link(payout, entry)
+		cost = get_cost_account(company)
+		if cost != debit:
+			lines.append((cost, debit, bonus))
+	remark = _("Consignor payout {0} to {1}") if money > 0 else _("Store credit bonus of consignor payout {0} to {1}")
+	_link(payout, _post_lines(company, lines, payout.payout_date, remark.format(payout.name, payout.consignor)))
 
 
 def record_fee(fee):
@@ -93,10 +96,18 @@ def cancel_entry(doc):
 
 
 def _post(company, debit, credit, amount, date, remark):
-	amount = flt(amount, 2)
-	if amount <= 0:
+	return _post_lines(company, [(debit, credit, flt(amount, 2))], date, remark)
+
+
+def _post_lines(company, lines, date, remark):
+	"""One Journal Entry for (debit account, credit account, amount) lines, so that one cancellation undoes all."""
+	accounts, cost_center = [], frappe.db.get_value("Company", company, "cost_center")
+	for debit, credit, amount in lines:
+		if amount > 0:
+			accounts.append({"account": debit, "debit_in_account_currency": amount, "cost_center": cost_center})
+			accounts.append({"account": credit, "credit_in_account_currency": amount, "cost_center": cost_center})
+	if not accounts:
 		return None
-	cost_center = frappe.db.get_value("Company", company, "cost_center")
 	entry = frappe.get_doc(
 		{
 			"doctype": "Journal Entry",
@@ -104,10 +115,7 @@ def _post(company, debit, credit, amount, date, remark):
 			"company": company,
 			"posting_date": date,
 			"user_remark": remark,
-			"accounts": [
-				{"account": debit, "debit_in_account_currency": amount, "cost_center": cost_center},
-				{"account": credit, "credit_in_account_currency": amount, "cost_center": cost_center},
-			],
+			"accounts": accounts,
 		}
 	)
 	entry.flags.ignore_permissions = True

@@ -4,6 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import flt
 
 from retail_consignor_management.contract import make_private
 from retail_consignor_management.locations import validate_locations
@@ -16,7 +17,7 @@ from retail_consignor_management.validation import normalize_province, validate_
 # balance, store credit, rate and contract, is for managers.
 CONSIGNOR_FIELDS = {
 	"first_name", "last_name", "company_name", "mobile_number", "phone_number", "instagram", "website",
-	"address", "city", "province", "postal_code", "brand_description", "payment_method", "e_transfer_email",
+	"address", "city", "province", "postal_code", "brand_description", "payment_method", "store_credit_percent", "e_transfer_email",
 	"bank_institution_number", "bank_transit_number", "bank_account_number", "gst", "gst_number",
 }
 
@@ -28,6 +29,10 @@ class StoreConsignor(Document):
 	def validate(self):
 		if self.payment_method == "CASH":  # as the old system wrote it
 			self.payment_method = "Cash"
+		if self.payment_method == "Store Credit":
+			self.store_credit_percent = 0  # all of it already
+		if not 0 <= flt(self.store_credit_percent) <= 100:
+			frappe.throw(_("Take as Store Credit (%) must be between 0 and 100."))
 		check_manager_fields(self)
 		validate_document(self)
 		set_balance_field(self)

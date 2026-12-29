@@ -12,33 +12,34 @@ from retail_consignor_management.retail_consignor_management.doctype.consignor_f
     get_fees_since_last_payout,
 )
 from retail_consignor_management.stock import create_ledger_entry
-from retail_consignor_management.store_credit import add_payout, take_back_payout
+from retail_consignor_management.store_credit import (
+    add_payout,
+    get_credit_part,
+    get_money_part,
+    get_split,
+    set_choice,
+    take_back_payout,
+)
 
 
 class ConsignorPayout(Document):
     def validate(self):
-        if self.payment_method == "Store Credit":
-            self.payout_as_store_credit = 1  # or the balance would go down without any credit
+        set_choice(self)
         self.calculate_store_credit()
-        if self.payout_as_store_credit:
-            self.payment_method = "Store Credit"
         self.fees_deducted = get_fees_since_last_payout(self.consignor, self.name)
         self.amount_before_fees = flt(flt(self.payout_amount) + self.fees_deducted, 2)
 
     def calculate_store_credit(self):
         """Calculate store credit bonus if applicable."""
-        if not self.payout_as_store_credit:
-            self.store_credit_bonus = 0
-            self.total_credit_applied = 0
-            return
-
         settings = frappe.get_single("Consignor Settings")
-        if not settings.enable_store_credit:
+        if self.store_credit_percent and not settings.enable_store_credit:
             frappe.throw(_("Store credit payouts are not enabled in Consignor Settings"))
 
-        bonus_percent = flt(settings.store_credit_bonus_percent)
-        self.store_credit_bonus = flt(flt(self.payout_amount) * bonus_percent / 100, 2)
-        self.total_credit_applied = flt(self.payout_amount) + self.store_credit_bonus
+        self.store_credit_amount, self.store_credit_bonus = get_split(
+            self.payout_amount, self.store_credit_percent, settings.store_credit_bonus_percent
+        )
+        self.money_amount = get_money_part(self)
+        self.total_credit_applied = flt(self.store_credit_amount + self.store_credit_bonus, 2)
 
     def on_submit(self):
         """Process the payout and update consignor balance."""
@@ -55,7 +56,7 @@ class ConsignorPayout(Document):
 
         frappe.db.set_value("Store Consignor", self.consignor, "account_balance", new_balance)
 
-        if self.payout_as_store_credit:
+        if get_credit_part(self) > 0:
             add_payout(self)
 
         # Create ledger entry
@@ -66,20 +67,23 @@ class ConsignorPayout(Document):
         frappe.db.set_value("Consignor Payout", self.name, "status", "Paid")
 
     def create_ledger_entry(self, cancelled=False):
-        """Record the payout, or its cancellation, in the consignor's ledger."""
-        remarks = f"Payout via {self.payment_method}"
-        if self.payout_as_store_credit:
-            remarks += f" (includes ${flt(self.store_credit_bonus):.2f} bonus)"
-        amount = flt(self.payout_amount)
-        create_ledger_entry(
-            consignor=self.consignor,
-            entry_type="Store Credit" if self.payout_as_store_credit else "Payout",
-            amount=amount if cancelled else -amount,
-            reference_doctype=self.doctype,
-            reference_name=self.name,
-            remarks=f"Cancelled: {remarks}" if cancelled else remarks,
-            posting_date=None if cancelled else self.payout_date,
-        )
+        """Record the payout, or its cancellation, in the consignor's ledger. Each part has its own line."""
+        credit, money = get_credit_part(self), get_money_part(self)
+        parts = []
+        if money or not credit:
+            parts.append(("Payout", money, f"Payout via {self.payment_method}"))
+        if credit:
+            parts.append(("Store Credit", credit, f"Payout via Store Credit (plus ${flt(self.store_credit_bonus):.2f} bonus)"))
+        for entry_type, amount, remarks in parts:
+            create_ledger_entry(
+                consignor=self.consignor,
+                entry_type=entry_type,
+                amount=amount if cancelled else -amount,
+                reference_doctype=self.doctype,
+                reference_name=self.name,
+                remarks=f"Cancelled: {remarks}" if cancelled else remarks,
+                posting_date=None if cancelled else self.payout_date,
+            )
 
     def on_cancel(self):
         """Reverse the payout."""
@@ -89,7 +93,7 @@ class ConsignorPayout(Document):
         new_balance = flt(consignor.account_balance) + flt(self.payout_amount)
         frappe.db.set_value("Store Consignor", self.consignor, "account_balance", new_balance)
 
-        if self.payout_as_store_credit:
+        if get_credit_part(self) > 0:
             take_back_payout(self)
 
         self.create_ledger_entry(cancelled=True)
@@ -126,6 +130,7 @@ def _rows(names, kind):
         filters={"name": ["in", names]},
         fields=[
             "name", "consignor_name", "payout_date", "payment_method", "payout_amount",
+            "payout_as_store_credit", "store_credit_amount",
             "etransfer_email", "bank_institution", "bank_transit", "bank_account",
         ],
         order_by="consignor_name asc",
@@ -137,9 +142,11 @@ def _rows(names, kind):
         frappe.throw(
             "These ticked rows are not {0} and were not included: {1}".format(wanted, ", ".join(wrong))
         )
-    zero = [r.consignor_name for r in rows if float(r.payout_amount or 0) <= 0]
+    for r in rows:
+        r.money = get_money_part(r)  # store credit never goes to the bank
+    zero = [r.consignor_name for r in rows if r.money <= 0]
     if zero:
-        frappe.throw("These ticked rows have no payout amount: " + ", ".join(zero))
+        frappe.throw("These ticked rows have no money to pay: " + ", ".join(zero))
     return rows
 
 
@@ -155,7 +162,7 @@ def _xlsx(rows):
         payout_month = frappe.utils.formatdate(r.payout_date, "MMMM YYYY") if r.payout_date else ""
         data.append([
             "C",
-            round(float(r.payout_amount), 2),
+            round(r.money, 2),
             name,
             "X{0}{1:03d}".format(frappe.utils.now_datetime().strftime("%y-%m"), i),
             "",
@@ -213,7 +220,7 @@ def _eft(rows):
     lines = [header["record_a"], header["record_y"]]
     total_cents = 0
     for i, r in enumerate(rows, start=1):
-        cents = int(round(float(r.payout_amount) * 100))
+        cents = int(round(r.money * 100))
         total_cents += cents
         name = (r.consignor_name or "")[:30]
         ref = "X{0}{1:03d}".format(frappe.utils.now_datetime().strftime("%y-%m"), i)

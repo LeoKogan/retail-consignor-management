@@ -1097,9 +1097,9 @@ class StoreCreditTests(OfflineTest):
 		patcher.start()
 		self.addCleanup(patcher.stop)
 
-	def payout(self, amount=30):
+	def payout(self, amount=30, method="Store Credit", **values):
 		doc = self.s.add("Consignor Payout", consignor="CONS-1", payout_amount=amount,
-		                 payment_method="Store Credit", payout_date="2026-12-01")
+		                 payment_method=method, payout_date="2026-12-01", **values)
 		P = self.payouts.ConsignorPayout
 		for method in ("calculate_store_credit", "create_ledger_entry"):
 			object.__setattr__(doc, method, types.MethodType(getattr(P, method), doc))
@@ -1127,6 +1127,70 @@ class StoreCreditTests(OfflineTest):
 		self.assertEqual(self.consignor.store_credit, 23)
 		with self.assertRaisesRegex(ValidationError, "Not enough"):
 			self.payouts.ConsignorPayout.on_cancel(doc)
+
+	def ledger(self):
+		return [(e.entry_type, e.amount) for e in self.s.find("Consignor Ledger Entry")]
+
+	def test_only_the_store_credit_part_gets_the_bonus(self):
+		doc = self.payout(33.33, "e-Transfer", store_credit_percent=40)
+		self.assertEqual((doc.payment_method, doc.payout_as_store_credit), ("e-Transfer", 0))
+		self.assertEqual((doc.store_credit_amount, doc.money_amount, doc.store_credit_bonus), (13.33, 20, 1.33))
+		self.assertEqual((self.consignor.store_credit, round(self.consignor.account_balance, 2)), (14.66, 66.67))
+		self.assertEqual(self.ledger(), [("Payout", -20), ("Store Credit", -13.33)])
+		self.payouts.ConsignorPayout.on_cancel(doc)
+		self.assertEqual((round(self.consignor.store_credit, 2), round(self.consignor.account_balance, 2)), (0, 100))
+		self.assertEqual(self.ledger()[2:], [("Payout", 20), ("Store Credit", 13.33)])
+
+	def test_split_payout_cannot_be_cancelled_after_the_credit_is_spent(self):
+		doc = self.payout(50, "Cash", store_credit_percent=50)
+		sys.modules["retail_store"].store_credit.add_credit(self.consignor.customer, -10)
+		with self.assertRaisesRegex(ValidationError, "Not enough"):
+			self.payouts.ConsignorPayout.on_cancel(doc)
+
+	def test_store_credit_choice(self):
+		def choice(**values):
+			doc = Doc(self.s, **{"payment_method": "Cheque", "payout_as_store_credit": 0, **values})
+			self.credit.set_choice(doc)
+			return doc.payment_method, doc.store_credit_percent, doc.payout_as_store_credit
+		self.assertEqual(choice(), ("Cheque", 0, 0))
+		self.assertEqual(choice(store_credit_percent=25), ("Cheque", 25, 0))
+		for every in ({"store_credit_percent": 100}, {"payout_as_store_credit": 1}, {"payment_method": "Store Credit"}):
+			self.assertEqual(choice(**every), ("Store Credit", 100, 1))
+		for wrong in ({"store_credit_percent": 101}, {"store_credit_percent": -1},
+		              {"payment_method": "Store Credit", "store_credit_percent": 40}):
+			with self.assertRaises(ValidationError):
+				choice(**wrong)
+
+	def test_split_needs_store_credit_payouts_turned_on(self):
+		self.f.get_single = lambda dt: D(enable_store_credit=0, store_credit_bonus_percent=10)
+		with self.assertRaisesRegex(ValidationError, "not enabled"):
+			self.payout(30, "Cash", store_credit_percent=50)
+		self.payout(30, "Cash")
+
+	def test_bank_files_hold_only_the_money(self):
+		self.s.add("Consignor Payout", name="A", consignor_name="Ash", payment_method="e-Transfer", payout_amount=100,
+		           payout_as_store_credit=0, store_credit_amount=40)
+		self.s.add("Consignor Payout", name="B", consignor_name="Birch", payment_method="e-Transfer", payout_amount=70)  # from before
+		self.assertEqual([r.money for r in self.payouts._rows(["A", "B"], "etransfer")], [60, 70])
+
+	def test_batch_uses_the_consignors_own_part(self):
+		batch = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_batch_payout.consignor_batch_payout"
+		)
+		self.s.singles[("Consignor Settings", "enable_store_credit")] = 1
+		self.consignor.update(payment_method="EFT", store_credit_percent=40)
+		doc = Doc(self.s, consignors=[
+			D(consignor="CONS-1", payout_amount=100),
+			D(consignor="CONS-1", payout_amount=50, payment_method="Cash"),
+			D(consignor="CONS-1", payout_amount=10, payment_method="Store Credit"),
+		])
+		batch.ConsignorBatchPayout.set_payment_methods(doc)
+		batch.ConsignorBatchPayout.calculate_totals(doc)
+		self.assertEqual([(r.payment_method, r.store_credit_percent) for r in doc.consignors],
+		                 [("Direct Deposit", 40), ("Cash", 0), ("Store Credit", 100)])
+		self.assertEqual((doc.total_cash_payout, doc.total_store_credit, doc.total_bonus_amount, doc.total_payout_amount), (110, 50, 5, 160))
+		self.s.singles[("Consignor Settings", "enable_store_credit")] = 0
+		self.assertEqual(batch.get_own_choice("CONS-1").store_credit_percent, 0)
 
 	def test_customer_with_the_same_email_is_used_unless_it_is_shared(self):
 		self.s.add("Customer", name="Fern K", email_id="fern@example.com", disabled=0)
@@ -1509,6 +1573,19 @@ class AccountingTests(OfflineTest):
 	def test_only_the_bonus_is_added_for_store_credit(self):
 		self.accounting.record_payout(self.payout("Store Credit", payout_as_store_credit=1, store_credit_bonus=8))
 		self.assertEqual(self.entries(), [("Cost", "Clearing", 8, 1)])
+
+	def test_split_payout_has_one_entry_for_the_money_and_the_bonus(self):
+		split = {"store_credit_amount": 30, "store_credit_bonus": 3}
+		payout = self.payout(**split)
+		self.accounting.record_payout(payout)
+		entry = self.s.find("Journal Entry")[0]
+		self.assertEqual([(a.account, a.get("debit_in_account_currency"), a.get("credit_in_account_currency")) for a in entry.accounts],
+		                 [("Clearing", 50, None), ("Bank", None, 50), ("Cost", 3, None), ("Clearing", None, 3)])
+		self.accounting.cancel_entry(payout)
+		self.assertEqual(entry.docstatus, 2)
+		self.set(enable_stock_posting=0)
+		self.accounting.record_payout(self.payout("Cash", **split))
+		self.assertEqual(self.entries()[1:], [("Cost", "Till", 50, 1)])
 
 	def test_nothing_is_recorded_when_off_or_for_old_documents(self):
 		self.accounting.record_payout(self.payout(name="HIST-PAY-1"))

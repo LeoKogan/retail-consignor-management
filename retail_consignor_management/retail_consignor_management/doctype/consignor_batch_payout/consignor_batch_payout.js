@@ -35,6 +35,7 @@ frappe.ui.form.on('Consignor Batch Payout', {
 						row.payout_amount = c.payout_amount;
 						row.payment_method = c.payment_method;
 						row.payout_as_store_credit = c.payout_as_store_credit;
+						row.store_credit_percent = c.store_credit_percent;
 					});
 					frm.refresh_field('consignors');
 					frappe.msgprint(__('Found {0} eligible consignors', [r.message.length]));
@@ -57,7 +58,12 @@ frappe.ui.form.on('Consignor Batch Payout Item', {
 
 	payment_method: function(frm, cdt, cdn) {
 		let row = locals[cdt][cdn];
-		row.payout_as_store_credit = row.payment_method === 'Store Credit' ? 1 : 0;
+		if (row.payment_method === 'Store Credit') {
+			row.store_credit_percent = 100;
+		} else if (row.store_credit_percent === 100) {
+			row.store_credit_percent = 0;
+		}
+		row.payout_as_store_credit = row.store_credit_percent === 100 ? 1 : 0;
 		frm.refresh_field('consignors');
 	},
 
@@ -65,11 +71,24 @@ frappe.ui.form.on('Consignor Batch Payout Item', {
 		let row = locals[cdt][cdn];
 		if (row.payout_as_store_credit) {
 			row.payment_method = 'Store Credit';
+			row.store_credit_percent = 100;
+		} else if (row.payment_method === 'Store Credit') {
+			row.payment_method = '';
+			row.store_credit_percent = 0;
+		}
+		frm.refresh_field('consignors');
+		frm.trigger('calculate_totals');
+	},
+
+	store_credit_percent: function(frm, cdt, cdn) {
+		let row = locals[cdt][cdn];
+		row.payout_as_store_credit = row.store_credit_percent === 100 ? 1 : 0;
+		if (row.payout_as_store_credit) {
+			row.payment_method = 'Store Credit';
 		} else if (row.payment_method === 'Store Credit') {
 			row.payment_method = '';
 		}
 		frm.refresh_field('consignors');
-		frm.trigger('calculate_totals');
 	},
 
 	consignors_remove: function(frm) {

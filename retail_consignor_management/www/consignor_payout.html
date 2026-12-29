@@ -20,7 +20,11 @@
         <td>{{ p.name | e }}</td>
         <td class="cx-nowrap">{{ p.payout_date or "—" }}</td>
         <td><span class="cx-badge {% if p.docstatus == 2 %}cx-badge-rejected{% elif p.status == 'Paid' %}cx-badge-approved{% else %}cx-badge-pending{% endif %}">{{ "Cancelled" if p.docstatus == 2 else (p.status or "Pending") }}</span></td>
-        <td>{{ (p.payment_method or "—") | e }}{% if p.payment_method == "Cheque" and p.cheque_number %} {{ p.cheque_number | e }}{% endif %}</td>
+        <td>{{ (p.payment_method or "—") | e }}{% if p.payment_method == "Cheque" and p.cheque_number %} {{ p.cheque_number | e }}{% endif %}
+        {%- if p.total_credit_applied %}
+          {%- if p.money > 0 %} ${{ "{:,.2f}".format(p.money) }}{% endif %}
+          <div class="cx-muted">{% if p.money > 0 %}and store credit {% endif %}${{ "{:,.2f}".format(p.total_credit_applied) }}{% if p.store_credit_bonus %}, with a ${{ "{:,.2f}".format(p.store_credit_bonus) }} bonus{% endif %}</div>
+        {%- endif %}</td>
         <td class="cx-num">${{ "{:,.2f}".format((p.amount_before_fees if p.fees_deducted else p.payout_amount) or 0) }}</td>
         <td class="cx-num">{% if p.fees_deducted %}{{ "-" if p.fees_deducted < 0 else "" }}${{ "{:,.2f}".format(p.fees_deducted | abs) }}{% else %}—{% endif %}</td>
         <td class="cx-num">${{ "{:,.2f}".format(p.payout_amount or 0) }}</td>
