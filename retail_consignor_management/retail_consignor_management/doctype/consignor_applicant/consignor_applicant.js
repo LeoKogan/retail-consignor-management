@@ -1,6 +1,9 @@
 // Copyright (c) 2025, Nardo and contributors
 // For license information, please see license.txt
 frappe.ui.form.on("Consignor Applicant", {
+    setup: function(frm) {
+        if (frappe.user.has_role(["System Manager", "Consignor Manager"])) set_location_query(frm);
+    },
     refresh: function(frm) {
         if (frm.doc.instagram && frm.doc.instagram.trim() !== "") {
             const raw = frm.doc.instagram.trim().replace(/^@/, "");
@@ -97,4 +100,12 @@ function show_contract_signing(frm) {
             }
         },
     });
+}
+
+function set_location_query(frm) {
+	// Only the stores. Other warehouses are refused when the document is saved.
+	frappe.call({
+		method: "retail_consignor_management.locations.get_location_warehouses",
+		callback: (r) => frm.set_query("locations", () => ({ filters: { name: ["in", r.message || []] } })),
+	});
 }

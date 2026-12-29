@@ -1179,7 +1179,7 @@ class StoreConsignorFieldTests(OfflineTest):
 class RentTests(OfflineTest):
 	"""Today is 2027-02-01."""
 
-	SETTINGS = dict(charge_rent=1, rent_per_location=25, rent_locations=2, rent_trial_days=90, rent_period_months=3, rent_gst_percent=0)
+	SETTINGS = dict(charge_rent=1, rent_per_location=25, rent_trial_days=90, rent_period_months=3, rent_gst_percent=0)
 
 	def setUp(self):
 		super().setUp()
@@ -1220,7 +1220,7 @@ class RentTests(OfflineTest):
 
 	def add(self, name="CONS-1", **values):
 		return self.s.add("Store Consignor", **{"name": name, "brand_name": name, "enabled": 1, "account_balance": 0,
-		                  "contract_start_date": "2026-11-03", **values})
+		                  "contract_start_date": "2026-11-03", "locations": [D(location="West"), D(location="South")], **values})
 
 	def charges(self):
 		return [(f.consignor, str(f.period_start), str(f.period_end), f.total_amount) for f in self.s.find("Consignor Fee")]
@@ -1235,9 +1235,9 @@ class RentTests(OfflineTest):
 		self.rent.set_starting_values()
 		self.assertEqual(self.s.singles, {})  # or Frappe would stop using the other defaults
 		self.s.singles[("Consignor Settings", "company")] = "C"
-		self.s.singles[("Consignor Settings", "rent_locations")] = 0
+		self.s.singles[("Consignor Settings", "rent_per_location")] = 0
 		self.rent.set_starting_values()
-		self.assertEqual(self.s.singles[("Consignor Settings", "rent_locations")], 0)
+		self.assertEqual(self.s.singles[("Consignor Settings", "rent_per_location")], 0)
 		self.assertEqual(self.s.singles[("Consignor Settings", "rent_period_months")], 1)
 		self.assertNotIn(("Consignor Settings", "charge_rent"), self.s.singles)
 
@@ -1337,7 +1337,10 @@ class RentTests(OfflineTest):
 		self.settings.charge_rent = 0
 		consignor = self.add()
 		self.add("CONS-2", rent_plan="No rent")
+		self.add("CONS-3", locations=[])
 		rows = self.rent.preview_rent()
+		self.assertEqual([r["consignor"] for r in rows if r.get("missing_locations")], ["CONS-3"])
+		rows = [r for r in rows if not r.get("missing_locations")]
 		self.assertEqual([(r["consignor"], r["date"], r["total"]) for r in rows], [("CONS-1", "2027-02-01", 150)])
 		self.assertIsNone(consignor.rent_next_date)
 		self.f.user_roles = ["Store Manager"]
@@ -1410,9 +1413,98 @@ class RentTests(OfflineTest):
 			get_line_label=self.rent.get_line_label, store_name="Crafted", store_gst_number="123",
 			frappe=D(utils=D(formatdate=lambda value, fmt=None: str(value))),
 		)
-		for part in ("$240.00", "2027-05-01", "Shelf &lt;b&gt;", "Rent for 2 locations", "2027-07-31"):
+		for part in ("$240.00", "2027-05-01", "Shelf &lt;b&gt;", "Rent, West", "Rent, South", "2027-07-31"):
 			self.assertIn(part, text)
 		self.assertNotIn("GST", text)
+
+
+class LocationTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.locations = importlib.import_module("retail_consignor_management.locations")
+		self.wh = self.company()
+		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0, lft=4, rgt=5)
+		self.s.add("Warehouse", name="Transit - TST", warehouse_name="Transit", company="Test Company", is_group=0, disabled=0, lft=101, rgt=102)
+
+	def chosen(self, doc):
+		return [(row.location, row.location_name) for row in doc.locations]
+
+	def test_ticked_names_become_locations_and_unknown_names_are_left_for_staff(self):
+		self.assertEqual(self.locations.get_location_names(), ["Stores", "South"])
+		doc = Doc(self.s, location_choices="south\nSomewhere, Transit")
+		self.locations.set_chosen_locations(doc)
+		self.locations.validate_locations(doc)
+		self.assertEqual(self.chosen(doc), [("South - TST", "South")])
+
+	def test_only_stores_once_each_and_closed_stores_do_not_block(self):
+		doc = Doc(self.s, locations=[D(location=self.wh), D(location=self.wh)])
+		self.locations.validate_locations(doc)
+		self.assertEqual(self.chosen(doc), [(self.wh, "Stores")])
+		other = Doc(self.s, locations=[D(location="Transit - TST")])
+		with self.assertRaisesRegex(ValidationError, "not one of the stores"):
+			self.locations.validate_locations(other)
+		other._before = Doc(self.s, locations=[D(location="Transit - TST")])
+		self.locations.validate_locations(other)
+
+
+class AccountingTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.accounting = importlib.import_module("retail_consignor_management.accounting")
+		self.company()
+		company = self.s.find("Company")[0]
+		company.update(default_expense_account="Cost", default_bank_account="Bank", default_cash_account="Till")
+		self.s.add("Account", name="Clearing", company="Test Company", account_name="Consignment Stock Clearing", is_group=0, root_type="Liability", disabled=0)
+		self.set(record_in_accounts=1, enable_stock_posting=1)
+
+	def set(self, **values):
+		for field, value in values.items():
+			self.s.singles[("Consignor Settings", field)] = value
+
+	def payout(self, method="e-Transfer", **values):
+		return self.s.add("Consignor Payout", consignor="C", payout_amount=80, payout_date="2027-02-05", payment_method=method, **values)
+
+	def fee(self, **values):
+		return self.s.add("Consignor Fee", consignor="C", total_amount=50, posting_date="2027-02-01", **values)
+
+	def entries(self):
+		return [(e.accounts[0].account, e.accounts[1].account, e.accounts[0].debit_in_account_currency, e.docstatus) for e in self.s.find("Journal Entry")]
+
+	def test_rent_lowers_the_cost_and_payouts_leave_the_bank(self):
+		payout, fee = self.payout(), self.fee()
+		self.accounting.record_payout(payout)
+		self.accounting.record_payout(self.payout("Cash"))
+		self.accounting.record_fee(fee)
+		self.assertEqual(self.entries(), [("Clearing", "Bank", 80, 1), ("Clearing", "Till", 80, 1), ("Clearing", "Cost", 50, 1)])
+		self.assertEqual(self.s.find("Journal Entry")[0].posting_date, "2027-02-05")
+		self.accounting.cancel_entry(fee)
+		self.assertEqual(self.s.find("Journal Entry", fee.journal_entry)[0].docstatus, 2)
+		self.accounting.cancel_entry(self.payout())  # from before entries were made
+
+	def test_without_stock_posting_the_payout_is_the_cost(self):
+		self.set(enable_stock_posting=0)
+		self.accounting.record_payout(self.payout())
+		self.accounting.record_fee(self.fee())
+		self.assertEqual(self.entries(), [("Cost", "Bank", 80, 1)])
+
+	def test_only_the_bonus_is_added_for_store_credit(self):
+		self.accounting.record_payout(self.payout("Store Credit", payout_as_store_credit=1, store_credit_bonus=8))
+		self.assertEqual(self.entries(), [("Cost", "Clearing", 8, 1)])
+
+	def test_nothing_is_recorded_when_off_or_for_old_documents(self):
+		self.accounting.record_payout(self.payout(name="HIST-PAY-1"))
+		self.set(record_in_accounts=0)
+		self.accounting.record_payout(self.payout())
+		self.accounting.record_fee(self.fee())
+		self.assertEqual(self.entries(), [])
+
+	def test_missing_account_names_the_setting(self):
+		self.s.find("Company")[0].default_bank_account = None
+		with self.assertRaisesRegex(ValidationError, "Bank Account for Payouts in Consignor Settings"):
+			self.accounting.record_payout(self.payout())
+		self.set(payout_bank_account="Chequing")
+		self.accounting.record_payout(self.payout())
+		self.assertEqual(self.entries(), [("Clearing", "Chequing", 80, 1)])
 
 
 class WarehouseStockTests(OfflineTest):
@@ -2919,11 +3011,12 @@ class ApplicantTests(OfflineTest):
 			brand_name="Test Brand",
 			brand_description="Test description",
 			application_status="Received",
+			locations=overrides.get("locations", [D(location="West", location_name="West")]),
 		)
 		return self.s.add(values.pop("doctype"), **values)
 
 	def test_notifications_skip_when_no_outgoing_email(self):
-		doc = self.make()
+		doc = self.make(locations=[])
 		cls = self.applicant.ConsignorApplicant
 		cls.validate(doc)
 		self.assertEqual(doc.notification_email_available, 0)
@@ -3541,18 +3634,25 @@ class ContractSigningTests(OfflineTest):
 		self.assertFalse(doc.contract_signed_name)
 		self.assertNotEqual(doc.contract_signing_token, "0" * 64)
 
-	def test_only_new_contracts_have_the_new_rent_text(self):
+	def test_contract_lists_the_chosen_locations_and_their_rent(self):
 		from jinja2 import Environment
 
 		contract = json.loads(
 			(ROOT / "retail_consignor_management/retail_consignor_management/print_format/consignor_applicant_contract/consignor_applicant_contract.json").read_text()
 		)
 		template = Environment().from_string(contract["html"])
-		for old, there, gone in ((0, "deducted each month", "$150 + GST"), (1, "$150 + GST", "deducted each month")):
-			doc = D(contract_has_old_rent=old, consignor_rate=50, first_name="A", last_name="B", contract_signed_on=None)
+
+		def rent(names, **values):
+			doc = D(consignor_rate=50, contract_rent_per_location=25, locations=[D(location_name=n) for n in names], **values)
 			text = template.render(doc=doc, frappe=template_frappe())
-			self.assertIn(there, text)
-			self.assertNotIn(gone, text)
+			return re.sub(r"<[^>]+>", "", re.search(r"<h2>Rent</h2>\s*(.*?)</p>", text, re.S)[1])
+
+		start = "After the first 90 days, we deduct rent from the Consignor's sales each month: $25 per location "
+		end = ". The Consignor is paid what remains after rent. If the rent is more than the month's sales, the rest is deducted from later sales. No GST is added."
+		self.assertEqual(rent(["CFM South"]), start + "(CFM South)" + end)
+		self.assertEqual(rent(["CFM South", "CFM West"]), start + "(CFM South and CFM West), or $50 for both" + end)
+		self.assertEqual(rent(["A", "B", "C <b>"]), start + "(A, B and C &lt;b&gt;), or $75 for all 3" + end)
+		self.assertIn("$150 + GST", rent(["CFM South"], contract_has_old_rent=1))  # sent or signed before
 
 	def test_signed_print_format_shows_signature_block(self):
 		from jinja2 import Environment

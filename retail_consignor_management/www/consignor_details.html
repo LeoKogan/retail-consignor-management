@@ -44,6 +44,7 @@
       <h4>Contract and rate</h4>
       <dl>
         <dt class="cx-muted">Overall rate</dt><dd><strong>{{ "%g" | format(rate) }}%</strong></dd>
+        <dt class="cx-muted">Locations</dt><dd>{% for row in doc.locations %}{{ (row.location_name or row.location) | e }}{% if not loop.last %}, {% endif %}{% else %}Not chosen yet{% endfor %}</dd>
         <dt class="cx-muted">Contract status</dt><dd>{{ (doc.contract_status or "-") | e }}</dd>
         {% if doc.contract_start_date %}<dt class="cx-muted">Contract start</dt><dd>{{ frappe.utils.formatdate(doc.contract_start_date, "medium") }}</dd>{% endif %}
         {% if doc.contract_end_date %}<dt class="cx-muted">Contract end</dt><dd>{{ frappe.utils.formatdate(doc.contract_end_date, "medium") }}</dd>{% endif %}

@@ -27,10 +27,10 @@ NOT_CHARGED_STATUSES = ("Terminated", "On Hold")
 # Also the defaults in Consignor Settings.
 STARTING_VALUES = {
 	"rent_per_location": 25,
-	"rent_locations": 2,
 	"rent_trial_days": 90,
 	"rent_period_months": 1,
 	"rent_gst_percent": 0,
+	"record_in_accounts": 1,
 }
 
 
@@ -87,14 +87,14 @@ def get_rent_lines(consignor, start, settings):
 	lines = []
 	plan = consignor.rent_plan or STANDARD
 	if plan == STANDARD:
-		locations = cint(settings.rent_locations)
-		monthly = flt(flt(settings.rent_per_location) * locations, 2)
-		description = _("Rent for {0} locations").format(locations) if locations != 1 else _("Rent for 1 location")
+		charges = [(row.location, flt(settings.rent_per_location, 2)) for row in consignor.get("locations") or []]
 	else:
-		monthly = flt(consignor.rent_monthly_amount, 2) if plan == OWN else 0
-		description = _("Rent")
-	if monthly > 0:
-		lines.append({"description": description, "qty": months, "rate": monthly, "amount": flt(monthly * months, 2)})
+		charges = [(None, flt(consignor.rent_monthly_amount, 2) if plan == OWN else 0)]
+	for location, rate in charges:
+		if rate > 0:
+			lines.append(
+				{"description": _("Rent"), "outlet": location, "qty": months, "rate": rate, "amount": flt(rate * months, 2)}
+			)
 
 	for space in consignor.get("rented_spaces") or []:
 		# A month is charged when the space is rented on its first day.
@@ -200,6 +200,15 @@ def start_charging(settings):
 			_set_next_date(row.name, date)
 
 
+def is_missing_locations(consignor):
+	"""Standard rent can't be charged until someone chooses the consignor's locations."""
+	return bool(
+		(consignor.rent_plan or STANDARD) == STANDARD
+		and not consignor.get("locations")
+		and is_charged(consignor, nowdate())
+	)
+
+
 def get_next_charge(consignor, settings):
 	"""The consignor's next charge, or None when they pay nothing."""
 	date = get_next_rent_date(consignor, settings)
@@ -223,6 +232,10 @@ def preview_rent():
 	for name in frappe.get_all("Store Consignor", pluck="name", limit_page_length=0):
 		consignor = frappe.get_doc("Store Consignor", name)
 		charge = get_next_charge(consignor, settings)
+		if is_missing_locations(consignor):
+			rows.append(
+				{"consignor": name, "consignor_name": consignor.brand_name or name, "date": "", "missing_locations": 1}
+			)
 		if charge:
 			rows.append(
 				{"consignor": name, "consignor_name": consignor.brand_name or name, "date": str(charge.date),
@@ -254,7 +267,6 @@ def validate_rent_settings(settings):
 		frappe.throw(_("Months per Rent Charge must be from 1 to 12."))
 	for field, label in (
 		("rent_per_location", _("Rent per Location per Month")),
-		("rent_locations", _("Number of Locations")),
 		("rent_trial_days", _("Days before Rent Starts")),
 		("rent_gst_percent", _("GST on Rent (%)")),
 	):

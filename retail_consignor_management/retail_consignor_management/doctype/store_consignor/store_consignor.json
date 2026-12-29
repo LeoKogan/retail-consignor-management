@@ -65,6 +65,7 @@
   "external_consignor_products_link",
   "space_rental_tab",
   "rent_section",
+  "locations",
   "rent_plan",
   "rent_monthly_amount",
   "column_break_rent",
@@ -483,12 +484,19 @@
    "description": "Used when Charge Rent Automatically is on in Consignor Settings."
   },
   {
+   "fieldname": "locations",
+   "fieldtype": "Table MultiSelect",
+   "label": "Locations",
+   "options": "Consignor Location",
+   "description": "The stores where this consignor sells. Standard rent is charged for each of them. A change counts from the next charge."
+  },
+  {
    "fieldname": "rent_plan",
    "fieldtype": "Select",
    "label": "Rent",
    "options": "Standard rent\nOwn amount\nNo rent",
    "default": "Standard rent",
-   "description": "Standard rent is the amount in Consignor Settings. A change counts from the next charge."
+   "description": "Standard rent is the amount in Consignor Settings for each location above. A change counts from the next charge."
   },
   {
    "fieldname": "rent_monthly_amount",
@@ -557,7 +565,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 22:30:00.000000",
+ "modified": "2026-12-29 23:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Store Consignor",
