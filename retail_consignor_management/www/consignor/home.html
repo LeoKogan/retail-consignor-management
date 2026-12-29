@@ -21,7 +21,7 @@
         <p class="cx-sub">Select a consignor to see their portal.</p>
       {% elif consignor_name %}
         <p class="cx-sub">
-          Welcome, <strong>{{ consignor_name | e }}</strong>
+          Welcome, <strong>{{ consignor_label | e }}</strong>
           {% if has_pending_returns %}<span class="cx-badge cx-badge-pending">Stock return in review</span>{% endif %}
         </p>
       {% endif %}

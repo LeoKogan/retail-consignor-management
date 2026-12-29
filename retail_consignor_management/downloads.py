@@ -13,7 +13,7 @@ from retail_consignor_management.retail_consignor_management.report.consignor_sa
 	execute,
 	get_allowed_consignor,
 )
-from retail_consignor_management.sku import find_consignor
+from retail_consignor_management.sku import find_consignor, get_display_names
 
 
 def to_csv(rows):
@@ -50,10 +50,11 @@ def download_sales(from_date=None, to_date=None, consignor=None, outlet=None, pr
 	)[1]
 	# The columns of the sales page
 	staff = get_allowed_consignor() is None
+	names = get_display_names() if staff else {}
 	rows = [[_("Date"), _("Invoice"), *([_("Consignor")] if staff else []), _("SKU"), _("Product"), _("Qty"),
 	         _("Retail"), _("Consignor share") if staff else _("Your share"), _("Outlet")]]
 	for sale in data:
-		rows.append([str(sale.sale_date or ""), sale.invoice_number, *([sale.consignor] if staff else []), sale.sku,
+		rows.append([str(sale.sale_date or ""), sale.invoice_number, *([names.get(sale.consignor, _("Unknown consignor")) if sale.consignor else ""] if staff else []), sale.sku,
 		             sale.product_name, sale.quantity, sale.retail_amount, sale.consignor_share, get_label(sale.outlet)])
 	_send(f"consignor-sales-{invoice}.csv" if invoice else f"consignor-sales-{from_date}-to-{to_date}.csv", rows)
 
