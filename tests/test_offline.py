@@ -741,19 +741,23 @@ class OrderListTests(unittest.TestCase):
 
 
 class ManagerOnlyTests(OfflineTest):
-	def test_returns_need_a_manager_and_adjustments_a_consignor_manager(self):
+	def test_returns_and_adjustments_need_a_manager(self):
 		portal = importlib.import_module("retail_consignor_management.portal")
-		returns = [
+		returns = (
 			lambda: portal.create_return([]),
 			lambda: portal.respond_to_return("RET-1", "approve"),
+			lambda: portal.transfer_stock([], "A", "B"),
 			lambda: portal.read_order_file("Return"),
-		]
-		adjustments = [lambda: portal.create_inventory_adjustment([]), lambda: portal.create_inventory_count([])]
-		for role, refused in (
-			("Consignor", returns + adjustments), ("Store Associate", returns + adjustments), ("Store Manager", adjustments),
+		)
+		adjustments = (lambda: portal.create_inventory_adjustment([]), lambda: portal.create_inventory_count([]))
+		# Store managers make returns and transfers, but only consignor managers adjust stock.
+		for role, blocked in (
+			("Consignor", returns + adjustments),
+			("Store Associate", returns + adjustments),
+			("Store Manager", adjustments),
 		):
 			self.f.user_roles = [role]
-			for call in refused:
+			for call in blocked:
 				with self.assertRaisesRegex(PermissionError_, "consignor managers"):
 					call()
 
