@@ -83,6 +83,11 @@ def download_monthly_report(name):
 	if not allowed:
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 
+	_send(f"{report.name}.csv", get_report_rows(report))
+
+
+def get_report_rows(report):
+	"""A monthly report as the rows of a CSV file."""
 	rows = [
 		[_("Consignor"), report.consignor_name],
 		[_("Month"), report.month_of_sales],
@@ -99,4 +104,7 @@ def download_monthly_report(name):
 		 row.consignor_share, row.store_share]
 		for row in report.summary_of_consignor_sales or []
 	]
-	_send(f"{report.name}.csv", rows)
+	if report.fees:
+		rows += [[], [_("Date"), _("Rent and fees"), _("Amount")]]
+		rows += [[str(fee.posting_date or ""), fee.description, fee.amount] for fee in report.fees]
+	return rows

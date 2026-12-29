@@ -4,10 +4,45 @@ import re
 
 import frappe
 from frappe import _
-from frappe.utils import flt, get_first_day, get_last_day, nowdate
+from frappe.utils import flt, get_first_day, get_last_day, getdate, nowdate
 
 from retail_consignor_management.permissions import is_manager
 from retail_consignor_management.rent import get_carried_amount, get_month_fees, set_report_fees
+
+
+def check_month(month):
+	if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month or ""):
+		frappe.throw(_("Month must be in the format YYYY-MM."))
+
+
+def get_month_range(month):
+	start = getdate(get_first_day(month + "-01"))
+	return start, getdate(get_last_day(start))
+
+
+def get_month_sales(month, consignor=None):
+	"""The month's sale lines of each consignor: {consignor: [lines]}."""
+	from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import execute
+
+	start, end = get_month_range(month)
+	_columns, rows, *_rest = execute({"from_date": str(start), "to_date": str(end), "consignor": consignor})
+	sales = {}
+	for row in rows:
+		if row.consignor:
+			sales.setdefault(row.consignor, []).append(row)
+	return sales
+
+
+def get_consignors_with_fees(month):
+	start, end = get_month_range(month)
+	return set(
+		frappe.get_all(
+			"Consignor Ledger Entry",
+			filters={"entry_type": "Fee", "posting_date": ["between", [start, end]]},
+			pluck="consignor",
+			limit_page_length=0,
+		)
+	)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -15,18 +50,15 @@ def generate_monthly_report(consignor, month):
 	"""Create or replace the unsent report for a consignor and month (YYYY-MM)."""
 	if not is_manager():
 		frappe.throw(_("Only store managers can generate monthly reports."), frappe.PermissionError)
-	if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month or ""):
-		frappe.throw(_("Month must be in the format YYYY-MM."))
+	check_month(month)
 	if not frappe.db.exists("Store Consignor", consignor):
 		frappe.throw(_("Store Consignor {0} does not exist.").format(consignor))
+	return save_report(consignor, month, get_month_sales(month, consignor).get(consignor, []))
 
-	from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import execute
 
-	start = get_first_day(month + "-01")
-	end = get_last_day(start)
-	_columns, rows, *_rest = execute(
-		{"from_date": str(start), "to_date": str(end), "consignor": consignor}
-	)
+def save_report(consignor, month, rows):
+	"""Fill the consignor's report for a month from its sale lines and fees."""
+	start, end = get_month_range(month)
 	fees = get_month_fees(consignor, start, end)
 	if not rows and not fees:
 		frappe.throw(_("No sales or fees found for {0} in {1}.").format(consignor, month))

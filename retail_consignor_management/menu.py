@@ -26,6 +26,7 @@ def get_menu_items():
 		("Rent and fees", "/consignor-fees", rights["can_see_ledger"]),
 		("Sales", "/consignor-sales", rights["can_see_sales"]),
 		("Monthly reports", "/consignor-monthly-report", True),
+		("Send reports", "/consignor-send-reports", rights["can_send_reports"]),
 	]
 	also = {
 		"/consignor/home": ["/consignor-home"],
