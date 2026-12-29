@@ -15,14 +15,13 @@ frappe.query_reports["Consignor Sales"] = {
 			return consignor_sales_link(frappe.utils.get_form_link("Consignor Product", data.product), text);
 		}
 		if (column.fieldname === "invoice_number" && data.sale_record) {
-			if (!data.sale_doctype) {
-				// A past sale without an invoice: this page lists every line of the receipt.
-				const url = `/consignor-sales?consignor=&invoice=${encodeURIComponent(data.sale_record)}`;
-				return consignor_sales_link(url, text, true);
-			}
-			if (frappe.model.can_read(data.sale_doctype)) {
+			if (data.sale_doctype && frappe.model.can_read(data.sale_doctype)) {
 				return consignor_sales_link(frappe.utils.get_form_link(data.sale_doctype, data.sale_record), text);
 			}
+			// A past sale without an invoice, or no right to open invoices: this page lists
+			// every consigned line of the receipt.
+			const url = `/consignor-sales?consignor=&invoice=${encodeURIComponent(data.sale_record)}`;
+			return consignor_sales_link(url, text, true);
 		}
 		return text;
 	},

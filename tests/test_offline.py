@@ -1806,6 +1806,14 @@ class ContractTests(OfflineTest):
 
 
 class SalesChartTests(OfflineTest):
+	def test_every_role_of_the_report_can_open_it(self):
+		app = ROOT / "retail_consignor_management/retail_consignor_management"
+		report = json.loads((app / "report/consignor_sales/consignor_sales.json").read_text())
+		doctype = json.loads((app / "doctype/consignor_product_sale/consignor_product_sale.json").read_text())
+		allowed = {p["role"] for p in doctype["permissions"] if p.get("read") and p.get("report")}
+		self.assertLessEqual({"Consignor Manager", "Store Manager", "Sales Associate"}, allowed)
+		self.assertLessEqual({r["role"] for r in report["roles"]} - allowed, {"Consignor User"})  # portal only
+
 	def test_every_period_is_on_the_line(self):
 		report = importlib.import_module(
 			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
