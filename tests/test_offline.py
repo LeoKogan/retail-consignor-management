@@ -740,6 +740,13 @@ class OrderListTests(unittest.TestCase):
 			self.assertRegex(row, r"it\.product_name or .*\| e")
 
 
+class ReportWithoutSalesTests(unittest.TestCase):
+	def test_a_month_with_rent_but_no_sales_can_be_saved(self):
+		path = next(ROOT.glob("**/doctype/consignor_sales_report/consignor_sales_report.json"))
+		fields = {field["fieldname"]: field for field in json.loads(path.read_text())["fields"]}
+		self.assertFalse(fields["summary_of_consignor_sales"].get("reqd"))
+
+
 class ManagerOnlyTests(OfflineTest):
 	def test_returns_and_adjustments_need_a_manager(self):
 		portal = importlib.import_module("retail_consignor_management.portal")
