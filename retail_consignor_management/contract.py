@@ -10,6 +10,7 @@ from retail_consignor_management.permissions import (
 	is_manager,
 	is_staff,
 )
+from retail_consignor_management.sku import find_consignor
 
 EXTENSIONS = (".pdf", ".doc", ".docx", ".jpg", ".jpeg", ".png")
 
@@ -60,6 +61,8 @@ def download_contract(consignor=None):
 	"""Consignors always get their own contract, whichever consignor is asked for."""
 	if not is_staff():
 		consignor = get_store_consignor_for_user() if "Consignor" in frappe.get_roles() else None
+	else:
+		consignor = find_consignor(consignor)
 	file_url = consignor and frappe.db.get_value("Store Consignor", consignor, "contract")
 	file = get_contract_file(consignor, file_url)
 	if not file:

@@ -8,7 +8,7 @@ from frappe.utils import nowdate, flt, cint, getdate
 
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_consignment_manager, is_associate, can_move_stock
-from retail_consignor_management.sku import get_consignor_code, with_consignor_code
+from retail_consignor_management.sku import find_consignor, get_consignor_code, get_link_code, with_consignor_code
 from retail_consignor_management.consignment_dropoff import get_default_store_warehouse
 from retail_consignor_management.outlets import check_available, choose_outlet, get_holdings, transfer
 from retail_consignor_management.stock import assert_no_pending_returns, has_pending_returns, adjust_product_stock, change_account_balance, create_ledger_entry
@@ -32,6 +32,7 @@ def list_store_consignors():
 		row["consignor_name"] = row.get("brand_name") or row.name
 		row["consignor_code"] = row.get("prefix")
 		row["email"] = row.get("email_id")
+		row["link_code"] = get_link_code(row.name, row.prefix)
 	return rows
 
 
@@ -48,7 +49,7 @@ def resolve_staff_consignor():
 		return get_store_consignor_for_user()
 	picked = (frappe.form_dict.get("consignor") or "").strip()
 	if picked:
-		return _set_staff_consignor(picked)
+		return _set_staff_consignor(find_consignor(picked))
 	cached = frappe.cache().get_value(_cache_key())
 	if cached and frappe.db.exists("Store Consignor", cached):
 		return cached
@@ -78,6 +79,7 @@ def apply_portal_context(context, consignor):
 	context.retail_menu_page = True  # the menu, from Retail Store
 	context.consignor_name = consignor
 	context.sku_code = get_consignor_code(consignor) if consignor else None
+	context.link_code = get_link_code(consignor, context.sku_code) if consignor else None
 	context.is_staff = is_staff()
 	context.is_manager = is_manager()
 	context.is_associate = is_associate()

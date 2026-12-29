@@ -10,6 +10,7 @@ from frappe.utils import get_first_day, today
 from retail_consignor_management.outlets import get_label
 from retail_consignor_management.portal import apply_portal_context, require_consignor_user
 from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import execute, get_allowed_consignor, get_totals
+from retail_consignor_management.sku import find_consignor, get_link_codes
 
 no_cache = 1
 MAX_ROWS = 500  # lines in the table; the totals and the graph use every sale
@@ -28,7 +29,9 @@ def get_context(context):
 		consignor = allowed
 	else:
 		# Choosing "All consignors" sends an empty value; no value at all keeps the one already picked.
-		consignor = fd.get("consignor") if "consignor" in fd else picked
+		# An unknown consignor finds no sales, rather than everyone's.
+		given = fd.get("consignor")
+		consignor = (find_consignor(given) or given) if "consignor" in fd else picked
 	filters = {
 		"from_date": fd.get("from_date") or str(get_first_day(today())),
 		"to_date": fd.get("to_date") or today(),
@@ -52,7 +55,9 @@ def get_context(context):
 
 	_columns, data, _msg, chart, _summary = execute(filters)
 	context.filters = frappe._dict(filters)
-	context.download_query = urlencode({key: value for key, value in filters.items() if value})
+	context.link_codes = get_link_codes() if allowed is None else {}
+	link_code = context.link_codes.get(consignor, consignor) if allowed is None else None
+	context.download_query = urlencode({key: value for key, value in {**filters, "consignor": link_code}.items() if value})
 	context.rows = data[::-1][:MAX_ROWS]  # newest first
 	context.invoice_number = (data[0].invoice_number if filters["invoice"] and data else None) or filters["invoice"]
 	context.is_truncated = len(data) > MAX_ROWS
