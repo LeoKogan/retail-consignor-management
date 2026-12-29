@@ -355,12 +355,15 @@ def ensure_dropoff_permissions():
 			update_permission_property(dt, role, 0, "read", 1)
 			update_permission_property(dt, role, 0, "select", 1)
 
-	# Frappe opens the Consignor Inventory report only with this right. Sales Associates don't get to
-	# read the product records themselves.
-	if not frappe.db.exists("Custom DocPerm", {"parent": "Consignor Product", "role": SALES_ROLE, "permlevel": 0}):
-		add_permission("Consignor Product", SALES_ROLE, 0, "select")
+	# Frappe opens the Consignor Inventory report only with this right. Sales Associates get no other
+	# right on products: even looking them up would show the consignors' email addresses.
+	rule = {"parent": "Consignor Product", "role": SALES_ROLE, "permlevel": 0}
+	if not frappe.db.exists("Custom DocPerm", rule):
+		add_permission("Consignor Product", SALES_ROLE, 0, "report")
 		for ptype in ("read", "export", "print", "email", "share"):  # Frappe turns these on in a new rule
 			update_permission_property("Consignor Product", SALES_ROLE, 0, ptype, 0)
+	if not frappe.db.get_value("Custom DocPerm", rule, "read"):  # a rule with read was made by an administrator
+		update_permission_property("Consignor Product", SALES_ROLE, 0, "select", 0)
 	for role in (STORE_STAFF_ROLE, SALES_ROLE):
 		update_permission_property("Consignor Product", role, 0, "report", 1)
 
