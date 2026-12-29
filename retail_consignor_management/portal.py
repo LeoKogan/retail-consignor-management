@@ -7,7 +7,7 @@ from frappe import _
 from frappe.utils import nowdate, flt, cint, getdate
 
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
-from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_consignment_manager, is_associate
+from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_consignment_manager, is_associate, can_move_stock
 from retail_consignor_management.sku import get_consignor_code, with_consignor_code
 from retail_consignor_management.consignment_dropoff import get_default_store_warehouse
 from retail_consignor_management.outlets import check_available, choose_outlet, get_holdings, transfer
@@ -65,7 +65,8 @@ def get_portal_rights():
 		"can_approve": manager,
 		"can_adjust": consignment_manager,
 		"can_set_rate": consignment_manager,
-		"can_create_return": consignment_manager,
+		"can_create_return": can_move_stock(),
+		"can_transfer": can_move_stock(),
 		"can_see_ledger": manager or not staff,
 		"can_see_sales": manager or not staff or "Sales Associate" in frappe.get_roles(),
 		"can_create_product": manager or not staff,
@@ -320,6 +321,8 @@ def update_product(product, product_name=None, retail_price=None, description=No
 	doc = frappe.get_doc("Consignor Product", product)
 	if not is_staff() and doc.email_id != consignor:
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	if is_staff() and not is_manager():
+		frappe.throw(_("Only store managers and consignor managers can edit products."), frappe.PermissionError)
 
 	changed = False
 	if product_name and product_name != doc.product_name:
@@ -515,8 +518,8 @@ def approve_dropoff(dropoff, status="Accepted"):
 @frappe.whitelist()
 def create_return(items, return_date=None, remarks=None, outlet=None):
 	"""A consignor manager creates a return; status becomes Pending Approval."""
-	if not is_consignment_manager():
-		frappe.throw(_("Only consignor managers can create stock returns."), frappe.PermissionError)
+	if not can_move_stock():
+		frappe.throw(_("Only store managers and consignor managers can create stock returns."), frappe.PermissionError)
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -562,8 +565,8 @@ def create_return(items, return_date=None, remarks=None, outlet=None):
 @frappe.whitelist()
 def respond_to_return(return_name, action):
 	"""A consignor manager approves or rejects a pending return."""
-	if not is_consignment_manager():
-		frappe.throw(_("Only consignor managers can approve or reject stock returns."), frappe.PermissionError)
+	if not can_move_stock():
+		frappe.throw(_("Only store managers and consignor managers can approve or reject stock returns."), frappe.PermissionError)
 	doc = frappe.get_doc("Consignor Return", return_name)
 	if doc.status not in ("Draft", "Pending Approval"):
 		frappe.throw(_("This stock return is already {0}.").format(_(doc.status)))
@@ -721,8 +724,8 @@ def create_inventory_count(items, notes=None, warehouse=None, pay_missing=1):
 @frappe.whitelist(methods=["POST"])
 def transfer_stock(items, from_outlet, to_outlet, notes=None):
 	"""Move a consignor's products from one outlet to another."""
-	if not is_consignment_manager():
-		frappe.throw(_("Only consignor managers can transfer stock."), frappe.PermissionError)
+	if not can_move_stock():
+		frappe.throw(_("Only store managers and consignor managers can transfer stock."), frappe.PermissionError)
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -837,8 +840,8 @@ def read_order_file(order_type, outlet=None):
 
 	if order_type not in ("Dropoff", "Return"):
 		frappe.throw(_("Invalid order type"))
-	if order_type == "Return" and not is_consignment_manager():
-		frappe.throw(_("Only consignor managers can create stock returns."), frappe.PermissionError)
+	if order_type == "Return" and not can_move_stock():
+		frappe.throw(_("Only store managers and consignor managers can create stock returns."), frappe.PermissionError)
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))

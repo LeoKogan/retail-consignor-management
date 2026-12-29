@@ -19,7 +19,7 @@ def get_menu_items():
 		("New product", "/consignor-products-create", rights["can_create_product"]),
 		("Stock drop-offs", "/consignor-dropoff", True),
 		("Stock returns", "/consignor-return", True),
-		("Transfer stock", "/consignor-transfer", rights["can_adjust"]),
+		("Transfer stock", "/consignor-transfer", rights["can_transfer"]),
 		("Adjustments", "/consignor-adjustments", rights["can_adjust"]),
 		("Ledger", "/consignor-ledger", rights["can_see_ledger"]),
 		("Payouts", "/consignor-payout", rights["can_see_ledger"]),
