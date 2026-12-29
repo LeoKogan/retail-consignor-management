@@ -45,6 +45,11 @@ class ConsignorDropoff(Document):
 		self.total_items = sum(int(r.quantity or 0) for r in (self.items_section or []))
 
 	def before_submit(self):
+		# Approving a drop-off adds stock; only store managers and consignor managers may do it.
+		from retail_consignor_management.permissions import can_move_stock
+
+		if not can_move_stock():
+			frappe.throw(_("Only store managers and consignor managers can approve stock drop-offs."), frappe.PermissionError)
 		self.total_items = sum(int(r.quantity or 0) for r in (self.items_section or []))
 		if not self.workflow_state or self.workflow_state == "Received":
 			self.workflow_state = "Approved"
