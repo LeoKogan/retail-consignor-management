@@ -1605,6 +1605,23 @@ class VariantTests(OfflineTest):
 		object.__setattr__(doc, "has_value_changed", lambda field: field == "approval_status")
 		self.controller.ConsignorProduct.on_update(doc)
 
+	def test_new_products_and_their_items_are_counted_in_units(self):
+		get_uom = self.controller.get_uom
+		self.s.add("UOM", name="Nos")
+		self.s.add("UOM", name="Box")
+		self.s.singles[("Stock Settings", "stock_uom")] = "Nos"
+		self.assertEqual(get_uom(Doc(self.s, email_id=self.ME)), "Unit")
+		self.assertEqual([u.uom_name for u in self.s.find("UOM") if u.get("uom_name")], ["Unit"])  # was missing
+		self.assertEqual(get_uom(Doc(self.s, uom="Box")), "Box")
+		self.assertEqual(get_uom(Doc(self.s, uom="Gone")), "Unit")
+		# Items that already exist keep their unit, and variants must have the unit of the main Item.
+		self.s.add("Item", name="OLD", stock_uom="Nos")
+		self.s.add("Consignor Product", name="OLD", item="OLD", uom="Unit")
+		self.assertEqual(get_uom(Doc(self.s, item="OLD", uom="Unit")), "Nos")
+		self.assertEqual(get_uom(Doc(self.s, variant_of="OLD", uom="Unit")), "Nos")
+		self.s.add("Consignor Product", name="NEW", uom="Box")
+		self.assertEqual(get_uom(Doc(self.s, variant_of="NEW", uom="Unit")), "Box")
+
 	def ring(self):
 		self.f.user_roles = ["Consignor"]
 		self.portal.create_product(

@@ -20,6 +20,7 @@ from retail_consignor_management.variants import (
 )
 
 PENDING = "Pending Manager Approval"
+DEFAULT_UOM = "Unit"
 # Consignors can edit their own products, but not these fields.
 MANAGER_FIELDS = (
 	"email_id",
@@ -73,6 +74,7 @@ class ConsignorProduct(Document):
 			unit = self.get(fieldname)
 			if unit and not frappe.db.exists("UOM", unit):
 				self.set(fieldname, None)
+		self.uom = get_uom(self)
 		if self.email_id and not self.consignor_code:
 			code = frappe.db.get_value("Store Consignor", self.email_id, "prefix")
 			self.consignor_code = code or self.email_id
@@ -125,6 +127,7 @@ class ConsignorProduct(Document):
 						)
 					)
 				self.db_set("item", existing_item.name, update_modified=False)
+				self.db_set("uom", existing_item.stock_uom, update_modified=False)
 			frappe.msgprint(_("Item {0} already exists and has been linked.").format(self.product_sku))
 			return existing_item.name
 
@@ -141,18 +144,13 @@ class ConsignorProduct(Document):
 					"parent_item_group": "All Item Groups",
 				}).insert(ignore_permissions=True)
 
-		# Get default UOM
-		stock_uom = frappe.db.get_single_value("Stock Settings", "stock_uom") or "Nos"
-		if not frappe.db.exists("UOM", stock_uom):
-			stock_uom = frappe.db.get_value("UOM", {}, "name", order_by="name asc") or "Nos"
-
 		# Build Item document
 		item_doc = frappe.get_doc({
 			"doctype": "Item",
 			"item_code": self.product_sku,
 			"item_name": self.product_name,
 			"item_group": item_group,
-			"stock_uom": stock_uom,
+			"stock_uom": get_uom(self),
 			"is_stock_item": 1,
 			"include_item_in_manufacturing": 0,
 			"brand": self.brand if self.brand and frappe.db.exists("Brand", self.brand) else None,
@@ -225,6 +223,27 @@ class ConsignorProduct(Document):
 				message=frappe.get_traceback(),
 				title=_("Failed to create Item Price for {0}").format(item_code),
 			)
+
+
+def get_uom(doc):
+	"""The unit of measure of a product: its Item's, or for a variant its main product's, which must be the same."""
+	if doc.get("item"):
+		uom = frappe.db.get_value("Item", doc.item, "stock_uom")
+		if uom:
+			return uom
+	if doc.variant_of:
+		main = frappe.db.get_value("Consignor Product", doc.variant_of, ["item", "uom"], as_dict=True)
+		if main:
+			uom = (main.item and frappe.db.get_value("Item", main.item, "stock_uom")) or main.uom
+			if uom:
+				return uom
+	if doc.get("uom") and frappe.db.exists("UOM", doc.uom):
+		return doc.uom
+	if not frappe.db.exists("UOM", DEFAULT_UOM):
+		frappe.get_doc({"doctype": "UOM", "uom_name": DEFAULT_UOM, "must_be_whole_number": 1}).insert(
+			ignore_permissions=True
+		)
+	return DEFAULT_UOM
 
 
 def check_rate_change(doc):

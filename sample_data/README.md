@@ -12,7 +12,7 @@ Dates use Monday **2026-12-28** as day 0, matching the offsets in the source sam
    - Default currency CAD and country Canada
 3. Confirm these ERPNext masters exist (the setup wizard creates them):
    - Item Group **All Item Groups**
-   - UOMs **Nos**, **Gram**, **Centimeter**
+   - UOMs **Unit**, **Gram**, **Centimeter**
    - Price List **Standard Selling**
    - Country **Canada**
 4. Create three warehouses for company CRAFTED. ERPNext names them with the company abbreviation:
