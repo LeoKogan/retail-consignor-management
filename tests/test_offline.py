@@ -2046,6 +2046,10 @@ class DownloadAndSummaryTests(OfflineTest):
 			self.assertEqual((row.product, row.quantity, row.retail_value, row.consignor_share), ("SKU-1", 3, 120, 72))
 			self.assertEqual(row.outlets, "Stores: 3")
 		self.assertEqual(module.execute({"outlet": "Elsewhere"})[1], [])
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		product.update(product_sell_price=30, original_price=40, discount_percent=25)  # the store's discount
+		(row,) = module.execute({})[1]
+		self.assertEqual((row.retail_value, row.consignor_share), (90, 72))
 		self.f.user_roles = ["Consignor"]
 		with self.assertRaises(PermissionError_):
 			module.execute({})

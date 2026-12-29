@@ -8,6 +8,7 @@ from frappe.utils import cint, flt
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.outlets import add_holdings, describe
 from retail_consignor_management.permissions import is_staff
+from retail_consignor_management.pricing import PRICE_FIELDS, get_consignor_price
 
 
 def execute(filters=None):
@@ -45,8 +46,7 @@ def get_data(filters):
 	products = frappe.get_all(
 		"Consignor Product",
 		filters=conditions,
-		fields=["name", "product_name", "email_id", "brand", "variant_of", "consignor_rate", "product_sell_price",
-		        "sale_price", "qty_on_hand", "approval_status"],
+		fields=["name", "product_name", "email_id", "brand", "variant_of", "consignor_rate", "qty_on_hand", *PRICE_FIELDS],
 		order_by="email_id asc, product_name asc",
 		limit_page_length=0,
 	)
@@ -70,7 +70,8 @@ def get_data(filters):
 			outlets=", ".join(f"{line['label']}: {line['qty']}" for line in describe(product.held, product.qty_on_hand)),
 			price=price,
 			retail_value=value,
-			consignor_share=flt(value * rates[key] / 100, 2),
+			# A discount that the store gives doesn't lower the consignor's share.
+			consignor_share=flt(quantity * (get_consignor_price(product) or price) * rates[key] / 100, 2),
 			approval_status=product.approval_status,
 		))
 	return data
