@@ -1926,6 +1926,18 @@ class PosTests(OfflineTest):
 			self.assertEqual(self.ledger()[0].amount, share)
 			self.assertEqual(self.ledger()[0].reference_doctype, "Sales Invoice")
 
+	def test_sale_goes_through_when_our_count_is_too_low(self):
+		self.consignment(stock=1)
+		product = self.s.find("Consignor Product", "SKU-1")[0]
+		doc = self.invoice()
+		self.pos.on_pos_invoice_submit(doc)
+		self.assertEqual(product.qty_on_hand, -1)
+		with self.assertRaisesRegex(ValidationError, "below zero"):
+			self.stock.adjust_product_stock("SKU-1", -1)
+		product.qty_on_hand = -5
+		self.stock.adjust_product_stock("SKU-1", 2)  # a drop-off of a product below zero
+		self.assertEqual(product.qty_on_hand, -3)
+
 	def test_cancel_reverses_every_line_once_at_the_original_amount(self):
 		self.consignment(rate=60, stock=5)
 		self.s.add("Item", name="SKU-2")

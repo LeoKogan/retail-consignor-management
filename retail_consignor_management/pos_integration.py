@@ -96,7 +96,7 @@ def on_pos_invoice_submit(doc, method=None):
 		change_account_balance(consignor, consignor_share)
 
 		# Decrease the consignor product stock
-		adjust_product_stock(product.name, -qty)
+		adjust_product_stock(product.name, -qty, is_sale=True)
 
 
 def on_pos_invoice_cancel(doc, method=None):
@@ -136,7 +136,7 @@ def on_pos_invoice_cancel(doc, method=None):
 	for item in doc.items:
 		product = get_consignor_product_for_item(item.item_code)
 		if product and product.email_id:
-			adjust_product_stock(product.name, flt(item.qty))
+			adjust_product_stock(product.name, flt(item.qty), is_sale=True)
 
 
 def on_sales_invoice_submit(doc, method=None):

@@ -107,15 +107,18 @@ def is_historical(doc):
 	return bool(frappe.flags.get("consignor_backfill")) or (doc.name or "").startswith(HISTORY_PREFIX)
 
 
-def adjust_product_stock(product, qty_delta):
-	"""Increase or decrease qty_on_hand and quantity_in_stock."""
+def adjust_product_stock(product, qty_delta, is_sale=False):
+	"""Increase or decrease qty_on_hand and quantity_in_stock.
+
+	A sale goes through even when our count is too low, because the customer is holding the product.
+	The product then shows a negative quantity until someone counts it."""
 	if not product:
 		return
 	doc = frappe.get_doc("Consignor Product", product)
 	if doc.has_variants:
 		frappe.throw(_("{0} has variants. Choose one of its variants instead.").format(doc.product_name or product))
 	new_qty = cint(doc.qty_on_hand or 0) + cint(qty_delta)
-	if new_qty < 0:
+	if new_qty < 0 and cint(qty_delta) < 0 and not is_sale:
 		frappe.throw(_("Stock for {0} cannot go below zero.").format(product))
 	doc.db_set("qty_on_hand", new_qty, update_modified=False)
 	doc.db_set("quantity_in_stock", new_qty, update_modified=False)

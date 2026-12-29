@@ -149,6 +149,7 @@ def summarise_variants(rows):
         "variant_count": len(rows),
         "variants_waiting": len([r for r in rows if r.approval_status == "Pending Manager Approval"]),
         "qty_on_hand": sum(flt(r.qty_on_hand) for r in rows),
+        "needs_count": any(flt(r.qty_on_hand) < 0 for r in rows),
         "discount_request": max([flt(r.discount_request) for r in rows], default=0),
     }
     summary["outlet_lines"] = describe(hold_together(rows), summary["qty_on_hand"])
