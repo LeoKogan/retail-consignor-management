@@ -24,7 +24,7 @@ CORE_DOCTYPES = {
 	"Cost Center", "Supplier", "Customer", "Mode of Payment", "Branch", "Employee",
 }
 STANDARD_ROLES = {"System Manager", "Administrator", "All", "Guest", "Desk User"}
-ALLOWED_FIXTURES = {"Custom Field", "Property Setter", "Notification", "Role", "Workspace Link"}
+ALLOWED_FIXTURES = {"Custom Field", "Property Setter", "Notification", "Role", "Workspace Link", "Email Template"}
 LAYOUT = {"Section Break", "Column Break", "Tab Break", "HTML", "Button", "Fold", "Heading"}
 
 

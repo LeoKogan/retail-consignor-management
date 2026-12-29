@@ -49,7 +49,8 @@
    "in_list_view": 1,
    "label": "Consignor",
    "options": "Store Consignor",
-   "reqd": 1
+   "reqd": 1,
+   "description": "The person who brings the products. Choose this first."
   },
   {
    "default": "Today",
@@ -57,7 +58,8 @@
    "fieldtype": "Datetime",
    "in_list_view": 1,
    "label": "Dropoff Date",
-   "reqd": 1
+   "reqd": 1,
+   "description": "When the products arrive at the store."
   },
   {
    "fieldname": "column_break_4",
@@ -77,7 +79,8 @@
    "fieldname": "received_by",
    "fieldtype": "Link",
    "label": "Received By",
-   "options": "User"
+   "options": "User",
+   "description": "The staff member who checked and accepted the products."
   },
   {
    "fieldname": "section_break_7",
@@ -127,7 +130,8 @@
    "fieldname": "items_section",
    "fieldtype": "Table",
    "label": "Items",
-   "options": "Consignor Dropoff Item"
+   "options": "Consignor Dropoff Item",
+   "description": "The products the consignor brings, and how many of each. Only this consignor's approved products are listed."
   },
   {
    "fieldname": "product_name",
@@ -170,7 +174,8 @@
   {
    "fieldname": "notes",
    "fieldtype": "Text Editor",
-   "label": "Notes"
+   "label": "Notes",
+   "description": "Optional. Anything the staff or the consignor should know about this drop-off."
   },
   {
    "fieldname": "amended_from",
@@ -183,7 +188,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 19:30:00.000000",
+ "modified": "2026-12-29 17:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Dropoff",

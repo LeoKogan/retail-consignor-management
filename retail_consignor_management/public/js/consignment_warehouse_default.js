@@ -1,5 +1,5 @@
 // Pre-fill Receiving / Return Warehouse with the staff member's store
-// and restrict the dropdown to the configured company's warehouses.
+// and restrict the dropdown to the stores (the warehouses under the Retail group).
 // Staff can still override the default before approving.
 
 function setup_consignment_warehouse(frm, fieldname) {
@@ -38,6 +38,15 @@ frappe.ui.form.on("Consignor Dropoff", {
 	},
 	refresh(frm) {
 		setup_consignment_warehouse(frm, "custom_target_warehouse");
+	},
+});
+
+frappe.ui.form.on("Consignor Return", {
+	onload(frm) {
+		setup_consignment_warehouse(frm, "return_warehouse");
+	},
+	refresh(frm) {
+		setup_consignment_warehouse(frm, "return_warehouse");
 	},
 });
 

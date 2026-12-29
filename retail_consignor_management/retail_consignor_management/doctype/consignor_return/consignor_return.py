@@ -6,7 +6,9 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint
 
-from retail_consignor_management.stock import is_historical
+from retail_consignor_management.consignment_dropoff import check_store, get_default_store_warehouse, posting_enabled
+from retail_consignor_management.outlets import check_available
+from retail_consignor_management.stock import PENDING_RETURN_STATUSES, is_historical
 from retail_consignor_management.permissions import is_staff
 
 
@@ -14,6 +16,8 @@ class ConsignorReturn(Document):
 	def validate(self):
 		self._validate_items()
 		prev = self.get_doc_before_save()
+		if self.status in PENDING_RETURN_STATUSES:
+			self._validate_stock()
 		if prev and prev.status in ("Approved", "Rejected", "Cancelled"):
 			if self.status != prev.status or self.get("consignor_adjustment") != prev.get("consignor_adjustment"):
 				frappe.throw(_("This stock return is already {0}.").format(_(prev.status)))
@@ -31,6 +35,20 @@ class ConsignorReturn(Document):
 			if not self.flags.get("stock_applied") and not is_historical(self):
 				self.flags.stock_applied = True
 				self._create_adjustment()
+
+	def _validate_stock(self):
+		"""The store has to hold what goes back. Approval checks again, because stock may have moved since."""
+		if is_historical(self) or not posting_enabled():
+			return
+		self.return_warehouse = self.get("return_warehouse") or get_default_store_warehouse()
+		if not self.return_warehouse:
+			frappe.throw(_("Choose the store that the products leave."))
+		check_store(self, "return_warehouse", _("Return From Store"))
+		wanted = {}
+		for row in self.items or []:
+			if row.product:
+				wanted[row.product] = wanted.get(row.product, 0) + cint(row.qty)
+		check_available(wanted, self.return_warehouse)
 
 	def _create_adjustment(self):
 		# Create and approve the Consignor Adjustment that returns the stock.

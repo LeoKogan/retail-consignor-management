@@ -3,6 +3,7 @@ import frappe
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.losses import get_loss_value
 from retail_consignor_management.outlets import add_holdings, add_outlets, get_label
+from retail_consignor_management.pricing import PRICE_FIELDS
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 from retail_consignor_management.stock import ACTIVITY_LABELS
 
@@ -10,6 +11,8 @@ from retail_consignor_management.stock import ACTIVITY_LABELS
 def get_context(context):
     consignor = require_consignor_user()
     apply_portal_context(context, consignor)
+    # /consignor-transfer shows the same page for transfers only.
+    context.transfer_page = frappe.local.request.path.rstrip("/").endswith("/consignor-transfer")
     context.products = []
     context.products_json = "[]"
     context.recent_adjustments = []
@@ -24,7 +27,7 @@ def get_context(context):
         "Consignor Product",
         filters={"email_id": consignor, "has_variants": 0},
         fields=["name", "product_name", "product_sku", "qty_on_hand", "quantity_in_stock", "item", "email_id",
-                "product_sell_price", "consignor_rate", "variant_of"],
+                "consignor_rate", "variant_of", *PRICE_FIELDS],
         order_by="product_name asc",
         limit_page_length=0,
     )
@@ -41,6 +44,7 @@ def get_context(context):
             filters={
                 "consignor": consignor,
                 "reference_doctype": "Consignor Product",
+                **({"entry_type": "Transfer"} if context.transfer_page else {}),
                 **({"name": context.focus_entry} if context.focus_entry else {}),
             },
             fields=["name", "posting_date", "entry_type", "qty", "qty_holding", "amount", "reference_name", "remarks", "creation", "outlet"],

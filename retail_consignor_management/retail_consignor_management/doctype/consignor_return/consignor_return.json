@@ -32,7 +32,8 @@
    "in_list_view": 1,
    "label": "Consignor",
    "options": "Store Consignor",
-   "reqd": 1
+   "reqd": 1,
+   "description": "The person who gets the products back. Choose this first."
   },
   {
    "default": "Today",
@@ -40,13 +41,15 @@
    "fieldtype": "Date",
    "in_list_view": 1,
    "label": "Stock Return Date",
-   "reqd": 1
+   "reqd": 1,
+   "description": "The day the products go back to the consignor."
   },
   {
    "fieldname": "return_warehouse",
-   "label": "Stock Return Warehouse",
+   "label": "Return From Store",
    "fieldtype": "Link",
-   "options": "Warehouse"
+   "options": "Warehouse",
+   "description": "The store we take the products from. It must have enough of each product in stock."
   },
   {
    "default": "Draft",
@@ -55,7 +58,8 @@
    "in_list_view": 1,
    "label": "Status",
    "options": "Draft\nPending Approval\nApproved\nRejected\nCancelled",
-   "reqd": 1
+   "reqd": 1,
+   "description": "Stock goes down when the return is approved."
   },
   {
    "fieldname": "section_items",
@@ -67,7 +71,8 @@
    "fieldtype": "Table",
    "label": "Items",
    "options": "Consignor Return Item",
-   "reqd": 1
+   "reqd": 1,
+   "description": "The products to be returned, and how many of each. Only this consignor's products are listed."
   },
   {
    "fieldname": "section_notes",
@@ -76,7 +81,8 @@
   {
    "fieldname": "remarks",
    "fieldtype": "Small Text",
-   "label": "Remarks"
+   "label": "Remarks",
+   "description": "Optional. For example, why the products go back."
   },
   {
    "fieldname": "consignor_adjustment",
@@ -87,7 +93,7 @@
    "no_copy": 1
   }
  ],
- "modified": "2026-12-29 01:10:00.000000",
+ "modified": "2026-12-29 17:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Return",

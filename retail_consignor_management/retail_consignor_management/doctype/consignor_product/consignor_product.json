@@ -18,11 +18,13 @@
   "original_price",
   "product_sell_price",
   "discount_percent",
+  "consignor_price",
   "manual_pricing_section",
   "use_manual_pricing",
   "manual_price_override",
   "manual_discount_percent",
   "manual_discount_expiry",
+  "discount_offered_by",
   "discount_request",
   "discount_request_expiry",
   "consignor_rate",
@@ -136,6 +138,15 @@
    "description": "Applied discount percentage from tiered pricing"
   },
   {
+   "fieldname": "consignor_price",
+   "fieldtype": "Currency",
+   "label": "Consignor Is Paid On",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1,
+   "description": "The consignor gets their share of this price, even if the store sells the product for less."
+  },
+  {
    "fieldname": "manual_pricing_section",
    "fieldtype": "Section Break",
    "label": "Manual Price Override",
@@ -169,6 +180,14 @@
    "label": "Discount Expiry Date",
    "depends_on": "use_manual_pricing",
    "description": "Leave blank for permanent discount"
+  },
+  {
+   "fieldname": "discount_offered_by",
+   "fieldtype": "Select",
+   "label": "Discount Offered By",
+   "options": "\nStore\nConsignor",
+   "depends_on": "use_manual_pricing",
+   "description": "Store: the consignor is still paid their share of the full price. Consignor: the discounted price is split at the agreed rate. Blank counts as Store."
   },
   {
    "fieldname": "discount_request",
@@ -559,7 +578,7 @@
  "image_field": "product_image",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 12:30:00.000000",
+ "modified": "2026-12-29 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Product",

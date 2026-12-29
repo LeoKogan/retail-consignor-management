@@ -1,3 +1,3 @@
-ID,Series,Consignor,Return Date,Return Warehouse,Status,Remarks,Product (Items),Product Name (Items),Qty (Items),Reason (Items)
+ID,Series,Consignor,Stock Return Date,Return From Store,Status,Remarks,Product (Items),Product Name (Items),Qty (Items),Reason (Items)
 RET-2026-00001,RET-.YYYY.-,consignor@craftedgoods.ca,2026-12-26,CFM West - CGS,Approved,[TEST-SEED] Completed sample return,TESTC-004,Test Get Well Card,2,Sample returned to consignor
 RET-2026-00002,RET-.YYYY.-,consignor@craftedgoods.ca,2026-12-28,CFM West - CGS,Pending Approval,[TEST-SEED] Pending sample return,TESTC-002,Test Speckled Ceramic Mug,1,Sample packaging damage

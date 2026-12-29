@@ -3,12 +3,23 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint
 
+from retail_consignor_management.consignment_dropoff import posting_enabled
+from retail_consignor_management.outlets import check_available
 from retail_consignor_management.stock import (
 	adjust_product_stock,
 	create_ledger_entry,
 	is_historical,
 	reverse_portal_stock,
 )
+
+
+def check_store_stock(doc):
+	if not posting_enabled() or is_historical(doc):
+		return
+	wanted = {}
+	for row in doc.products or []:
+		wanted[row.product_name] = wanted.get(row.product_name, 0) + cint(row.quantity)
+	check_available(wanted, doc.get("custom_source_warehouse"))
 
 
 class ConsignorAdjustment(Document):
@@ -23,8 +34,10 @@ class ConsignorAdjustment(Document):
 				)
 		if self.docstatus == 0:
 			self.status = "Prepared"
+			check_store_stock(self)
 
 	def before_submit(self):
+		check_store_stock(self)  # stock may have moved since the draft was saved
 		self.workflow_state = "Approved"
 		self.status = "Approved"
 

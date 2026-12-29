@@ -188,6 +188,7 @@ def send_discount_notification(product, discount_percent, new_price):
 		(SKU: {product.name}) has been reduced by {int(discount_percent)}%.</p>
 		<p><strong>Original Price:</strong> ${product.original_price:.2f}<br>
 		<strong>New Price:</strong> ${new_price:.2f}</p>
+		<p>The store gives this discount, so you are still paid your share of the full price.</p>
 		<p>This helps ensure your items sell before the consignment period ends.</p>
 		""",
 		now=True,

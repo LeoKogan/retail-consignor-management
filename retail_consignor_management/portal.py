@@ -354,7 +354,8 @@ def _with_variants(doc):
 	return [doc, *(get_variants(doc.name) if doc.has_variants else [])]
 
 
-def _apply_discount(doc, percent, expiry):
+def _apply_discount(doc, percent, expiry, offered_by):
+	doc.discount_offered_by = offered_by
 	doc.use_manual_pricing = 1
 	doc.manual_price_override = 0
 	doc.manual_discount_percent = percent
@@ -363,8 +364,12 @@ def _apply_discount(doc, percent, expiry):
 
 
 @frappe.whitelist(methods=["POST"])
-def set_product_discount(product, percent, expiry=None):
-	"""A manager's discount applies at once. A consignor's waits, and the product keeps selling at its price."""
+def set_product_discount(product, percent, expiry=None, offered_by="Store"):
+	"""A manager's discount applies at once. A consignor's waits, and the product keeps selling at its price.
+
+	offered_by is for managers, who can also enter a discount that the consignor asked them for."""
+	if offered_by not in ("Store", "Consignor"):
+		frappe.throw(_("Choose who gives the discount: the store or the consignor."))
 	doc = _get_product(product)
 	if is_staff() and not is_manager():
 		frappe.throw(_("Only consignors and managers can discount a product."), frappe.PermissionError)
@@ -375,7 +380,7 @@ def set_product_discount(product, percent, expiry=None):
 		frappe.throw(_("The last day of the discount can't be in the past."))
 	for each in _with_variants(doc):
 		if is_manager():
-			_apply_discount(each, percent, expiry)
+			_apply_discount(each, percent, expiry, offered_by)
 		else:
 			each.discount_request, each.discount_request_expiry = percent, expiry
 		each.save()
@@ -398,7 +403,7 @@ def respond_to_discount(product, action):
 		if action == "approve":
 			if each.discount_request_expiry and getdate(each.discount_request_expiry) < getdate(nowdate()):
 				frappe.throw(_("The requested last day has passed. Decline it, or set a new discount."))
-			_apply_discount(each, flt(each.discount_request), each.discount_request_expiry)
+			_apply_discount(each, flt(each.discount_request), each.discount_request_expiry, "Consignor")
 		else:
 			each.discount_request, each.discount_request_expiry = 0, None
 		each.save()
@@ -414,7 +419,7 @@ def end_product_discount(product):
 	for each in _with_variants(doc):
 		if is_manager():
 			each.use_manual_pricing = each.manual_price_override = each.manual_discount_percent = 0
-			each.manual_discount_expiry = None
+			each.manual_discount_expiry = each.discount_offered_by = None
 		each.discount_request, each.discount_request_expiry = 0, None
 		each.save()
 	return {"name": doc.name, "price": doc.product_sell_price}

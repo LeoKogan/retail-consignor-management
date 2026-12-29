@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -404,7 +405,8 @@ class OfflineTest(unittest.TestCase):
 			root_type="Liability",
 		)
 		wh = f"Stores - {abbr}"
-		self.s.add("Warehouse", name=wh, warehouse_name="Stores", company=name, is_group=0, disabled=0)
+		self.s.add("Warehouse", name=f"Retail - {abbr}", warehouse_name="Retail", company=name, is_group=1, disabled=0, lft=1, rgt=100)
+		self.s.add("Warehouse", name=wh, warehouse_name="Stores", company=name, is_group=0, disabled=0, lft=2, rgt=3)
 		return wh
 
 	def consignment(self, rate=50, stock=0):
@@ -522,13 +524,10 @@ class ResolutionTests(OfflineTest):
 		other = self.company("Other", "OTH")
 		self.s.add("Warehouse", name="Disabled - TST", company="Test Company", disabled=1, is_group=0)
 		self.s.add("Warehouse", name="Group - TST", company="Test Company", disabled=0, is_group=1)
-		self.s.add(
-			"Warehouse", name="Transit - TST", company="Test Company", disabled=0, is_group=0,
-			warehouse_type="Transit",
-		)
+		self.s.add("Warehouse", name="Goods In Transit - TST", company="Test Company", disabled=0, is_group=0, lft=101, rgt=102)
 		self.assertEqual(self.drop.get_allowed_warehouses(), [wh])
 		self.assertEqual(self.drop.get_default_store_warehouse(), wh)
-		self.s.add("Warehouse", name="Second - TST", company="Test Company", disabled=0, is_group=0)
+		self.s.add("Warehouse", name="Second - TST", company="Test Company", disabled=0, is_group=0, lft=6, rgt=7)
 		self.assertIsNone(self.drop.get_default_store_warehouse())
 		self.s.singles[("Consignor Settings", "default_warehouse")] = "Second - TST"
 		self.assertEqual(self.drop.get_default_store_warehouse(), "Second - TST")
@@ -817,16 +816,16 @@ class ActivityLedgerTests(OfflineTest):
 		back = Doc(self.s, doctype="POS Invoice", name="POS-2", docstatus=1, posting_date="2026-12-02",
 			is_return=1, return_against="POS-1", items=[D(item_code="SKU-1", qty=-1, amount=-40, net_amount=-36)])
 		self.pos.on_pos_invoice_submit(back)
-		self.assertEqual(self.entries(), [("Sale", -3, 72), ("Sale Return", 1, -21.6)])
-		self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (50.4, 3))
+		self.assertEqual(self.entries(), [("Sale", -3, 72), ("Sale Return", 1, -24)])
+		self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (48, 3))
 		entry = self.s.find("Consignor Ledger Entry")[1]
 		self.assertEqual((entry.original_invoice, entry.remarks), ("POS-1", "Sale return of SKU-1 x 1.0"))
 		row = D(invoice="POS-2", consignor="artist@example.com", item_code="SKU-1", quantity=-1.0, consignor_rate=40)
 		report.add_recorded_shares([row])
-		self.assertEqual((row.consignor_share, row.consignor_rate), (-21.6, 60))
+		self.assertEqual((row.consignor_share, row.consignor_rate), (-24, 60))
 		back["docstatus"] = 2
 		self.pos.on_pos_invoice_cancel(back)
-		self.assertEqual(self.entries()[2], ("Sale Return", -1, 21.6))
+		self.assertEqual(self.entries()[2], ("Sale Return", -1, 24))
 		self.assertEqual((round(consignor.account_balance, 2), product.qty_on_hand), (72, 2))
 
 	def test_store_pays_for_lost_and_damaged_products(self):
@@ -1137,7 +1136,7 @@ class WarehouseStockTests(OfflineTest):
 
 	def test_opening_stock_posts_only_what_is_missing(self):
 		self.s.singles[("Consignor Settings", "company")] = "Test Company"
-		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0)
+		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0, lft=4, rgt=5)
 		item = self.s.find("Item", "SKU-1")[0]
 		item.update(is_stock_item=1, disabled=0)
 		product = self.product
@@ -1149,7 +1148,7 @@ class WarehouseStockTests(OfflineTest):
 			post = self.drop.post_opening_stock
 			for rows, reason in (
 				([("South", 4), ("Stores", -1)], "negative"),
-				([("Wharehouse", 3)], "not one of the outlets"),
+				([("Wharehouse", 3)], "not one of the stores"),
 				([("South", 2)], "add up"),
 			):
 				split(*rows)
@@ -1187,7 +1186,7 @@ class OutletTests(OfflineTest):
 	def setUp(self):
 		super().setUp()
 		self.wh = self.consignment(stock=5)
-		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0)
+		self.s.add("Warehouse", name="South - TST", warehouse_name="South", company="Test Company", is_group=0, disabled=0, lft=4, rgt=5)
 		self.outlets = importlib.import_module("retail_consignor_management.outlets")
 		self.portal = importlib.import_module("retail_consignor_management.portal")
 		self.product = self.s.find("Consignor Product", "SKU-1")[0]
@@ -1208,9 +1207,9 @@ class OutletTests(OfflineTest):
 		self.assertEqual([(line["label"], line["qty"]) for line in lines], [("South", 1), ("Stores", 5), ("No outlet yet", 2)])
 
 	def test_an_outlet_must_be_chosen_and_hold_enough(self):
-		with self.assertRaisesRegex(ValidationError, "Choose the outlet"):
+		with self.assertRaisesRegex(ValidationError, "Choose the store"):
 			self.portal.create_return([{"product": "SKU-1", "qty": 1}])
-		with self.assertRaisesRegex(ValidationError, "not one of the outlets"):
+		with self.assertRaisesRegex(ValidationError, "not one of the stores"):
 			self.portal.create_return([{"product": "SKU-1", "qty": 1}], outlet="Elsewhere")
 		for call in (
 			lambda: self.portal.create_return([{"product": "SKU-1", "qty": 1}], outlet="South - TST"),
@@ -1239,19 +1238,49 @@ class OutletTests(OfflineTest):
 		with self.assertRaises(PermissionError_):
 			move("1")
 
-	def test_a_warehouse_group_decides_the_outlets(self):
-		for name, bounds in (("Retail - TST", (1, 6)), (self.wh, (2, 3)), ("South - TST", (4, 5)), ("Back - TST", (7, 8))):
-			if not self.s.find("Warehouse", name):
-				self.s.add("Warehouse", name=name, company="Test Company", is_group=int(name == "Retail - TST"), disabled=0)
-			self.s.find("Warehouse", name)[0].update(lft=bounds[0], rgt=bounds[1])
+	def test_only_stores_under_the_group_are_offered(self):
+		self.s.add("Warehouse", name="Finished - TST", company="Test Company", is_group=0, disabled=0, lft=101, rgt=102)
 		names = lambda: [o.name for o in self.outlets.get_outlets()]
-		self.assertIn("Back - TST", names())
-		self.s.find("Warehouse", "Retail - TST")[0].warehouse_name = "Retail"
+		retail = self.s.find("Warehouse", "Retail - TST")[0]
 		self.assertEqual(names(), [self.wh, "South - TST"])
+		retail.warehouse_name = "Shops"
+		self.assertEqual(names(), [])  # no other warehouse steps in
+		with self.assertRaisesRegex(ValidationError, "no stores yet"):
+			self.portal.create_return([{"product": "SKU-1", "qty": 1}])
 		self.s.singles[("Consignor Settings", "outlet_warehouse_group")] = "Retail - TST"
 		self.assertEqual(names(), [self.wh, "South - TST"])
 		self.s.find("Warehouse", "South - TST")[0].disabled = 1
 		self.assertEqual(names(), [self.wh])
+
+	def test_desk_forms_refuse_other_warehouses_and_missing_stock(self):
+		self.s.add("Warehouse", name="Finished - TST", company="Test Company", is_group=0, disabled=0, lft=101, rgt=102)
+		def back(warehouse, qty=1, **values):
+			return Doc(self.s, consignor="artist@example.com", name="RET-1", status="Pending Approval", return_warehouse=warehouse,
+			           items=[D(product="SKU-1", qty=qty)], **values)
+		def save(doc):
+			doc._validate_items = lambda: None
+			doc.is_new = lambda: False
+			doc._validate_stock = lambda: self.returns.ConsignorReturn._validate_stock(doc)
+			self.returns.ConsignorReturn.validate(doc)
+		save(back(self.wh, 5))
+		with self.assertRaisesRegex(ValidationError, "not one of the stores"):
+			save(back("Finished - TST"))
+		with self.assertRaisesRegex(ValidationError, "only 0 at South.*Other stores have Stores: 5"):
+			save(back("South - TST"))
+		with self.assertRaisesRegex(ValidationError, "Choose the store"):
+			save(back(None))
+		rejected = back("South - TST", 9)
+		rejected.status = "Rejected"
+		save(rejected)
+		with self.assertRaisesRegex(ValidationError, "not one of the stores"):
+			self.drop.set_default_dropoff_warehouse(Doc(self.s, name="D-1", custom_target_warehouse="Finished - TST"))
+		self.drop.set_default_dropoff_warehouse(Doc(self.s, name="HIST-1", custom_target_warehouse="Finished - TST"))
+
+	def test_approval_checks_the_store_again(self):
+		adjustment = self.adjustment("South - TST")
+		with self.assertRaisesRegex(ValidationError, "only 0 at South"):
+			adjustment.submit()
+		self.assertEqual(self.product.qty_on_hand, 5)
 
 	def test_open_till_sales_count_as_gone(self):
 		self.s.add("POS Invoice", name="POS-1", docstatus=1)
@@ -1428,7 +1457,75 @@ class DiscountAndRateTests(OfflineTest):
 		self.item.consignor_rate = 50
 		row = D(invoice="POS-1", consignor="artist@example.com", item_code="SKU-1", quantity=1.0, consignor_rate=50)
 		report.add_recorded_shares([row])
-		self.assertEqual((row.consignor_share, row.consignor_rate), (21, 70))
+		self.assertEqual((row.consignor_share, row.consignor_rate), (28, 70))
+
+	def sell(self, amount, qty=1, **invoice):
+		"""The share of one sale, and take it back out of the ledger."""
+		self.pos.on_pos_invoice_submit(Doc(self.s, doctype="POS Invoice", name="POS-9", docstatus=1,
+			posting_date="2027-02-01", items=[D(item_code="SKU-1", qty=qty, amount=amount, net_amount=amount)], **invoice))
+		return self.s.rows["Consignor Ledger Entry"].pop().amount
+
+	def save(self):
+		pricing = importlib.import_module("retail_consignor_management.pricing")
+		pricing.apply_manual_price(self.item)
+		pricing.set_consignor_price(self.item)
+
+	def test_store_discount_leaves_the_consignor_paid_in_full(self):
+		self.assertEqual(self.sell(40), 20)
+		self.assertEqual(self.sell(30), 20)  # at the till
+		self.assertEqual(self.sell(0), 20)
+		self.assertEqual(self.sell(60), 30)  # sold for more
+		self.as_role("Consignor Manager")
+		self.portal.set_product_discount("SKU-1", 25)
+		self.save()
+		self.assertEqual((self.item.product_sell_price, self.item.consignor_price), (30, 40))
+		self.assertEqual(self.sell(30), 20)
+		self.assertEqual(self.sell(60, qty=2), 40)
+
+	def test_consignor_discount_is_split(self):
+		self.as_role("Consignor Manager")
+		self.portal.set_product_discount("SKU-1", 25, offered_by="Consignor")
+		self.save()
+		self.assertEqual((self.item.product_sell_price, self.item.consignor_price), (30, 30))
+		self.assertEqual(self.sell(30), 15)
+		self.assertEqual(self.sell(20), 15)  # the store's discount at the till comes on top
+		self.portal.end_product_discount("SKU-1")
+		self.save()
+		self.assertEqual(self.sell(40), 20)
+		with self.assertRaises(ValidationError):
+			self.portal.set_product_discount("SKU-1", 25, offered_by="Somebody")
+
+	def test_age_discount_is_the_stores(self):
+		self.item.update(product_sell_price=20, discount_percent=50, discount_tier_applied="30 days - 50%")
+		self.assertEqual(self.sell(20), 20)
+
+	def test_tax_in_the_price_is_not_the_consignors(self):
+		self.item.update(original_price=42, product_sell_price=42)
+		taxes = [D(charge_type="On Net Total", included_in_print_rate=1, rate=5)]
+		self.assertEqual(self.sell(40, taxes=taxes), 20)
+		self.assertEqual(self.sell(30, taxes=taxes), 20)
+
+	def test_price_waiting_for_approval_does_not_count(self):
+		before = Doc(self.s, **dict(self.item))
+		self.item._before = before
+		self.item.update(product_sell_price=1000, original_price=1000, approval_status="Pending Manager Approval")
+		self.save()
+		self.assertEqual(self.item.consignor_price, 40)
+		self.assertEqual(self.sell(40), 20)
+		self.item.approval_status = "Approved"
+		self.save()
+		self.assertEqual(self.item.consignor_price, 1000)
+
+	def test_report_shows_the_discount_the_store_paid(self):
+		report = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
+		)
+		row = D(sale_doctype="POS Invoice", consignor_rate=50, consignor_share=20, retail_amount=30, quantity=1)
+		self.assertEqual(report.get_store_discount(row), 10)
+		self.assertEqual(report.get_store_discount(D(row, retail_amount=40.01)), 0)
+		self.assertEqual(report.get_store_discount(D(row, retail_amount=39.99)), 0)
+		self.assertEqual(report.get_store_discount(D(row, retail_amount=-30, consignor_share=-20, quantity=-1)), -10)
+		self.assertEqual(report.get_store_discount(D(row, sale_doctype="Consignor Product Sale")), 0)
 
 	def test_patch_keeps_only_rates_that_differ(self):
 		self.s.add("Consignor Product", name="OWN", email_id="artist@example.com", consignor_rate=70)
@@ -1836,6 +1933,14 @@ class ContractTests(OfflineTest):
 
 
 class SalesChartTests(OfflineTest):
+	def test_every_role_of_the_report_can_open_it(self):
+		app = ROOT / "retail_consignor_management/retail_consignor_management"
+		report = json.loads((app / "report/consignor_sales/consignor_sales.json").read_text())
+		doctype = json.loads((app / "doctype/consignor_product_sale/consignor_product_sale.json").read_text())
+		allowed = {p["role"] for p in doctype["permissions"] if p.get("read") and p.get("report")}
+		self.assertLessEqual({"Consignor Manager", "Store Manager", "Sales Associate"}, allowed)
+		self.assertLessEqual({r["role"] for r in report["roles"]} - allowed, {"Consignor User"})  # portal only
+
 	def test_every_period_is_on_the_line(self):
 		report = importlib.import_module(
 			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
@@ -2204,7 +2309,7 @@ class DropoffReturnTests(OfflineTest):
 
 	def test_missing_warehouse_and_wrong_owner_fail(self):
 		wh = self.consignment()
-		with self.assertRaisesRegex(ValidationError, "Receiving Warehouse"):
+		with self.assertRaisesRegex(ValidationError, "Receiving Store"):
 			self.drop.post_dropoff_stock(self.dropoff(None))
 		self.s.find("Consignor Product", "SKU-1")[0].email_id = "other@example.com"
 		with self.assertRaisesRegex(ValidationError, "does not belong"):
@@ -2254,7 +2359,7 @@ class DropoffReturnTests(OfflineTest):
 
 	def test_return_cannot_make_stock_negative(self):
 		wh = self.consignment(stock=1)
-		with self.assertRaisesRegex(ValidationError, "below zero"):
+		with self.assertRaisesRegex(ValidationError, "only 1 at Stores"):
 			self.adjustment(wh, qty=2).submit()
 
 	def test_approved_portal_return_creates_one_adjustment(self):
@@ -2504,7 +2609,7 @@ class ApplicantTests(OfflineTest):
 			return D(name="Email Queue")
 
 		for name, value in {
-			"get_print": mock.Mock(return_value=b"%PDF-test"),
+			"get_print": mock.Mock(return_value="<html></html>"),
 			"get_traceback": lambda: "test traceback",
 			"render_template": lambda source, context: env.from_string(source).render(
 				**({"frappe": template_frappe()} | context)
@@ -2514,6 +2619,29 @@ class ApplicantTests(OfflineTest):
 			patcher = mock.patch.object(self.f, name, value, create=True)
 			patcher.start()
 			self.addCleanup(patcher.stop)
+
+		self.get_pdf = mock.Mock(return_value=b"%PDF-test")
+		pdf_module = types.ModuleType("frappe.utils.pdf")
+		pdf_module.get_pdf = self.get_pdf
+		patcher = mock.patch.dict(sys.modules, {"frappe.utils.pdf": pdf_module})
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def test_contract_pdf_downloads_nothing_from_the_site(self):
+		with tempfile.TemporaryDirectory() as sites:
+			css = Path(sites) / "assets/frappe/print.css"
+			css.parent.mkdir(parents=True)
+			css.write_text("@font-face{src:url('/assets/a.woff')} p{color:red;background:url(data:image/png;base64,AA)}")
+			with mock.patch.object(self.f, "local", D(sites_path=sites), create=True):
+				html = self.applicant.inline_page_assets(
+					'<link type="text/css" rel="stylesheet" href="/assets/frappe/print.css">'
+					'<link rel="stylesheet" href="/assets/frappe/gone.css">'
+					'<link rel="stylesheet" href="/assets/../secret.css">'
+					'<script src="/assets/frappe/print.js"></script><b>Contract</b>'
+				)
+		self.assertIn("p{color:red;background:url(data:image/png;base64,AA)}", html)
+		self.assertIn("<b>Contract</b>", html)
+		self.assertNotIn("/assets/", html)
 
 	def test_contract_sent_includes_pdf(self):
 		self.mail_setup()
@@ -2546,7 +2674,7 @@ class ApplicantTests(OfflineTest):
 		for failure in (RuntimeError("render failed"), None):
 			with self.subTest(failure=failure):
 				pdf = mock.Mock(side_effect=failure) if failure else mock.Mock(return_value=None)
-				with mock.patch.object(self.f, "get_print", pdf):
+				with mock.patch.object(sys.modules["frappe.utils.pdf"], "get_pdf", pdf):
 					with self.assertRaisesRegex(ValidationError, "Failed to generate the contract PDF"):
 						self.transition(self.make(), "Contract Sent")
 		self.assertEqual(len(self.f.errors), 2)
@@ -2709,6 +2837,8 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(web["module"], meta["module"])
 		for f in web["web_form_fields"]:
 			if f["fieldtype"] in ("Section Break", "Column Break", "Tab Break", "Page Break", "HTML"):
+				# A required section stops the browser from submitting the form.
+				self.assertFalse(f.get("reqd"), f.get("label"))
 				continue
 			self.assertIn(f["fieldname"], fields)
 			self.assertEqual(f["fieldtype"], fields[f["fieldname"]]["fieldtype"])
@@ -2723,6 +2853,8 @@ class ApplicantTests(OfflineTest):
 		)
 		self.assertEqual(contract["name"], "Consignor Applicant Contract")
 		self.assertEqual(contract["standard"], "Yes")
+		# YYYY is the year of the week: the last days of December would show the next year.
+		self.assertNotIn("YYYY", contract["html"])
 		self.assertEqual(contract["module"], meta["module"])
 		self.assertEqual(contract["doc_type"], meta["name"])
 		self.assertEqual(contract["custom_format"], 1)
@@ -2805,23 +2937,26 @@ class ContractSigningTests(OfflineTest):
 		patcher.start()
 		self.addCleanup(patcher.stop)
 
-		# The fake get_print returns the PDF bytes; remember the doc it rendered.
+		# The fake get_print returns the page and get_pdf its bytes; remember the doc it rendered.
 		self.rendered = []
 
 		def get_print(**kwargs):
 			self.rendered.append(kwargs)
 			doc = kwargs.get("doc")
+			if doc is not None:
+				doc.flags.in_print = True  # as Frappe does; saving it is then silently ignored
 			signed = "signed" if doc is not None and doc.get("contract_signature") else "unsigned"
-			return ("%PDF-" + signed).encode()
+			return "%PDF-" + signed
 
 		patcher = mock.patch.object(self.f, "get_print", get_print)
 		patcher.start()
 		self.addCleanup(patcher.stop)
+		self.get_pdf.side_effect = lambda page: page.encode()
 
 	def sent(self):
 		doc = self.make()
 		doc.reload = lambda: doc
-		doc.save = lambda ignore_permissions=False: self.save(doc)
+		doc.save = lambda ignore_permissions=False: doc if doc.flags.get("in_print") else self.save(doc)
 		self.transition(doc, "Contract Sent")
 		return doc
 
@@ -2836,6 +2971,12 @@ class ContractSigningTests(OfflineTest):
 		cls.on_update(doc)
 		doc._before = D({k: v for k, v in dict(doc).items() if k != "_before"})
 		return doc
+
+	def test_the_emailed_link_opens_a_page(self):
+		hooks = importlib.import_module("retail_consignor_management.hooks")
+		routes = {r["from_route"]: r["to_route"] for r in hooks.website_route_rules}
+		page = routes[self.signing.SIGN_ROUTE]
+		self.assertTrue((ROOT / "retail_consignor_management/www" / f"{page}.html").is_file())
 
 	def token_of(self, doc):
 		return doc.contract_signing_token
@@ -2932,6 +3073,24 @@ class ContractSigningTests(OfflineTest):
 			self.assertEqual(e["attachments"][0]["fcontent"], b"%PDF-signed")
 		self.assertEqual(self.f.errors, [])
 		self.assertEqual(self.f.session.user, "Guest")
+
+	def test_a_signature_that_was_not_saved_is_an_error(self):
+		doc = self.sent()
+		token = self.token_of(doc)
+		doc.save = lambda ignore_permissions=False: doc
+		stored = dict(doc)
+		doc.reload = lambda: doc.update(contract_signed_on=stored.get("contract_signed_on"), application_status="Contract Sent")
+		self.f.emails.clear()
+		with self.assertRaisesRegex(ValidationError, "Nothing was signed"):
+			self.signing.sign_contract(token, "Test Artist", PNG_1PX, 1)
+		self.assertEqual(self.f.emails, [])
+
+	def test_thank_you_only_mentions_an_email_that_was_sent(self):
+		doc = self.sent()
+		self.s.rows["Email Account"] = []
+		result = self.signing.sign_contract(self.token_of(doc), "Test Artist", PNG_1PX, 1)
+		self.assertTrue(result["ok"])
+		self.assertNotIn("emailed", result["message"])
 
 	def test_second_submit_is_idempotent(self):
 		doc = self.sent()

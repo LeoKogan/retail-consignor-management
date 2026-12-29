@@ -37,10 +37,13 @@
   <summary><strong>+ New stock drop-off</strong></summary>
   <form id="new-dropoff" class="cx-order-body">
     <p class="cx-muted">Add the products you are bringing in. Only approved products can be dropped off.</p>
-    {% set outlet_label = "Which outlet are you bringing them to?" %}
+    {% set outlet_label = "Store that receives the products" %}
+    {% set outlet_help = "The store you are bringing the products to." %}
     {% include "templates/includes/outlet_select.html" %}
     {% set import_type = "Dropoff" %}
     {% include "templates/includes/order_import.html" %}
+    <h4>Products to drop off</h4>
+    <p class="cx-muted cx-help">Choose each product and enter how many pieces you are bringing. The retail price is what customers pay for one piece.</p>
     <div class="cx-table-wrap"><table class="cx-table" id="dropoff-lines">
       <thead><tr><th>Product</th><th style="width:120px">Retail price</th><th style="width:110px">Qty</th><th style="width:70px"></th></tr></thead>
       <tbody></tbody>
@@ -48,8 +51,9 @@
     <p>
       <button type="button" class="cx-btn cx-btn-secondary" id="add-dropoff-line">+ Add product</button>
     </p>
-    <label>Order notes</label>
-    <textarea name="notes" rows="2" placeholder="Optional notes for this stock drop-off"></textarea>
+    <label for="dropoff-notes">Notes</label>
+    <p class="cx-muted cx-help">Optional. Anything our staff should know about these products.</p>
+    <textarea id="dropoff-notes" name="notes" rows="2"></textarea>
     <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit stock drop-off</button></p>
   </form>
   </details>

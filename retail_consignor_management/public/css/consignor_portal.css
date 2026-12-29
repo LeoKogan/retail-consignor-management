@@ -93,6 +93,7 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
 .cx-wrap p { margin: 0 0 8px; }
 .cx-wrap a:not(.cx-btn) { text-underline-offset: 2px; }
 .cx-sub, .cx-muted { color: var(--cx-muted); font-size: 13px; }
+.cx-wrap .cx-help { margin: 4px 0 10px; }
 .cx-wrap .cx-sub, .cx-toolbar .cx-muted { margin: 2px 0 0; }
 
 /* Cards */

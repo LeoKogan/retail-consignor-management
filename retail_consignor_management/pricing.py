@@ -6,6 +6,17 @@ from frappe import _
 from frappe.utils import flt, getdate, today
 
 MANUAL = "Manual"
+# What get_consignor_price needs to know about a product
+PRICE_FIELDS = (
+	"consignor_price",
+	"approval_status",
+	"product_sell_price",
+	"sale_price",
+	"original_price",
+	"discount_percent",
+	"discount_tier_applied",
+	"discount_offered_by",
+)
 
 
 def get_manual_price(product):
@@ -39,6 +50,36 @@ def apply_manual_price(product):
 		product.product_sell_price = original
 		product.discount_percent = 0
 		product.discount_tier_applied = None
+
+
+def get_consignor_price(product):
+	"""The price the consignor is paid their share of, or 0 if it isn't known.
+
+	A discount that the store gives is the store's cost, so the consignor is still paid on the full
+	price. A discount that the consignor offers lowers it.
+	A product that waits for approval keeps the price that was approved last: the till still sells
+	it at the old price, so a new price must not count yet."""
+	if flt(product.get("consignor_price")) > 0:
+		return flt(product.consignor_price, 2)
+	return work_out_consignor_price(product) if product.get("approval_status") == "Approved" else 0
+
+
+def work_out_consignor_price(product):
+	price = flt(product.get("product_sell_price")) or flt(product.get("sale_price"))
+	own_discount = product.get("discount_tier_applied") == MANUAL and product.get("discount_offered_by") == "Consignor"
+	if flt(product.get("discount_percent")) > 0 and not own_discount:
+		price = max(price, flt(product.get("original_price")))
+	return flt(price, 2)
+
+
+def set_consignor_price(product):
+	"""Remember the price when it is approved."""
+	if product.approval_status == "Approved":
+		product.consignor_price = work_out_consignor_price(product)
+	elif not flt(product.get("consignor_price")):
+		before = product.get_doc_before_save()
+		if before and before.approval_status == "Approved":
+			product.consignor_price = work_out_consignor_price(before)
 
 
 def get_price_list():

@@ -30,6 +30,13 @@ SIGN_ROUTE = "/consignor-contract-sign"
 TOKEN_LENGTH = 64
 DEFAULT_EXPIRY_DAYS = 30
 MAX_SIGNATURE_BYTES = 400 * 1024
+# The contract page is made for paper. Fit it to the signing page, also on a phone.
+SCREEN_STYLE = """<style>
+.action-banner{display:none}
+.print-format-gutter,.print-format,body{padding:0!important;margin:0!important;background:#fff!important}
+.print-format{width:auto!important;min-width:0!important;max-width:none!important;min-height:0!important;box-shadow:none!important}
+.consignment-agreement{padding:16px!important;max-width:none!important;box-shadow:none!important;overflow-wrap:anywhere}
+</style>"""
 PNG_PREFIX = "data:image/png;base64,"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 TOKEN_RE = re.compile(r"^[0-9a-f]{%d}$" % TOKEN_LENGTH)
@@ -159,13 +166,7 @@ class as_administrator:
 
 def render_contract_html(doc):
 	with as_administrator():
-		return frappe.get_print(
-			doctype=DOCTYPE,
-			name=doc.name,
-			print_format=CONTRACT_PRINT_FORMAT,
-			doc=doc,
-			no_letterhead=1,
-		)
+		return applicant_helpers().print_contract(doc, no_letterhead=1) + SCREEN_STYLE
 
 
 def page_state(token):
@@ -270,14 +271,7 @@ def sign_contract(token=None, signed_name=None, signature=None, agreed=None):
 
 	try:
 		with as_administrator():
-			pdf = frappe.get_print(
-				doctype=DOCTYPE,
-				name=doc.name,
-				print_format=CONTRACT_PRINT_FORMAT,
-				doc=doc,
-				as_pdf=True,
-				no_letterhead=0,
-			)
+			pdf = applicant_helpers().make_contract_pdf(doc)
 		if not pdf:
 			raise RuntimeError("The print format returned an empty PDF.")
 	except Exception:
@@ -305,13 +299,21 @@ def sign_contract(token=None, signed_name=None, signature=None, agreed=None):
 	# Saving runs the existing Contract Signed logic, which creates or links the Consignor.
 	doc.save(ignore_permissions=True)
 	doc.reload()
+	if not doc.get("contract_signed_on") or doc.application_status not in SIGNED_STATUSES:
+		# Never thank someone for a signature that wasn't saved. This undoes the whole request.
+		frappe.throw(
+			_("The signed contract could not be saved. Nothing was signed. Please try again or contact CRAFTED."),
+			SigningLinkError,
+		)
 
-	send_signed_confirmations(doc, pdf, fname)
+	emailed = send_signed_confirmations(doc, pdf, fname)
 	return {
 		"ok": True,
 		"state": "signed",
 		"already_signed": False,
-		"message": _("Thank you. Your contract is signed. A copy of the signed contract has been emailed to you."),
+		"message": _("Thank you. Your contract is signed. A copy of the signed contract has been emailed to you.")
+		if emailed
+		else _("Thank you. Your contract is signed. You can download it from your consignor portal."),
 	}
 
 
@@ -319,10 +321,12 @@ def send_signed_confirmations(doc, pdf, fname):
 	"""Email the signed PDF to the applicant and notify the configured staff addresses.
 
 	The signature is already saved, so an email problem is logged but never undoes it.
+	Returns whether the applicant's copy was queued.
 	"""
 	helpers = applicant_helpers()
 	if not helpers.has_outgoing_email():
-		return
+		return False
+	emailed = False
 	desk_link = get_url("/app/consignor-applicant/" + quote(str(doc.name), safe=""))
 	signed_on = frappe.utils.format_datetime(doc.contract_signed_on) if hasattr(frappe.utils, "format_datetime") else str(doc.contract_signed_on)
 	try:
@@ -340,6 +344,7 @@ def send_signed_confirmations(doc, pdf, fname):
 		)
 		if not queued:
 			raise RuntimeError("Frappe did not queue the signed contract confirmation.")
+		emailed = True
 	except Exception:
 		frappe.log_error(
 			message=frappe.get_traceback(),
@@ -353,7 +358,7 @@ def send_signed_confirmations(doc, pdf, fname):
 	)
 	recipients = [email for email in recipients if EMAIL_RE.fullmatch(email)]
 	if not recipients:
-		return
+		return emailed
 	try:
 		frappe.sendmail(
 			recipients=recipients,
@@ -380,6 +385,7 @@ def send_signed_confirmations(doc, pdf, fname):
 			reference_doctype=DOCTYPE,
 			reference_name=doc.name,
 		)
+	return emailed
 
 
 def applicant_helpers():

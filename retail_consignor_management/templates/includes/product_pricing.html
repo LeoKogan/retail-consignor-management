@@ -3,9 +3,9 @@
 {% if can_discount %}
 <div class="cx-card" id="product-pricing" data-product="{{ view.name | e }}" data-price="{{ 0 if view.has_variants else full_price }}" data-rate="{{ rate }}">
   <h4>Discount</h4>
-  <p class="cx-muted">The discount is applied to {{ "every variant of the product, and each" if view.has_variants else "the product, and it" }} sells at the new price. Each sale is then split at the agreed rate{% if view.has_variants %} of the variant{% endif %}: {{ "%g" | format(rate) }}% to {{ share_owner }} and {{ "%g" | format(100 - rate) }}% to the store{% if view.has_variants %}, unless a variant has its own rate{% endif %}.</p>
+  <p class="cx-muted">The discount is applied to {{ "every variant of the product, and each" if view.has_variants else "the product, and it" }} sells at the new price. {% if is_manager %}If the consignor gives the discount, the new price is split at the agreed rate{% else %}The new price is split at the agreed rate{% endif %}{% if view.has_variants %} of the variant{% endif %}: {{ "%g" | format(rate) }}% to {{ share_owner }} and {{ "%g" | format(100 - rate) }}% to the store{% if view.has_variants %}, unless a variant has its own rate{% endif %}. If the store gives the discount, {{ share_owner }} {{ "is" if is_staff else "are" }} still paid {{ "%g" | format(rate) }}% of the full price.</p>
   {% if view.use_manual_pricing and view.discount_percent %}
-  <p>Now: <strong>{{ "%g" | format(view.discount_percent) }}% off</strong>{% if not view.has_variants %}, selling at <strong>${{ "%.2f" | format(view.product_sell_price or 0) }}</strong> instead of ${{ "%.2f" | format(full_price) }}{% endif %}{% if view.manual_discount_expiry %} until {{ frappe.utils.formatdate(view.manual_discount_expiry, "medium") }}{% endif %}.</p>
+  <p>Now: <strong>{{ "%g" | format(view.discount_percent) }}% off</strong>{% if not view.has_variants %}, selling at <strong>${{ "%.2f" | format(view.product_sell_price or 0) }}</strong> instead of ${{ "%.2f" | format(full_price) }}{% endif %}{% if view.manual_discount_expiry %} until {{ frappe.utils.formatdate(view.manual_discount_expiry, "medium") }}{% endif %}. {% if view.discount_offered_by == "Consignor" %}{{ "The consignor gives" if is_staff else "You give" }} this discount.{% else %}The store gives this discount, so {{ share_owner }} {{ "is" if is_staff else "are" }} paid on the full price.{% endif %}</p>
   {% endif %}
   {% if view.discount_request %}
   <div class="cx-alert">
@@ -23,6 +23,7 @@
   <form id="discount-form">
     <div class="cx-filters">
       <label>Discount % <input name="percent" type="number" min="0.01" max="99.99" step="0.01" required></label>
+      {% if is_manager %}<label>Who gives it <select name="offered_by"><option value="Store">The store</option><option value="Consignor">The consignor</option></select></label>{% endif %}
       <label>Last day (optional) <input name="expiry" type="date"></label>
       <button class="cx-btn" type="submit">{{ "Apply discount" if is_manager else "Request discount" }}</button>
       {% if is_manager and view.use_manual_pricing %}<button class="cx-btn cx-btn-secondary" type="button" data-discount="end">End discount</button>{% endif %}
@@ -54,17 +55,21 @@ frappe.ready(function(){
   if(card){
     var form=document.getElementById("discount-form");
     var price=Number(card.dataset.price), rate=Number(card.dataset.rate);
-    form.percent.addEventListener("input", function(){
+    function byStore(){ return !!form.offered_by && form.offered_by.value==="Store"; }
+    function preview(){
       var percent=Number(form.percent.value), text="";
       if(price && percent>0 && percent<100){
-        var sale=Math.round(price*(100-percent))/100, share=Math.round(sale*rate)/100;
-        text="New price $"+sale.toFixed(2)+": $"+share.toFixed(2)+" to {{ share_owner }}, $"+(sale-share).toFixed(2)+" to the store.";
+        var sale=Math.round(price*(100-percent))/100, share=Math.round((byStore()?price:sale)*rate)/100, left=sale-share;
+        text="New price $"+sale.toFixed(2)+": $"+share.toFixed(2)+" to {{ share_owner }}"+
+          (left<-0.004 ? ". The store loses $"+(-left).toFixed(2)+" on each sale." : ", $"+Math.max(0,left).toFixed(2)+" to the store.");
       }
       document.getElementById("discount-preview").textContent=text;
-    });
+    }
+    form.percent.addEventListener("input", preview);
+    if(form.offered_by) form.offered_by.addEventListener("change", preview);
     form.addEventListener("submit", function(e){
       e.preventDefault();
-      post("set_product_discount", {percent:form.percent.value, expiry:form.expiry.value});
+      post("set_product_discount", {percent:form.percent.value, expiry:form.expiry.value, offered_by:form.offered_by ? form.offered_by.value : "Consignor"});
     });
     card.querySelectorAll("[data-discount]").forEach(function(button){
       button.addEventListener("click", function(){

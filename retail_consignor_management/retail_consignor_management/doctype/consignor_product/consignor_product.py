@@ -9,7 +9,7 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from retail_consignor_management.permissions import is_consignment_manager, is_manager
-from retail_consignor_management.pricing import apply_manual_price, sync_item_price
+from retail_consignor_management.pricing import apply_manual_price, set_consignor_price, sync_item_price
 from retail_consignor_management.sku import with_consignor_code
 from retail_consignor_management.variants import (
 	decide_waiting_variants,
@@ -29,6 +29,8 @@ MANAGER_FIELDS = (
 	"manual_price_override",
 	"manual_discount_percent",
 	"manual_discount_expiry",
+	"discount_offered_by",
+	"consignor_price",
 	"consignor_rate",
 	"online_url",
 	"vend_product_id",
@@ -81,6 +83,7 @@ class ConsignorProduct(Document):
 		if not self.original_price:
 			self.original_price = self.product_sell_price
 		apply_manual_price(self)
+		set_consignor_price(self)
 		if not self.product_description and self.description:
 			self.product_description = self.description
 		elif not self.description and self.product_description:
@@ -256,7 +259,7 @@ def check_manager_changes(doc):
 		doc.approval_status = doc.status = PENDING
 		for fieldname in MANAGER_FIELDS:
 			if fieldname != "email_id":  # has_permission limits new products to the user's own
-				doc.set(fieldname, None if fieldname in ("manual_discount_expiry", "online_url", "vend_product_id") else 0)
+				doc.set(fieldname, None if fieldname in ("manual_discount_expiry", "discount_offered_by", "online_url", "vend_product_id") else 0)
 		return
 	if doc.has_value_changed("approval_status") and doc.approval_status != PENDING:
 		frappe.throw(_("Only managers can approve products."), frappe.PermissionError)
