@@ -10,6 +10,7 @@ ROLES = {
 	"Consignor Manager": 1,
 	"Store Associate": 1,
 	"Store Manager": 1,
+	"Sales Store Manager": 1,
 	"Sales Associate": 1,
 }
 
@@ -61,8 +62,10 @@ def after_sync():
 	"""Runs after fixtures are imported on a fresh install."""
 	ensure_roles()
 	from retail_consignor_management.consignment_dropoff import install_consignment_setup
+	from retail_consignor_management.rent import set_starting_values
 
 	install_consignment_setup()
+	set_starting_values()
 	from retail_consignor_management.terms import add_starting_text
 
 	add_starting_text()

@@ -6,7 +6,7 @@ import frappe
 
 # Store Manager = Consignor Manager (Desk/portal staff with full powers)
 # Sales Associate = limited floor staff
-MANAGER_ROLES = ("System Manager", "Consignor Manager", "Store Manager")
+MANAGER_ROLES = ("System Manager", "Consignor Manager", "Store Manager", "Sales Store Manager")
 # Only these roles create and approve returns and inventory adjustments.
 CONSIGNMENT_MANAGER_ROLES = ("System Manager", "Consignor Manager")
 ASSOCIATE_ROLES = ("Sales Associate", "Store Associate")
@@ -19,6 +19,7 @@ CONSIGNOR_FIELD = {
     "Consignor Sales Report": "email_id",
     "Consignor Return": "consignor",
     "Consignor Ledger Entry": "consignor",
+    "Consignor Fee": "consignor",
     "Consignor Adjustment": "consignor",
     "Consignor Product Sale": "consignor_external_id",
 }
@@ -41,6 +42,11 @@ def is_manager(user=None):
 def is_consignment_manager(user=None):
     user = user or frappe.session.user
     return user == "Administrator" or bool(_roles(user).intersection(CONSIGNMENT_MANAGER_ROLES))
+
+
+def can_move_stock(user=None):
+    """Store managers and consignor managers approve drop-offs and make returns and transfers."""
+    return is_manager(user)
 
 
 def is_associate(user=None):
@@ -144,6 +150,10 @@ def pqc_return(user):
 
 def pqc_ledger(user):
     return _pqc("Consignor Ledger Entry", user)
+
+
+def pqc_fee(user):
+    return _pqc("Consignor Fee", user)
 
 
 def pqc_product_sale(user):

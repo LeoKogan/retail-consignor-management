@@ -47,7 +47,7 @@
         <dt class="cx-muted">Contract status</dt><dd>{{ (doc.contract_status or "-") | e }}</dd>
         {% if doc.contract_start_date %}<dt class="cx-muted">Contract start</dt><dd>{{ frappe.utils.formatdate(doc.contract_start_date, "medium") }}</dd>{% endif %}
         {% if doc.contract_end_date %}<dt class="cx-muted">Contract end</dt><dd>{{ frappe.utils.formatdate(doc.contract_end_date, "medium") }}</dd>{% endif %}
-        <dt class="cx-muted">Signed contract</dt><dd>{% if doc.contract %}<a href="/api/method/retail_consignor_management.contract.download_contract?consignor={{ consignor_name | urlencode }}">Download contract</a>{% else %}Not added yet{% endif %}</dd>
+        <dt class="cx-muted">Signed contract</dt><dd>{% if doc.contract %}<a href="/api/method/retail_consignor_management.contract.download_contract?consignor={{ link_code | urlencode }}">Download contract</a>{% else %}Not added yet{% endif %}</dd>
       </dl>
       <p class="cx-muted">Some products can have their own rate, shown on the <a href="/consignor-products">Products</a> page.</p>
       {% if can_set_rate %}

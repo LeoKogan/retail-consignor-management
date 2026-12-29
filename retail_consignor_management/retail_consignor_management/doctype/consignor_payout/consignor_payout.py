@@ -7,6 +7,9 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
+from retail_consignor_management.retail_consignor_management.doctype.consignor_fee.consignor_fee import (
+    get_fees_since_last_payout,
+)
 from retail_consignor_management.stock import create_ledger_entry
 from retail_consignor_management.store_credit import add_payout, take_back_payout
 
@@ -18,6 +21,8 @@ class ConsignorPayout(Document):
         self.calculate_store_credit()
         if self.payout_as_store_credit:
             self.payment_method = "Store Credit"
+        self.fees_deducted = get_fees_since_last_payout(self.consignor, self.name)
+        self.amount_before_fees = flt(flt(self.payout_amount) + self.fees_deducted, 2)
 
     def calculate_store_credit(self):
         """Calculate store credit bonus if applicable."""

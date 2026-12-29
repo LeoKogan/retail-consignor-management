@@ -12,7 +12,7 @@
   <div class="cx-toolbar">
     <div>
       <h2>Ledger</h2>
-      <p class="cx-muted">All activity: sales, sale returns, payouts, stock drop-offs, stock returns, adjustments, transfers and inventory counts. Current holding: <strong>{{ totals.qty_holding }}</strong></p>
+      <p class="cx-muted">All activity: sales, sale returns, payouts, rent and fees, stock drop-offs, stock returns, adjustments, transfers and inventory counts. Current holding: <strong>{{ totals.qty_holding }}</strong></p>
     </div>
   </div>
   <div class="cx-table-wrap">
@@ -29,12 +29,12 @@
       </tr>
     </thead>
     <tbody>
-    {% set link_labels = {"Consignor Dropoff": "Stock drop-off", "Consignor Return": "Stock return", "Consignor Adjustment": "Stock return", "Consignor Payout": "Payout", "POS Invoice": "Sale", "Sales Invoice": "Sale", "Consignor Product Sale": "Sale"} %}
+    {% set link_labels = {"Consignor Dropoff": "Stock drop-off", "Consignor Return": "Stock return", "Consignor Adjustment": "Stock return", "Consignor Payout": "Payout", "Consignor Fee": "Fee", "POS Invoice": "Sale", "Sales Invoice": "Sale", "Consignor Product Sale": "Sale"} %}
     {% for e in entries %}
       <tr>
         <td class="cx-nowrap">{{ e.posting_date }}</td>
         <td>
-          <span class="cx-badge {% if e.entry_type in ['Drop-off', 'Add', 'Sale Return'] %}cx-badge-approved{% elif e.entry_type in ['Sale', 'Lost', 'Return', 'Damage'] %}cx-badge-rejected{% else %}cx-badge-other{% endif %}">{{ e.activity }}{% if e.is_cancellation %} (cancelled){% endif %}</span>
+          <span class="cx-badge {% if e.entry_type in ['Drop-off', 'Add', 'Sale Return'] %}cx-badge-approved{% elif e.entry_type in ['Sale', 'Lost', 'Return', 'Damage', 'Fee'] %}cx-badge-rejected{% else %}cx-badge-other{% endif %}">{{ e.activity }}{% if e.is_cancellation %} (cancelled){% endif %}</span>
         </td>
         <td>{{ e.outlet_name | e if e.outlet_name else "—" }}</td>
         <td class="cx-num {% if e.qty and e.qty > 0 %}cx-qty-pos{% elif e.qty and e.qty < 0 %}cx-qty-neg{% endif %}">

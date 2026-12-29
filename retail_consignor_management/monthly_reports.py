@@ -7,6 +7,7 @@ from frappe import _
 from frappe.utils import flt, get_first_day, get_last_day, nowdate
 
 from retail_consignor_management.permissions import is_manager
+from retail_consignor_management.rent import get_carried_amount, get_month_fees, set_report_fees
 
 
 @frappe.whitelist(methods=["POST"])
@@ -26,8 +27,9 @@ def generate_monthly_report(consignor, month):
 	_columns, rows, *_rest = execute(
 		{"from_date": str(start), "to_date": str(end), "consignor": consignor}
 	)
-	if not rows:
-		frappe.throw(_("No sales found for {0} in {1}.").format(consignor, month))
+	fees = get_month_fees(consignor, start, end)
+	if not rows and not fees:
+		frappe.throw(_("No sales or fees found for {0} in {1}.").format(consignor, month))
 
 	existing = frappe.db.get_value(
 		"Consignor Sales Report", {"email_id": consignor, "month_of_sales": month}, "name"
@@ -74,5 +76,6 @@ def generate_monthly_report(consignor, month):
 			"report_status": "New",
 		}
 	)
+	set_report_fees(doc, fees, get_carried_amount(consignor, start))
 	doc.save(ignore_permissions=True)
 	return doc.name

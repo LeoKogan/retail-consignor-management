@@ -99,6 +99,7 @@ def protect_signing_fields(doc):
 		"contract_signed_ip",
 		"contract_signed_user_agent",
 		"contract_document_hash",
+		"contract_has_old_rent",
 		"terms_shared_on",
 		"terms_email_sent_on",
 	)
@@ -244,6 +245,11 @@ class ConsignorApplicant(Document):
 			frappe.throw(
 				_("Contract was not sent. The Print Format {0} is missing.").format(print_format)
 			)
+
+		if self.get("contract_has_old_rent"):
+			# Not signed yet, so a contract that is sent again has today's text.
+			self.contract_has_old_rent = 0
+			frappe.db.set_value(self.doctype, self.name, "contract_has_old_rent", 0, update_modified=False)
 
 		try:
 			pdf_output = make_contract_pdf(self)
