@@ -38,6 +38,15 @@ function addApplyToConsignLink(path) {
   try {
     var path = location.pathname || "";
     if (!(path.indexOf("/consignor") === 0)) return;
+    document.querySelectorAll(".web-footer, .footer-powered, .powered-by").forEach(function (el) {
+      el.style.display = "none";
+    });
+    if (!document.querySelector(".cx-crafted-footer")) {
+      var footer = document.createElement("div");
+      footer.className = "cx-crafted-footer";
+      footer.textContent = "Crafted Goods · Calgary Farmers' Market West and South · craftedgoods.ca";
+      document.body.appendChild(footer);
+    }
     var brand = document.querySelector(".navbar-brand");
     if (!brand) return;
     var text = (brand.textContent || "").trim();

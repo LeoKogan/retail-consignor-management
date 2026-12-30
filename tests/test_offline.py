@@ -3934,6 +3934,11 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual((web["name"], web["route"]), ("consignor-applicant", "consignor-applicant"))
 		self.assertEqual(web["is_standard"], 1)
 		self.assertEqual(web["success_url"], "/consignor-applicant-thanks")
+		self.assertEqual(web["hide_footer"], 1)
+		self.assertEqual(
+			[f.get("label") for f in web["web_form_fields"] if f.get("fieldtype") == "Column Break"],
+			["Contact Information"],
+		)
 		self.assertIn("Thank you for your application", web["success_message"])
 		self.assertNotIn("Thanks for you application", web["success_message"])
 		self.assertIn("/consignor-applicant-thanks", web["client_script"])

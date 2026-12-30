@@ -623,3 +623,4 @@ a.cx-tile:hover { background: var(--cx-fill-soft); text-decoration: none; }
 .cx-thanks { max-width: 640px; margin: 32px auto; }
 .cx-thanks-brand { font-family: "Syne", Arial, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #436581; font-weight: 700; }
 .cx-thanks .cx-card { background: #fff; border: 1px solid #E3E9EE; border-radius: 8px; padding: 28px 24px; }
+.cx-crafted-footer { text-align: center; color: #436581; padding: 24px 12px 32px; font-size: 13px; }
