@@ -4968,6 +4968,37 @@ class NegativeBalanceTests(OfflineTest):
 		self.payouts.ConsignorPayout.validate(self.payout("consignor.one", 50))
 		self.payouts.ConsignorPayout.validate(self.payout("consignor.one", 20))
 
+	def test_backfill_allows_historical_payout_above_balance_but_normal_payouts_stay_blocked(self):
+		c = self.consignor(account_balance=50)
+		batch = self.batch_doc([D(consignor=c.name, payout_amount=100)])
+
+		def assert_normal_payouts_blocked():
+			with self.assertRaisesRegex(ValidationError, "can't be more than the balance"):
+				self.payouts.ConsignorPayout.validate(self.payout(c.name, 100))
+			with self.assertRaisesRegex(ValidationError, "can't be more than the balance"):
+				self.batch.ConsignorBatchPayout.validate(batch)
+			with self.assertRaisesRegex(ValidationError, "Insufficient balance"):
+				self.payouts.ConsignorPayout.on_submit(self.payout(c.name, 100))
+
+		assert_normal_payouts_blocked()
+		with mock.patch.object(self.payouts.frappe, "flags", D(consignor_backfill=True)):
+			self.payouts.ConsignorPayout.validate(self.payout(c.name, 100))
+			self.batch.ConsignorBatchPayout.validate(batch)
+			# Backfills still refuse zero or negative payouts and unknown consignors.
+			for amount in (0, -5):
+				with self.assertRaisesRegex(ValidationError, "payout must be more than"):
+					self.payouts.ConsignorPayout.validate(self.payout(c.name, amount))
+				with self.assertRaisesRegex(ValidationError, "Insufficient balance"):
+					self.payouts.ConsignorPayout.on_submit(self.payout(c.name, amount))
+			with self.assertRaisesRegex(ValidationError, "Choose a consignor"):
+				self.payouts.ConsignorPayout.validate(self.payout("missing", 100))
+
+		# Once the backfill flag is gone or cleared, normal payouts above the balance are refused again.
+		assert_normal_payouts_blocked()
+		with mock.patch.object(self.payouts.frappe, "flags", D(consignor_backfill=False)):
+			assert_normal_payouts_blocked()
+		self.assertEqual(c.account_balance, 50)
+
 	def test_consignor_who_left_can_get_a_final_positive_payout(self):
 		# Leaving consignors are still owed their remaining balance. The amount rules still apply.
 		self.consignor("left", enabled=0, account_balance=40)
