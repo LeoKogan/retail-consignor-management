@@ -4265,6 +4265,22 @@ class IssueRegressionTests(OfflineTest):
 				self.assertNotIn("HDM-Sales", content, f"Internal script wording left in {path}")
 				self.assertNotIn("In Cosignor Portal", content, f"Misspelled label left in {path}")
 
+	def test_fresh_install_and_sample_data_scripts_pass(self):
+		install = subprocess.run(
+			[sys.executable, str(ROOT / "scripts/verify_fresh_install.py")],
+			cwd=ROOT,
+			capture_output=True,
+			text=True,
+		)
+		self.assertEqual(install.returncode, 0, install.stdout + install.stderr)
+		sample = subprocess.run(
+			[sys.executable, str(ROOT / "scripts/validate_sample_data.py")],
+			cwd=ROOT,
+			capture_output=True,
+			text=True,
+		)
+		self.assertEqual(sample.returncode, 0, sample.stdout + sample.stderr)
+
 	def test_home_controller_uses_ledger_amount_and_remarks(self):
 		home_py = (ROOT / "retail_consignor_management/www/consignor/home.py").read_text()
 		home_html = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text()
