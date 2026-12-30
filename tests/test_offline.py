@@ -4038,7 +4038,8 @@ class ApplicantTests(OfflineTest):
 
 		doc = D({name: "" for name in fields})
 		doc.update(consignor_rate=50, payment_method="e-transfer", gst="no")
-		Environment().from_string(contract["html"]).render(doc=doc, frappe=template_frappe())
+		rendered = Environment().from_string(contract["html"]).render(doc=doc, frappe=template_frappe())
+		self.assertIn("2624691 ALBERTA LTD. operating as Crafted Goods", rendered)
 
 		import ast
 

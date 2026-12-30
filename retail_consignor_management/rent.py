@@ -26,6 +26,7 @@ NOT_CHARGED_STATUSES = ("Terminated", "On Hold")
 
 # Also the defaults in Consignor Settings.
 STARTING_VALUES = {
+	"legal_entity_name": "2624691 ALBERTA LTD.",
 	"rent_per_location": 25,
 	"rent_trial_days": 90,
 	"rent_period_months": 1,

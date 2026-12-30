@@ -13,6 +13,13 @@
    "description": "Leave empty to use the default company, or the only company on the site."
   },
   {
+   "fieldname": "legal_entity_name",
+   "label": "Legal Entity Name",
+   "fieldtype": "Data",
+   "default": "2624691 ALBERTA LTD.",
+   "description": "Shown on the consignment contract as this name operating as Crafted Goods."
+  },
+  {
    "fieldname": "enable_stock_posting",
    "label": "Post ERPNext Stock Entries",
    "fieldtype": "Check",
@@ -362,6 +369,7 @@
  "issingle": 1,
  "field_order": [
   "company",
+  "legal_entity_name",
   "enable_stock_posting",
   "default_warehouse",
   "clearing_account",
