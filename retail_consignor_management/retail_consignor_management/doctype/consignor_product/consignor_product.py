@@ -53,6 +53,10 @@ class ConsignorProduct(Document):
 		# Before the product is named after its SKU. Products made before this rule keep their SKU.
 		if self.product_sku and self.email_id and not keeps_sku(self):
 			self.product_sku = with_consignor_code(self.product_sku, self.email_id)
+		# Uppercase SKU rule: every new product gets its SKU in capital letters, including
+		# imported SKUs kept as written. Runs before the product is named after its SKU.
+		if self.product_sku:
+			self.product_sku = self.product_sku.strip().upper()
 		if not self.approval_status:
 			self.approval_status = "Pending Manager Approval"
 		if not self.status:
