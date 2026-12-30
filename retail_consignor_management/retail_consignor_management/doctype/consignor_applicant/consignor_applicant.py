@@ -21,6 +21,49 @@ from retail_consignor_management.validation import EMAIL_RE, validate_document
 DUPLICATE_EMAIL_MESSAGE = "We already have an application from this email. Please contact us if you need to update it."
 
 
+FINAL_STATUSES = ("Consignor Created", "Rejected", "Declined Terms")
+ALLOWED_TRANSITIONS = {
+	"Received": ("Terms Shared", "Hold", "Accepted", "Rejected", "Contract Sent", "Contract Received", "Contract Signed", "Consignor Created"),
+	"Terms Shared": ("Hold", "Accepted", "Rejected", "Contract Sent", "Contract Received", "Contract Signed", "Consignor Created"),
+	"Hold": ("Received", "Terms Shared", "Accepted", "Rejected", "Contract Sent", "Contract Received", "Contract Signed", "Consignor Created"),
+	"Accepted": ("Hold", "Rejected", "Contract Sent", "Contract Received", "Contract Signed", "Consignor Created"),
+	"Contract Sent": ("Hold", "Contract Signed", "Contract Received", "Declined Terms", "Consignor Created"),
+	"Contract Received": ("Hold", "Contract Signed", "Consignor Created", "Declined Terms"),
+	"Contract Signed": ("Consignor Created",),
+	"Consignor Created": (),
+	"Rejected": (),
+	"Declined Terms": (),
+}
+
+
+def is_system_manager():
+	user = frappe.session.user
+	if user == "Administrator":
+		return True
+	roles = frappe.get_roles(user) if hasattr(frappe, "get_roles") else []
+	return "System Manager" in roles
+
+
+def validate_status_transition(doc):
+	if doc.flags.get("contract_signing") or frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_import:
+		return
+	changed = getattr(doc, "has_value_changed", None)
+	if doc.get("__islocal") or not callable(changed) or not changed("application_status"):
+		return
+	before = doc.get_doc_before_save()
+	previous = (before.get("application_status") if before else None) or "Received"
+	current = doc.application_status
+	if previous == current:
+		return
+	if is_system_manager():
+		return
+	allowed = ALLOWED_TRANSITIONS.get(previous, ())
+	if current not in allowed:
+		frappe.throw(
+			_("Cannot change Application Status from {0} to {1}.").format(_(previous), _(current))
+		)
+
+
 def check_duplicate_email(doc):
 	email = (doc.get("email_id") or "").strip()
 	if not email:
@@ -31,7 +74,15 @@ def check_duplicate_email(doc):
 	if not existing:
 		return
 	checker = getattr(doc, "is_new", None)
-	new = checker() if callable(checker) else True
+	new = checker() if callable(checker) else False
+	if not new:
+		changed = getattr(doc, "has_value_changed", None)
+		if not callable(changed) or not changed("email_id"):
+			if existing == doc.name:
+				return
+			# Another saved application already uses this email, and this record is not new.
+			if existing != doc.name and frappe.db.exists("Consignor Applicant", doc.name):
+				return
 	if new or existing != doc.name:
 		frappe.throw(_(DUPLICATE_EMAIL_MESSAGE))
 
@@ -208,6 +259,7 @@ class ConsignorApplicant(Document):
 	def validate(self):
 		"""Validate all fields and show all errors at once."""
 		check_duplicate_email(self)
+		validate_status_transition(self)
 		validate_document(self)
 		if self.is_new():
 			set_chosen_locations(self)

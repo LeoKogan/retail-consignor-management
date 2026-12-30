@@ -3549,6 +3549,24 @@ class ApplicantTests(OfflineTest):
 		doc.add_comment = lambda kind, text: doc.comments.append(text)
 		return doc
 
+	def test_invalid_status_transitions_are_rejected(self):
+		self.f.user_roles = ["Consignor Manager"]
+		doc = self.make()
+		doc._before = D(dict(doc))
+		doc.has_value_changed = lambda field: field == "application_status"
+		doc.application_status = "Declined Terms"
+		with self.assertRaisesRegex(ValidationError, "Cannot change Application Status"):
+			self.applicant.validate_status_transition(doc)
+		created = self.make()
+		created.application_status = "Consignor Created"
+		created._before = D(dict(created))
+		created.has_value_changed = lambda field: field == "application_status"
+		created.application_status = "Contract Received"
+		with self.assertRaisesRegex(ValidationError, "Cannot change Application Status"):
+			self.applicant.validate_status_transition(created)
+		self.f.user_roles = ["System Manager"]
+		self.applicant.validate_status_transition(created)
+
 	def test_duplicate_email_uses_a_friendly_message(self):
 		self.s.add("Consignor Applicant", name="artist@example.com", email_id="artist@example.com")
 		doc = self.make()
@@ -3801,10 +3819,18 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(self.s.find("Store Consignor")[0].contract, "/private/files/TEST-public.pdf")
 
 	def test_other_statuses_and_legacy_records_do_not_create_consignor(self):
-		for status in ("Terms Shared", "Rejected", "Hold", "Contract Received", "Declined Terms"):
+		for status in ("Terms Shared", "Rejected", "Hold"):
 			doc = self.make()
 			self.transition(doc, status)
 			self.assertEqual(doc.application_status, status)
+		received = self.make()
+		received.application_status = "Contract Sent"
+		self.transition(received, "Contract Received")
+		self.assertEqual(received.application_status, "Contract Received")
+		declined = self.make()
+		declined.application_status = "Contract Sent"
+		self.transition(declined, "Declined Terms")
+		self.assertEqual(declined.application_status, "Declined Terms")
 		legacy = self.make()
 		legacy.application_status = "Consignor Created"
 		self.transition(legacy, "Consignor Created")
