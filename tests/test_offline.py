@@ -4049,6 +4049,11 @@ class ApplicantTests(OfflineTest):
 				self.assertTrue(set(f["options"].split("\n")) <= allowed)
 		self.assertNotIn("signed_contract", [f.get("fieldname") for f in web["web_form_fields"]])
 		self.assertTrue((webdir / "consignor_applicant.py").exists())
+		review = json.loads((module / "print_format/consignor_applicant/consignor_applicant.json").read_text())
+		self.assertEqual(review["name"], "Consignor Applicant")
+		self.assertIn("product_photos", review["html"])
+		self.assertIn("instagram_link", review["html"])
+		self.assertEqual(meta["default_print_format"], "Consignor Applicant")
 
 		contract = json.loads(
 			(module / "print_format/consignor_applicant_contract/consignor_applicant_contract.json").read_text()

@@ -1,0 +1,15 @@
+{
+ "absolute_value": 0,
+ "align_labels_right": 0,
+ "custom_format": 1,
+ "default_print_language": "en",
+ "disabled": 0,
+ "doc_type": "Consignor Applicant",
+ "doctype": "Print Format",
+ "font_size": 14,
+ "html": "<div class=\"consignor-applicant-print\">\n<h2>{{ doc.brand_name or doc.name }}</h2>\n<p><b>Applicant:</b> {{ doc.first_name }} {{ doc.last_name }}<br>\n<b>Email:</b> {{ doc.email_id }}<br>\n<b>Phone:</b> {{ doc.phone_number }}<br>\n<b>Instagram:</b> {{ instagram_link(doc.instagram) }}<br>\n<b>Web:</b> {{ website_link(doc.website) }}<br>\n<b>Address:</b> {{ doc.address }}, {{ doc.city }}, {{ doc.province }}, {{ doc.postal_code }}</p>\n<p><b>Products / Brand description:</b><br>{{ doc.brand_description }}</p>\n{% if doc.product_photos %}\n<h3>Product Photos</h3>\n<div style=\"display:flex;flex-wrap:wrap;gap:8px\">\n{% for photo in doc.product_photos %}\n{% if photo.image %}<img src=\"{{ photo.image }}\" alt=\"Photo {{ loop.index }}\" style=\"width:140px;height:140px;object-fit:cover;border:1px solid #ccc\">{% endif %}\n{% endfor %}\n</div>\n{% endif %}\n</div>",
+ "module": "Retail Consignor Management",
+ "name": "Consignor Applicant",
+ "print_format_type": "Jinja",
+ "standard": "Yes"
+}
