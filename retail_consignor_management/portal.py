@@ -7,7 +7,7 @@ from frappe import _
 from frappe.utils import nowdate, flt, cint, getdate
 
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
-from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_consignment_manager, is_associate, can_move_stock
+from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff, is_manager, is_consignment_manager, is_associate, can_move_stock, is_consignor
 from retail_consignor_management.sku import find_consignor, get_consignor_code, get_link_code, with_consignor_code
 from retail_consignor_management.consignment_dropoff import get_default_store_warehouse
 from retail_consignor_management.outlets import check_available, choose_outlet, get_holdings, transfer
@@ -107,7 +107,7 @@ def require_consignor_user():
 		raise frappe.Redirect
 	if is_staff():
 		return resolve_staff_consignor()
-	if "Consignor" not in frappe.get_roles():
+	if not is_consignor():
 		frappe.throw(_("You need the Consignor role to use this portal."), frappe.PermissionError)
 	consignor = get_store_consignor_for_user()
 	if not consignor:

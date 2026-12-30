@@ -1,14 +1,14 @@
 # Entries of this app in the shared menu of Retail Store (retail_store/menu.py)
 import frappe
 
-from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff
+from retail_consignor_management.permissions import get_store_consignor_for_user, is_consignor, is_staff
 from retail_consignor_management.portal import get_portal_rights
 
 
 def get_menu_items():
 	"""Hook: retail_menu_items. What the logged-in person can open in the consignor portal."""
 	staff = is_staff()
-	if not staff and not ("Consignor" in frappe.get_roles() and get_store_consignor_for_user()):
+	if not staff and not (is_consignor() and get_store_consignor_for_user()):
 		return []
 
 	rights = get_portal_rights()

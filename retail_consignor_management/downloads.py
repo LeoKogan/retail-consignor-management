@@ -9,7 +9,7 @@ from frappe import _
 from frappe.utils import flt
 
 from retail_consignor_management.outlets import get_label
-from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff
+from retail_consignor_management.permissions import get_store_consignor_for_user, is_consignor, is_staff
 from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import (
 	execute,
 	get_allowed_consignor,
@@ -79,7 +79,7 @@ def download_monthly_report(name):
 	if is_staff():
 		allowed = frappe.has_permission("Consignor Sales Report", "read", doc=report)
 	else:
-		consignor = get_store_consignor_for_user() if "Consignor" in frappe.get_roles() else None
+		consignor = get_store_consignor_for_user() if is_consignor() else None
 		allowed = bool(consignor) and report.email_id == consignor
 	if not allowed:
 		frappe.throw(_("Not permitted"), frappe.PermissionError)

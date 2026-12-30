@@ -8,6 +8,7 @@ from frappe import _
 from frappe.utils import add_days, flt, get_first_day, getdate, today
 
 from retail_consignor_management.consignment_dropoff import _normalise_rate
+from retail_consignor_management.permissions import is_consignor, is_staff
 from retail_consignor_management.pos_integration import get_sale_remark
 
 # Roles that may see every consignor. Anyone else is limited to their own Store Consignor.
@@ -22,6 +23,8 @@ def get_allowed_consignor(user=None):
 		frappe.throw(_("Please sign in to view consignor sales."), frappe.PermissionError)
 	if user == "Administrator" or ALL_CONSIGNOR_ROLES.intersection(frappe.get_roles(user)):
 		return None
+	if not is_staff(user) and not is_consignor(user):
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	consignor = frappe.db.get_value("Store Consignor", {"portal_user": user}, "name")
 	if not consignor and frappe.db.exists("Store Consignor", user):
 		consignor = user  # Store Consignor is named by email_id
