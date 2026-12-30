@@ -1,11 +1,12 @@
 {# One order as an expandable row. Expects `d` and `detail_mode`. #}
+{%- from "templates/includes/portal_order_count.html" import count as order_count -%}
 {%- macro dropoff_badge() -%}<span class="cx-badge {% if d.status in ('Received', 'Received Adjusted') %}cx-badge-approved{% elif d.status == 'Rejected' %}cx-badge-rejected{% elif d.status == 'Created' %}cx-badge-other{% else %}cx-badge-pending{% endif %}">{{ d.status | e }}</span>{%- endmacro -%}
 <details class="cx-order"{% if detail_mode %} open{% endif %}>
   <summary>
     <strong>{{ d.name }}</strong>
     <span class="cx-muted">Delivery date: {{ d.delivery_date or (d.dropoff_date | string)[:10] }}{% if d.outlet %} · {{ d.outlet | e }}{% endif %}</span>
     {{ dropoff_badge() }}
-    <span class="cx-muted cx-order-count">{{ d.line_items|length }} product{% if d.line_items|length != 1 %}s{% endif %}</span>
+    <span class="cx-muted cx-order-count">{{ order_count(d.line_items, "quantity") }}</span>
   </summary>
   <div class="cx-order-body">
     <dl class="cx-dropoff-meta">
@@ -13,16 +14,17 @@
       <dt class="cx-muted">Delivery date</dt><dd><strong>{{ d.delivery_date or (d.dropoff_date | string)[:10] }}</strong></dd>
     </dl>
     <div class="cx-table-wrap"><table class="cx-table">
-      <thead><tr><th>Product</th><th class="cx-num">Retail price</th><th class="cx-num">Qty</th></tr></thead>
+      <thead><tr><th>SKU</th><th>Product</th><th class="cx-num">Retail price</th><th class="cx-num">Qty</th></tr></thead>
       <tbody>
       {% for it in d.line_items %}
         <tr>
+          <td>{{ (it.product or "") | upper | e }}</td>
           <td>{{ (it.product_name or it.item_description or it.product) | e }}</td>
           <td class="cx-num">{% if it.retail_price is not none %}${{ "%.2f"|format(it.retail_price) }}{% else %}—{% endif %}</td>
           <td class="cx-num">{{ it.quantity }}</td>
         </tr>
       {% else %}
-        <tr><td colspan="3" class="cx-muted">No lines</td></tr>
+        <tr><td colspan="4" class="cx-muted">No lines</td></tr>
       {% endfor %}
       </tbody>
     </table></div>
@@ -42,7 +44,7 @@
         </div>
         {% for it in d.line_items %}
         <div>
-          <label for="qty-{{ d.name | e }}-{{ loop.index }}">{{ (it.product_name or it.item_description or it.product) | e }} — quantity</label>
+          <label for="qty-{{ d.name | e }}-{{ loop.index }}">{{ (it.product or "") | upper | e }} · {{ (it.product_name or it.item_description or it.product) | e }} — quantity</label>
           <input id="qty-{{ d.name | e }}-{{ loop.index }}" class="edit-qty" type="number" min="0" step="1" value="{{ it.quantity }}" required>
         </div>
         {% endfor %}

@@ -114,7 +114,7 @@ def is_export(context):
 
 def apply(context, rows, *, path, kind, consignor, filters, columns, default_sort=None,
           preserved=None, base_filters=None, keep_empty=(), custom_filters=False, extra_fields=None,
-          initial_errors=None):
+          initial_errors=None, page_sizes=None):
 	"""Filter and sort rows that the caller has already restricted to the permitted consignor."""
 	args = frappe.form_dict
 	errors, selected, fields = list(initial_errors or []), {}, []
@@ -144,8 +144,9 @@ def apply(context, rows, *, path, kind, consignor, filters, columns, default_sor
 	else:
 		sort, direction = "", ""
 
+	sizes = tuple(page_sizes or PAGE_SIZES)
 	size_arg = arg(args, "per_page")
-	size = int(size_arg) if size_arg in [str(s) for s in PAGE_SIZES] else 20
+	size = int(size_arg) if size_arg in [str(s) for s in sizes] else sizes[0]
 
 	filtered = []
 	if not errors:
@@ -200,7 +201,7 @@ def apply(context, rows, *, path, kind, consignor, filters, columns, default_sor
 	if sort:
 		export_params.update(sort=sort, direction=direction)
 	params = dict(export_params)
-	if size != 20:
+	if size != sizes[0]:
 		params["per_page"] = size
 
 	page_rows, info = paginate(filtered, args.get("page"), size)
@@ -222,7 +223,7 @@ def apply(context, rows, *, path, kind, consignor, filters, columns, default_sor
 	info.update(
 		path=path, kind=kind, fields=fields, errors=errors, headers=headers,
 		active=any(selected.values()) or bool(errors),
-		sort=sort, direction=direction, sizes=PAGE_SIZES,
+		sort=sort, direction=direction, sizes=sizes,
 		hidden=[
 			{"name": k, "value": v or ""}
 			for k, v in {**fixed, "sort": sort, "direction": direction}.items()
@@ -274,12 +275,12 @@ def send_csv(kind, rows, errors=None):
 	response.type = "download"
 
 
-def download(page, kind):
+def download(page, kind, **context_values):
 	from retail_consignor_management.portal import require_consignor_user
 
 	consignor = require_consignor_user()
 	module = importlib.import_module("retail_consignor_management.www." + page)
-	context = frappe._dict(_portal_export=True)
+	context = frappe._dict(_portal_export=True, **context_values)
 	module.get_context(context)
 	if context.get("_portal_csv") is None:
 		if not consignor and kind != "sales":
@@ -316,3 +317,19 @@ def export_monthly_reports(**kwargs):
 @frappe.whitelist(methods=["GET"])
 def export_sales(**kwargs):
 	download("consignor_sales", "sales")
+
+
+@frappe.whitelist(methods=["GET"])
+def export_returns(**kwargs):
+	download("consignor_return", "returns")
+
+
+@frappe.whitelist(methods=["GET"])
+def export_dropoffs(**kwargs):
+	download("consignor_dropoff", "dropoffs")
+
+
+@frappe.whitelist(methods=["GET"])
+def export_transfers(**kwargs):
+	# The API request path is not /consignor-transfer, so mark the shared page explicitly.
+	download("consignor_adjustments", "transfers", _transfer_export=True)
