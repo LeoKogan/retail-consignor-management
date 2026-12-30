@@ -9,6 +9,7 @@ from retail_consignor_management.outlets import add_holdings, add_outlets, get_l
 def get_context(context):
     consignor = require_consignor_user()
     apply_portal_context(context, consignor)
+    context.title = "Consignor Stock Returns"
     context.returns = []
     context.products = []
     context.products_json = "[]"

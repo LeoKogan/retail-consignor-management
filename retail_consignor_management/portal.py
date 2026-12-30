@@ -473,7 +473,7 @@ def create_dropoff(items, dropoff_date=None, notes=None, location_name=None, out
 	for row in items:
 		product = row.get("product")
 		if not product:
-			frappe.throw(_("Each stock drop-off item needs a product."))
+			frappe.throw(_("Each consignor stock drop-off item needs a product."))
 		prod = frappe.get_doc("Consignor Product", product)
 		if not is_staff() and prod.email_id != consignor:
 			frappe.throw(_("Product is not yours."), frappe.PermissionError)
@@ -508,9 +508,9 @@ def _own_portal_dropoff(dropoff):
 	frappe.db.get_value("Consignor Dropoff", dropoff, "name", for_update=True)
 	doc = frappe.get_doc("Consignor Dropoff", dropoff)
 	if not consignor or doc.consignor != consignor:
-		frappe.throw(_("This stock drop-off is not yours."), frappe.PermissionError)
+		frappe.throw(_("This consignor stock drop-off is not yours."), frappe.PermissionError)
 	if doc.docstatus != 0 or doc.status != "Created":
-		frappe.throw(_("This stock drop-off has already been sent and can no longer be changed."), frappe.PermissionError)
+		frappe.throw(_("This consignor stock drop-off has already been sent and can no longer be changed."), frappe.PermissionError)
 	return doc
 
 
@@ -577,11 +577,11 @@ def approve_dropoff(dropoff, status="Received"):
 	cancelling = status == "Cancelled"
 	status = legacy.get(status, status)
 	if not is_staff():
-		frappe.throw(_("Only store staff can review stock drop-offs."), frappe.PermissionError)
+		frappe.throw(_("Only store staff can review consignor stock drop-offs."), frappe.PermissionError)
 	if not cancelling and status not in REVIEW_STATUSES:
-		frappe.throw(_("Invalid stock drop-off status"))
+		frappe.throw(_("Invalid consignor stock drop-off status"))
 	if status != "On Hold" and not is_manager():
-		frappe.throw(_("Only store managers can approve stock drop-offs."), frappe.PermissionError)
+		frappe.throw(_("Only store managers can approve consignor stock drop-offs."), frappe.PermissionError)
 	doc = frappe.get_doc("Consignor Dropoff", dropoff)
 	doc.flags.ignore_permissions = True
 	if cancelling:
@@ -596,11 +596,11 @@ def approve_dropoff(dropoff, status="Received"):
 	if doc.docstatus == 1:
 		if doc.status == status:
 			return {"name": doc.name, "status": doc.status}
-		frappe.throw(_("This stock drop-off has already been reviewed."))
+		frappe.throw(_("This consignor stock drop-off has already been reviewed."))
 	if doc.docstatus == 2:
-		frappe.throw(_("This stock drop-off is cancelled."))
+		frappe.throw(_("This consignor stock drop-off is cancelled."))
 	if doc.status not in ("Sent", "On Hold"):
-		frappe.throw(_("Only a Sent or On Hold stock drop-off can be reviewed."))
+		frappe.throw(_("Only a Sent or On Hold consignor stock drop-off can be reviewed."))
 	doc.status = status
 	if doc.get("workflow_state"):
 		doc.workflow_state = status
@@ -621,7 +621,7 @@ def approve_dropoff(dropoff, status="Received"):
 def create_return(items, return_date=None, remarks=None, outlet=None):
 	"""A consignor manager creates a return; status becomes Pending Approval."""
 	if not can_move_stock():
-		frappe.throw(_("Only store managers and consignor managers can create stock returns."), frappe.PermissionError)
+		frappe.throw(_("Only store managers and consignor managers can create consignor stock returns."), frappe.PermissionError)
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
@@ -668,10 +668,10 @@ def create_return(items, return_date=None, remarks=None, outlet=None):
 def respond_to_return(return_name, action):
 	"""A consignor manager approves or rejects a pending return."""
 	if not can_move_stock():
-		frappe.throw(_("Only store managers and consignor managers can approve or reject stock returns."), frappe.PermissionError)
+		frappe.throw(_("Only store managers and consignor managers can approve or reject consignor stock returns."), frappe.PermissionError)
 	doc = frappe.get_doc("Consignor Return", return_name)
 	if doc.status not in ("Draft", "Pending Approval"):
-		frappe.throw(_("This stock return is already {0}.").format(_(doc.status)))
+		frappe.throw(_("This consignor stock return is already {0}.").format(_(doc.status)))
 	action = (action or "").lower()
 	if action == "approve":
 		doc.status = "Approved"
@@ -959,7 +959,7 @@ def read_order_file(order_type, outlet=None):
 	if order_type not in ("Dropoff", "Return"):
 		frappe.throw(_("Invalid order type"))
 	if order_type == "Return" and not can_move_stock():
-		frappe.throw(_("Only store managers and consignor managers can create stock returns."), frappe.PermissionError)
+		frappe.throw(_("Only store managers and consignor managers can create consignor stock returns."), frappe.PermissionError)
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))

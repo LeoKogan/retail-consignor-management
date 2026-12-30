@@ -54,7 +54,7 @@ class ConsignorAdjustment(Document):
 					_("Product {0} does not belong to this consignor").format(row.product_name)
 				)
 
-		# Only the migration patch marks an adjustment as an earlier stock return.
+		# Only the migration patch marks an adjustment as an earlier consignor stock return.
 		before = self.get_doc_before_save()
 		self.legacy_stock_return = cint(before.get("legacy_stock_return")) if before else 0
 

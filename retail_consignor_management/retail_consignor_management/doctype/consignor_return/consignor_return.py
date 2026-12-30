@@ -20,9 +20,9 @@ class ConsignorReturn(Document):
 			self._validate_stock()
 		if prev and prev.status in ("Approved", "Rejected", "Cancelled"):
 			if self.status != prev.status or self.get("consignor_adjustment") != prev.get("consignor_adjustment"):
-				frappe.throw(_("This stock return is already {0}.").format(_(prev.status)))
+				frappe.throw(_("This consignor stock return is already {0}.").format(_(prev.status)))
 		if self.is_new() and not is_staff() and self.status not in ("Draft", "Pending Approval"):
-			frappe.throw(_("A new stock return must be pending approval."))
+			frappe.throw(_("A new consignor stock return must be pending approval."))
 
 	def before_insert(self):
 		if is_staff() and self.status == "Draft":
@@ -64,7 +64,7 @@ class ConsignorReturn(Document):
 				"date": self.return_date,
 				"consignor": self.consignor,
 				"consignor_return": self.name,
-				# Products go back to the consignor; this remains a stock return with no payment.
+				# Products go back to the consignor; this remains a consignor stock return with no payment.
 				"responsibility": "Consignor",
 				"comments": self.remarks,
 				"custom_source_warehouse": self.get("return_warehouse"),

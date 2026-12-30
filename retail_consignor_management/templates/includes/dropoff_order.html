@@ -28,13 +28,13 @@
     </table></div>
     {% if d.notes %}<p class="cx-muted">{{ d.notes | e }}</p>{% endif %}
     {% if d.docstatus==0 and d.status=='Created' %}
-    <p class="cx-muted">This drop-off hasn't been sent yet. You can still change it until you send it.</p>
+    <p class="cx-muted">This consignor stock drop-off hasn't been sent yet. You can still change it until you send it.</p>
     <div class="cx-actions">
       <button class="cx-btn" type="button" data-dropoff-send="{{ d.name | e }}">Send</button>
       {% if not detail_mode %}<a href="/consignor-dropoff?name={{ d.name | urlencode }}">View details</a>{% endif %}
     </div>
     <details class="cx-dropoff-edit">
-      <summary>Edit drop-off</summary>
+      <summary>Edit consignor stock drop-off</summary>
       <form class="cx-dropoff-edit-form" data-dropoff="{{ d.name | e }}">
         <div>
           <label for="delivery-{{ d.name | e }}">Delivery date (required)</label>

@@ -36,7 +36,7 @@
   <div class="cx-card cx-status-banner" style="--cx-status-color: {{ (consignor_status_display.colour or '#8a3b3b') | e }};">
     <div class="cx-status-label">Terminated</div>
     <div class="cx-status-description">{{ (consignor_status_display.description or "This consignor no longer works with the store.") | e }}</div>
-    <p>This portal is closed for new products, drop-offs and sales. You can still open past reports, the ledger and payouts.</p>
+    <p>This portal is closed for new products, consignor stock drop-offs and sales. You can still open past reports, the ledger and payouts.</p>
     {% if account_balance %}
     <p>Account balance: <strong>{{ "-" if account_balance < 0 else "" }}${{ "{:,.2f}".format(account_balance | abs) }}</strong></p>
     {% endif %}

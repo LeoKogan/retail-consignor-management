@@ -1,10 +1,10 @@
-Consignor Dropoff,Stock Drop-off
-Consignor Return,Stock Return
-Pending Dropoffs,Pending Stock Drop-offs
-Dropoffs by Status,Stock Drop-offs by Status
-Portal Drop-off,Portal Stock Drop-off
-Portal Return,Stock Return
+Consignor Dropoff,Consignor Stock Drop-off
+Consignor Return,Consignor Stock Return
+Pending Dropoffs,Pending Consignor Stock Drop-offs
+Dropoffs by Status,Consignor Stock Drop-offs by Status
+Portal Drop-off,Portal Consignor Stock Drop-off
+Portal Return,Portal Consignor Stock Return
 Dropoff Date,Drop-off Date
 Dropoff Location,Drop-off Location
-Drop-off,Stock Drop-off,Consignor Ledger Entry
-Return,Stock Return,Consignor Ledger Entry
+Drop-off,Consignor Stock Drop-off,Consignor Ledger Entry
+Return,Consignor Stock Return,Consignor Ledger Entry

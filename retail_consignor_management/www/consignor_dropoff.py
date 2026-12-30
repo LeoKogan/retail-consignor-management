@@ -8,6 +8,7 @@ from retail_consignor_management.outlets import add_outlets, get_label
 def get_context(context):
     consignor = require_consignor_user()
     apply_portal_context(context, consignor)
+    context.title = "Consignor Stock Drop-offs"
     context.dropoffs = []
     context.approved_products = []
     context.approved_products_json = "[]"

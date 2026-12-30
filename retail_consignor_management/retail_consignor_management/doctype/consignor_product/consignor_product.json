@@ -586,7 +586,7 @@
    "label": "Stock We Are Holding",
    "no_copy": 1,
    "read_only": 1,
-   "description": "Quantity currently held at the store. Updated from drop-offs, returns, adjustments, and sales."
+   "description": "Quantity currently held at the store. Updated from consignor stock drop-offs, consignor stock returns, adjustments, and sales."
   },
   {
    "fieldname": "product_photos_section",
