@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 
 import frappe
 from frappe import _
-from frappe.utils import flt, nowdate, cint
+from frappe.utils import flt, nowdate, nowtime, cint
 
 
 PENDING_RETURN_STATUSES = ("Draft", "Pending Approval")
@@ -98,6 +98,7 @@ def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctyp
 			"naming_series": "CLE-.YYYY.-",
 			"consignor": consignor,
 			"posting_date": posting_date or nowdate(),
+			"posting_time": nowtime(),
 			"entry_type": entry_type,
 			"qty": flt(qty),
 			"amount": flt(amount),

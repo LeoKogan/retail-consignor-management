@@ -2822,10 +2822,41 @@ class LedgerTests(OfflineTest):
 		ledger = importlib.import_module(
 			"retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry"
 		)
+		self.s.add("Consignor Product", name="SKU-A", email_id="a", has_variants=0, qty_on_hand=7)
 		self.s.add("Consignor Ledger Entry", name="B", consignor="a", posting_date="2027-01-01", qty=10)
 		self.s.add("Consignor Ledger Entry", name="A", consignor="a", posting_date="2027-01-05", qty=-3, qty_holding=-3)
 		self.assertEqual(ledger.recalculate_holdings("a"), {"B": 10, "A": 7})
 		self.assertEqual([e.qty_holding for e in self.s.find("Consignor Ledger Entry")], [10, 7])
+
+	def test_opening_stock_is_included_in_ledger_holding(self):
+		# Migrated stock never wrote a ledger row. Alijuna-style: 144 on hand, ledger movements -23.
+		ledger = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry"
+		)
+		self.s.add("Consignor Product", name="ALI-1", email_id="alijuna", has_variants=0, qty_on_hand=144)
+		self.s.add("Consignor Ledger Entry", name="SALE", consignor="alijuna", posting_date="2026-12-10", qty=-23, qty_holding=-23)
+		self.assertEqual(ledger.get_opening_holding("alijuna"), 167)
+		self.assertEqual(ledger.recalculate_holdings("alijuna"), {"SALE": 144})
+		self.assertEqual(self.s.find("Consignor Ledger Entry", "SALE")[0].qty_holding, 144)
+
+	def test_same_day_ledger_rows_sort_by_time_then_creation(self):
+		ledger = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry"
+		)
+		rows = [
+			D(name="late", posting_date="2026-12-10", posting_time="15:00:00", creation="2026-12-10 15:00:01"),
+			D(name="early", posting_date="2026-12-10", posting_time="09:00:00", creation="2026-12-10 16:00:00"),
+			D(name="tie-b", posting_date="2026-12-10", posting_time="09:00:00", creation="2026-12-10 09:00:02"),
+			D(name="tie-a", posting_date="2026-12-10", posting_time="09:00:00", creation="2026-12-10 09:00:01"),
+		]
+		self.assertEqual(
+			[row.name for row in ledger.sort_ledger_entries(rows)],
+			["tie-a", "tie-b", "early", "late"],
+		)
+		self.assertEqual(
+			[row.name for row in ledger.sort_ledger_entries(rows, reverse=True)],
+			["late", "early", "tie-b", "tie-a"],
+		)
 
 
 class LandingPageTests(OfflineTest):

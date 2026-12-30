@@ -10,6 +10,7 @@
   "naming_series",
   "consignor",
   "posting_date",
+  "posting_time",
   "entry_type",
   "outlet",
   "qty",
@@ -47,6 +48,11 @@
    "in_list_view": 1,
    "label": "Posting Date",
    "reqd": 1
+  },
+  {
+   "fieldname": "posting_time",
+   "fieldtype": "Time",
+   "label": "Posting Time"
   },
   {
    "fieldname": "entry_type",
@@ -135,7 +141,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-29 19:30:00.000000",
+ "modified": "2026-12-30 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Ledger Entry",

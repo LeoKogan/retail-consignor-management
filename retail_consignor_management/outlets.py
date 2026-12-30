@@ -96,6 +96,32 @@ def get_holdings(products):
 	return {name: {wh: cint(qty) for wh, qty in held.items() if cint(qty)} for name, held in holdings.items()}
 
 
+def get_product_holding(product):
+	"""Pieces a product holds. Warehouse stock when posting is on, otherwise the product count."""
+	name = product if isinstance(product, str) else product.get("name")
+	if posting_enabled():
+		held = get_holdings([name]).get(name) or {}
+		item = product.get("item") if not isinstance(product, str) else frappe.db.get_value("Consignor Product", name, "item")
+		if item:
+			return sum(held.values())
+	if isinstance(product, str):
+		return cint(frappe.db.get_value("Consignor Product", name, "qty_on_hand"))
+	return cint(product.get("qty_on_hand"))
+
+
+def get_consignor_holding(consignor):
+	"""Total pieces a consignor still has, using the same stock the portal shows."""
+	if not consignor:
+		return 0
+	products = frappe.get_all(
+		"Consignor Product",
+		filters={"email_id": consignor, "has_variants": 0},
+		fields=["name", "item", "qty_on_hand"],
+		limit_page_length=0,
+	)
+	return sum(get_product_holding(product) for product in products)
+
+
 def add_holdings(rows):
 	"""Give each product row `held`, its quantity by warehouse."""
 	holdings = get_holdings([row.name for row in rows])

@@ -1,8 +1,12 @@
 # koganyyc01 portal — movement history ledger
 import frappe
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
+from retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry import (
+	LEDGER_ORDER_DESC,
+	sort_ledger_entries,
+)
 from retail_consignor_management.stock import get_activity_label, get_activity_link
-from retail_consignor_management.outlets import get_label
+from retail_consignor_management.outlets import get_consignor_holding, get_label
 
 MAX_ENTRIES = 500
 MONEY_TYPES = ("Sale", "Sale Return", "Payout", "Store Credit", "Fee")
@@ -21,6 +25,8 @@ def get_context(context):
             fields=[
                 "name",
                 "posting_date",
+                "posting_time",
+                "creation",
                 "entry_type",
                 "qty",
                 "qty_holding",
@@ -32,9 +38,10 @@ def get_context(context):
                 "remarks",
                 "outlet",
             ],
-            order_by="posting_date desc, creation desc",
+            order_by=LEDGER_ORDER_DESC,
             limit_page_length=MAX_ENTRIES,
         )
+        context.entries = sort_ledger_entries(context.entries, reverse=True)
         context.is_truncated = len(context.entries) == MAX_ENTRIES
         known = {
             doctype for doctype in {entry.reference_doctype for entry in context.entries if entry.reference_doctype}
@@ -52,6 +59,6 @@ def get_context(context):
                 entry.original_link = get_activity_link(original, context.link_code if context.is_staff else None)
             # A drop-off's amount is an estimate, not money owed or paid.
             entry.show_amount = entry.entry_type in MONEY_TYPES or (entry.entry_type in SOMETIMES_MONEY and entry.amount) or entry.entry_type == "Damage"
+        context.totals["qty_holding"] = get_consignor_holding(consignor)
         if context.entries:
-            context.totals["qty_holding"] = context.entries[0].qty_holding or 0
             context.totals["movement_qty"] = sum((e.qty or 0) for e in context.entries)
