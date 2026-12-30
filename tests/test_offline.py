@@ -3688,6 +3688,9 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(email["recipients"], ["artist@example.com"])
 		self.assertEqual(email["attachments"][0]["fcontent"], b"%PDF-test")
 		self.assertIn("Hello Test", email["message"])
+		self.assertIn("thrilled that you have decided to partner with Crafted Goods", email["message"])
+		self.assertNotIn("trilled", email["message"])
+		self.assertNotIn("partnered", email["message"])
 		self.assertEqual(self.f.errors, [])
 
 	def test_contract_without_email_raises(self):

@@ -12,7 +12,8 @@ from frappe.utils import get_url
 
 
 def public_base_url():
-	conf = getattr(frappe.local, "conf", None) or getattr(frappe, "conf", None) or {}
+	local = getattr(frappe, "local", None)
+	conf = getattr(local, "conf", None) or getattr(frappe, "conf", None) or {}
 	host = (conf.get("host_name") if hasattr(conf, "get") else None) or (
 		conf.get("hostname") if hasattr(conf, "get") else None
 	)

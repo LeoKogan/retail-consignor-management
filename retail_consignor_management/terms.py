@@ -35,7 +35,7 @@ STARTING_MESSAGE = """<p>Hello {{ first_name }},</p>
 <p>If you're interested, we would be happy to send over the contract for your review.</p>
 <p>Thank you so much, and we look forward to hearing from you soon.</p>
 <p>Kind regards,<br>The Consignment Team</p>
-<p><em><strong>Thank you for supporting local!!</strong></em></p>"""
+<p><em><strong>Thank you for supporting local!</strong></em></p>"""
 
 
 def fill_in(text, doc, escape=True):

@@ -333,9 +333,9 @@ def send_signed_confirmations(doc, pdf, fname):
 	try:
 		queued = frappe.sendmail(
 			recipients=[doc.email_id],
-			subject=_("Your signed CRAFTED consignment contract"),
+			subject=_("Your signed Crafted Goods consignment contract"),
 			message=_(
-				"<p>Hello {0},</p><p>Thank you for signing your consignment contract with CRAFTED. "
+				"<p>Hello {0},</p><p>Thank you for signing your consignment contract with Crafted Goods. "
 				"A copy of the signed contract is attached for your records.</p>"
 				"<p>Kind regards,<br>Crafted Team</p>"
 			).format(escape_html(doc.first_name or "")),
