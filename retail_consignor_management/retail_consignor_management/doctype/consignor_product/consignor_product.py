@@ -59,6 +59,9 @@ class ConsignorProduct(Document):
 			self.status = self.approval_status
 
 	def validate(self):
+		from retail_consignor_management.product_photos import sync_photos
+
+		sync_photos(self)
 		check_rate_change(self)
 		check_manager_changes(self)
 		validate_variants(self)
@@ -95,6 +98,10 @@ class ConsignorProduct(Document):
 		"""Auto-create Item when product is approved."""
 		if self.has_value_changed("approval_status") and self.approval_status == "Approved":
 			self.create_item()
+		if self.approval_status == "Approved" and self.get("item"):
+			from retail_consignor_management.product_photos import sync_item_image
+
+			sync_item_image(self)
 		if self.has_variants and self.has_value_changed("approval_status") and self.approval_status != PENDING:
 			decide_waiting_variants(self)
 		# A product being linked to an existing Item for the first time keeps that Item's price.

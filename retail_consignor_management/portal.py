@@ -170,9 +170,12 @@ def create_portal_user(store_consignor, email=None, send_welcome=1):
 @frappe.whitelist()
 def create_product(
 	product_name, product_sku=None, sale_price=None, retail_price=None, description=None,
-	barcode=None, options=None, variants=None, sell_online=0,
+	barcode=None, options=None, variants=None, sell_online=0, photo_count=0,
 ):
 	"""Create a product, with its variants if it has options. Everything waits for approval."""
+	from retail_consignor_management.product_photos import check_count
+
+	check_count(cint(photo_count))
 	return _create_product(product_name, product_sku, sale_price, retail_price, description, barcode, options, variants, sell_online)
 
 
@@ -289,15 +292,9 @@ def approve_product(product, approval_status="Approved"):
 
 @frappe.whitelist()
 def attach_product_photo(product, file_url, caption=None, as_main=0):
-	consignor = require_consignor_user()
-	doc = frappe.get_doc("Consignor Product", product)
-	if not is_staff() and doc.email_id != consignor:
-		frappe.throw(_("Not permitted"), frappe.PermissionError)
-	if frappe.utils.cint(as_main) or not doc.product_image:
-		doc.product_image = file_url
-	doc.append("photos", {"image": file_url, "caption": caption})
-	doc.save()
-	return {"name": doc.name, "photos": len(doc.photos)}
+	from retail_consignor_management.product_photos import attach_legacy
+
+	return attach_legacy(product, file_url, caption, as_main)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -937,11 +934,12 @@ def _create_products(products, keep_sku=False):
 def copy_shopify_picture(product, url):
 	"""Copy one picture of an imported product from Shopify's server."""
 	from retail_consignor_management.shopify_import import download_picture
+	from retail_consignor_management.product_photos import check_count, current_photos, editable_product, verify_image
 
-	doc = _get_product(product)
-	if is_staff() and not is_manager():
-		frappe.throw(_("Only consignors and managers can add pictures."), frappe.PermissionError)
+	doc = editable_product(product)
+	check_count(len(current_photos(doc)) + 1)
 	filename, content = download_picture(url)
+	verify_image(content)
 	picture = frappe.get_doc({
 		"doctype": "File",
 		"file_name": filename,
