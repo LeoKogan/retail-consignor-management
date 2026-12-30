@@ -865,8 +865,33 @@ def transfer_stock(items, from_outlet, to_outlet, notes=None):
 	return {"stock_entry": transfer(quantities, source, target, (notes or "").strip())}
 
 
+APPLY_ROUTE = "/consignor-applicant"
+APPLY_LABEL = "Apply to consign"
+
+
+def _nav_label(item):
+	return getattr(item, "label", None) or (item.get("label") if isinstance(item, dict) else None)
+
+
+def _nav_url(item):
+	return getattr(item, "url", None) or (item.get("url") if isinstance(item, dict) else None)
+
+
+def add_apply_link(context):
+	"""Put Apply to consign on the website top bar and footer, including the login page."""
+	items = list(context.get("top_bar_items") or [])
+	if not any(_nav_url(item) == APPLY_ROUTE or _nav_label(item) == APPLY_LABEL for item in items):
+		items.append({"label": APPLY_LABEL, "url": APPLY_ROUTE, "right": 1})
+	context["top_bar_items"] = items
+	footer = list(context.get("footer_items") or [])
+	if not any(_nav_url(item) == APPLY_ROUTE or _nav_label(item) == APPLY_LABEL for item in footer):
+		footer.append({"label": APPLY_LABEL, "url": APPLY_ROUTE})
+	context["footer_items"] = footer
+
+
 def update_website_context(context):
 	"""Website portals (employees + consignors): Use site brand, not Label Creator."""
+	add_apply_link(context)
 	path = ""
 	try:
 		path = frappe.request.path or ""

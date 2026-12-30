@@ -60,6 +60,7 @@ bench --site your-site execute retail_consignor_management.consignment_dropoff.s
 
 ## Applications
 
+- The public form is at **/consignor-applicant**. The website top bar, footer and login page link to it as **Apply to consign**. After a successful application the visitor sees a thank-you page.
 - The public form takes up to 10 photos: JPG, PNG or WebP. Each one is checked on the server, saved again as a JPEG without its location data, and stored as a private file that only a Consignor Manager can open. People who aren't signed in can send 10 applications with photos an hour from one address, and 100 a day in total. Applications without photos still work after that.
 - **Terms Shared** emails the applicant the terms from **Consignor Settings**, once, the first time a Consignor Manager sets that status, and only when **Send the Terms Email** is on. Coming back to the status, imports and updates send nothing. **Terms > Send terms again** sends them on purpose.
 

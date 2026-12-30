@@ -614,3 +614,7 @@ a.cx-tile:hover { background: var(--cx-fill-soft); text-decoration: none; }
   .cx-wrap .cx-combo-button { font-size: 16px; min-height: 44px; }
   .cx-wrap .cx-combo-option { padding: 11px 8px; }
 }
+
+/* Public apply link on login and the website chrome */
+.cx-apply-login { margin: 16px 0 0; text-align: center; color: #436581; font-size: 14px; }
+.cx-apply-login a { color: #231F20; font-weight: 600; }

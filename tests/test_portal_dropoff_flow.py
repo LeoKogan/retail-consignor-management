@@ -350,6 +350,14 @@ class PortalLayoutTests(OfflineTest):
 				self.assertIn("cx-consignor-user", context.body_class)
 				self.assertEqual(context.no_cache, 1)
 
+	def test_apply_to_consign_is_linked_from_login_and_the_website(self):
+		login = self.website("/login")
+		self.assertTrue(any((item.get("url") if isinstance(item, dict) else getattr(item, "url", None)) == "/consignor-applicant" for item in login.top_bar_items))
+		self.assertTrue(any((item.get("url") if isinstance(item, dict) else getattr(item, "url", None)) == "/consignor-applicant" for item in login.footer_items))
+		js = (ROOT / "retail_consignor_management/public/js/consignor_portal.js").read_text(encoding="utf-8")
+		self.assertIn("Apply to consign", js)
+		self.assertIn("/consignor-applicant", js)
+
 	def test_header_leaves_staff_guests_and_other_pages_alone(self):
 		self.assertFalse(self.website("/register").get("banner_html"))
 		self.f.session.user = "staff@example.com"

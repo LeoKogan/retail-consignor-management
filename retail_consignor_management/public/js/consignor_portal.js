@@ -4,7 +4,34 @@ document.addEventListener("DOMContentLoaded", function () {
   if (path === "/me" && /(?:^|;\s*)system_user=no(?:;|$)/.test(document.cookie)) {
     document.querySelectorAll('a[href="/desk"]').forEach(function (a) { a.remove(); });
   }
+  addApplyToConsignLink(path);
 });
+
+function addApplyToConsignLink(path) {
+  var href = "/consignor-applicant";
+  var label = "Apply to consign";
+  function alreadyLinked(root) {
+    return root && root.querySelector('a[href="' + href + '"]');
+  }
+  document.querySelectorAll(".navbar-nav, .nav, .footer-links, .web-footer").forEach(function (nav) {
+    if (alreadyLinked(nav)) return;
+    var item = document.createElement(nav.classList.contains("navbar-nav") || nav.classList.contains("nav") ? "li" : "div");
+    if (item.tagName === "LI") item.className = "nav-item";
+    var link = document.createElement("a");
+    link.href = href;
+    link.textContent = label;
+    if (item.tagName === "LI") link.className = "nav-link";
+    item.appendChild(link);
+    nav.appendChild(item);
+  });
+  if (path !== "/login") return;
+  var box = document.querySelector(".for-login, .login-content, .page-card, .login-box, .page_content, form");
+  if (!box || alreadyLinked(box)) return;
+  var wrap = document.createElement("p");
+  wrap.className = "cx-apply-login";
+  wrap.innerHTML = 'Want to sell with us? <a href="' + href + '">' + label + "</a>";
+  box.appendChild(wrap);
+}
 
 // Consignor website portals use the Crafted Goods name and logo.
 (function () {
