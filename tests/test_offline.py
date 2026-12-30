@@ -4054,6 +4054,8 @@ class ApplicantTests(OfflineTest):
 		self.assertIn("product_photos", review["html"])
 		self.assertIn("instagram_link", review["html"])
 		self.assertEqual(meta["default_print_format"], "Consignor Applicant")
+		self.assertEqual(fields["product_photos"].get("hidden"), 1)
+		self.assertEqual(fields["product_photos_view"]["fieldtype"], "HTML")
 
 		contract = json.loads(
 			(module / "print_format/consignor_applicant_contract/consignor_applicant_contract.json").read_text()

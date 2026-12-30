@@ -247,7 +247,8 @@
    "options": "Consignor Applicant Photo",
    "no_copy": 1,
    "print_hide": 1,
-   "description": "Up to 10. Only Consignor Managers can open them."
+   "hidden": 1,
+   "description": "Up to 10. Only Consignor Managers can open them. The gallery above shows the photos."
   },
   {
    "fieldname": "tab_break_payment",
