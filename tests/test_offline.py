@@ -2902,6 +2902,7 @@ class SalesDisplayTests(OfflineTest):
 
 	def test_sales_page_shows_store_share_and_home_shows_product_name(self):
 		sales = (ROOT / "retail_consignor_management/www/consignor_sales.html").read_text(encoding="utf-8")
+		sales += (ROOT / "retail_consignor_management/www/consignor_sales.py").read_text(encoding="utf-8")
 		home = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text(encoding="utf-8")
 		self.assertIn("Store share", sales)
 		self.assertIn("product_label", home)
@@ -4900,6 +4901,11 @@ class AdjustmentResponsibilityTests(OfflineTest):
 			# The portal reads the ledger only when its DocType exists.
 			self.s.add("DocType", name="Consignor Ledger Entry")
 			context = D(is_staff=False)
+			# Use the real field definition for the activity filter.
+			field = next(f for f in json.loads((ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_ledger_entry/consignor_ledger_entry.json").read_text())["fields"] if f["fieldname"] == "entry_type")
+			metadata = mock.patch.object(self.f, "get_meta", lambda dt: D(get_field=lambda name: D(field)), create=True)
+			metadata.start()
+			self.addCleanup(metadata.stop)
 			ledger.get_context(context)
 		self.assertEqual(
 			[(e.activity, bool(e.show_amount)) for e in context.entries],

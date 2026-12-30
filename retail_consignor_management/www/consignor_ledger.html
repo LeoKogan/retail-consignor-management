@@ -15,19 +15,18 @@
       <p class="cx-muted">All activity: sales, sale returns, payouts, rent and fees, stock drop-offs, stock returns, adjustments, transfers and inventory counts. Current holding: <strong>{{ totals.qty_holding }}</strong></p>
     </div>
   </div>
+  {% include "templates/includes/portal_list_filters.html" %}
+  {% if portal_list %}
+  <p class="cx-muted cx-list-summary">
+    Totals for {{ "filtered entries" if portal_list.active else "all entries" }}:
+    Qty change <strong>{{ "{:+,g}".format(totals.movement_qty) if totals.movement_qty else "0" }}</strong> ·
+    Amount <strong>{{ "-" if totals.amount < 0 else "" }}${{ "{:,.2f}".format(totals.amount | abs) }}</strong>.
+    Total Stock Holding is the stock after each entry in the full ledger, regardless of filters or sorting.
+  </p>
+  {% endif %}
   <div class="cx-table-wrap">
   <table class="cx-table">
-    <thead>
-      <tr>
-        <th>Date</th>
-        <th>Activity</th>
-        <th>Outlet</th>
-        <th class="cx-num">Qty change</th>
-        <th class="cx-num">Total Stock Holding</th>
-        <th class="cx-num">Amount</th>
-        <th>Details</th>
-      </tr>
-    </thead>
+    {% include "templates/includes/portal_list_head.html" %}
     <tbody>
     {% set link_labels = {"Consignor Dropoff": "Stock drop-off", "Consignor Return": "Stock return", "Consignor Adjustment": "Stock return", "Consignor Payout": "Payout", "Consignor Fee": "Fee", "POS Invoice": "Sale", "Sales Invoice": "Sale", "Consignor Product Sale": "Sale"} %}
     {% for e in entries %}
@@ -57,12 +56,12 @@
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="7" class="cx-muted">No activity yet.</td></tr>
+      <tr><td colspan="7" class="cx-muted">{{ "No ledger entries match your filters." if portal_list and portal_list.active else "No activity yet." }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-  {% if is_truncated %}<p class="cx-muted">Showing the latest 500 entries.</p>{% endif %}
+  {% include "templates/includes/portal_list_pager.html" %}
 {% endif %}
 </div>
 {% endblock %}

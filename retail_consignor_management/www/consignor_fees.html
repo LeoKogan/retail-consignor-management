@@ -20,6 +20,14 @@
   </div>
   {% endif %}
   {% if not focus_name %}<p class="cx-muted">Rent and fees are deducted from your sales, so there is no bill to pay. If they are more than your sales, the rest is carried forward and deducted from later sales.</p>{% endif %}
+  {% include "templates/includes/portal_list_filters.html" %}
+  {% if portal_list %}
+  <p class="cx-muted cx-list-summary">Total for {{ "filtered charges" if portal_list.active else "matching charges" }} across all pages, excluding cancelled charges: <strong>{{ money(fees_total) }}</strong></p>
+  <div class="cx-actions cx-list-sort">
+    <span class="cx-muted">Sort by</span>
+    {% for h in portal_list.headers %}<a class="cx-btn cx-btn-secondary" href="{{ h.url | e }}" {% if h.active %}aria-current="true"{% endif %}>{{ h.label | e }} <span class="cx-sort-arrow" aria-hidden="true">{% if h.active == 'asc' %}↑{% elif h.active == 'desc' %}↓{% else %}↕{% endif %}</span></a>{% endfor %}
+  </div>
+  {% endif %}
   {% for fee in fees %}
   <details class="cx-order"{% if focus_name %} open{% endif %}>
     <summary>
@@ -45,8 +53,9 @@
     </div>
   </details>
   {% else %}
-  <div class="cx-empty">{{ "This fee was not found for this consignor." if focus_name else "No rent or fees yet." }}</div>
+  <div class="cx-empty">{{ "No rent or fees match your filters." if portal_list and portal_list.active else ("This fee was not found for this consignor." if focus_name else "No rent or fees yet.") }}</div>
   {% endfor %}
+  {% include "templates/includes/portal_list_pager.html" %}
   {% endif %}
 </div>
 {% endblock %}

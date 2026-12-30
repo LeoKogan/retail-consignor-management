@@ -9,6 +9,7 @@ from retail_consignor_management.outlets import add_held_together, add_holdings,
 from retail_consignor_management.variants import get_option_list, get_options
 from retail_consignor_management.permissions import is_staff
 from retail_consignor_management import product_listing as listing
+from retail_consignor_management import portal_lists as lists
 
 
 PAGE_LENGTH = 100
@@ -218,6 +219,19 @@ def build_list_context(context, consignor):
     if matching is not None:
         filters["name"] = ["in", matching or [""]]
 
+    context.product_export_url = lists.export_url("products", links)
+    if lists.is_export(context):
+        if consignor and not errors:
+            products = filtered_products(consignor, filters, selected, sort, direction)
+            export_enrich_products(consignor, products)
+        else:
+            products = []
+        context._portal_csv = [
+            ["Photo", "SKU", "Name", "Retail price", "Rate", "Holding", "Status"]
+        ] + [product_csv_row(product, context.is_staff) for product in products]
+        context._portal_errors = errors
+        return
+
     requested_page = cint(frappe.form_dict.get("page")) if isinstance(frappe.form_dict.get("page"), (str, int, type(None))) else 1
     use_filters = any(selected[key] for key in listing.FILTER_FIELDS if key != "search")
     if not consignor or errors:
@@ -272,6 +286,94 @@ def build_list_context(context, consignor):
     plain = apply_warehouse_stock(add_holdings([p for p in context.products if not p.has_variants]))
     for product in plain:
         product.outlet_lines = describe(product.held, product.qty_on_hand)
+
+
+def export_enrich_products(consignor, products):
+    """Batch-load the displayed values for every exported product."""
+    parents = [product.name for product in products if product.has_variants] if consignor else []
+    variants = {name: [] for name in parents}
+    if parents:
+        rows = frappe.get_all(
+            "Consignor Product",
+            filters={"email_id": consignor, "variant_of": ["in", parents]},
+            fields=["name", "email_id", "variant_of", "item", "consignor_rate", "product_sku",
+                    "product_sell_price", "qty_on_hand", "approval_status", "discount_request"],
+            order_by="creation asc, name asc",
+            limit_page_length=0,
+        )
+        for row in rows:
+            if row.variant_of in variants:
+                variants[row.variant_of].append(row)
+    rate_cache = {}
+
+    def rate(row):
+        key = (row.get("email_id"), row.get("consignor_rate"), row.get("variant_of"))
+        if key not in rate_cache:
+            rate_cache[key] = get_consignor_rate(row)
+        return rate_cache[key]
+
+    children = [v for group in variants.values() for v in group]
+    apply_warehouse_stock(add_holdings(children))
+    for child in children:
+        child.rate = rate(child)
+    for product in products:
+        product.rate = rate(product)
+        if product.has_variants:
+            product.update(summarise_variants(variants.get(product.name, [])))
+    plain = apply_warehouse_stock(add_holdings([p for p in products if not p.has_variants]))
+    for product in plain:
+        product.outlet_lines = describe(product.held, product.qty_on_hand)
+
+
+def money(value):
+    return "${:.2f}".format(flt(value))
+
+
+def product_csv_row(p, staff=False):
+    st = p.approval_status or "Pending Manager Approval"
+    name = p.product_name or ""
+    if p.has_variants:
+        name += f" ({p.variant_count} variant{'s' if p.variant_count != 1 else ''})"
+        if p.variant_count:
+            price = money(p.lowest)
+            if p.highest != p.lowest:
+                price += " – " + money(p.highest)
+        else:
+            price = ""
+    else:
+        retail = p.product_sell_price if p.product_sell_price is not None else p.sale_price
+        price = flt(flt(retail), 2)
+        if p.discount_percent and p.original_price:
+            price = f"{money(retail)} (was {money(p.original_price)}; {flt(p.discount_percent):g}% off)"
+
+    if p.get("variant_count"):
+        rate = f"{flt(p.lowest_rate):g}"
+        if p.lowest_rate != p.highest_rate:
+            rate += f"–{flt(p.highest_rate):g}"
+    else:
+        rate = f"{flt(p.rate):g}"
+    rate = rate + "%"
+
+    holding = str(int(flt(p.qty_on_hand)))
+    holding_value = int(flt(p.qty_on_hand))
+    if p.get("outlet_lines"):
+        holding_value = holding + "; " + "; ".join(f"{line['label']}: {line['qty']}" for line in p.outlet_lines)
+
+    statuses = [listing.status_label(st)]
+    if staff and (p.get("needs_count") or flt(p.qty_on_hand) < 0):
+        statuses.append("Needs a count")
+    if p.online_url and p.can_be_sold_online:
+        statuses.append("Online")
+    elif p.online_url:
+        statuses.append("To take offline")
+    elif p.can_be_sold_online and st == "Approved":
+        statuses.append("To put online")
+    if p.discount_request:
+        statuses.append(f"{flt(p.discount_request):g}% discount requested")
+    if p.get("variants_waiting") and st == "Approved":
+        count = p.variants_waiting
+        statuses.append(f"{count} variant{'s' if count != 1 else ''} in review")
+    return [p.product_image or "", p.product_sku or p.name, name, price, rate, holding_value, "; ".join(statuses)]
 
 
 def find_products(consignor, search):

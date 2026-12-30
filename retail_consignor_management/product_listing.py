@@ -103,8 +103,6 @@ def sort_products(products, sort, direction, values):
 	"""Sort by a whitelisted field. Ties keep the default order; missing values go last."""
 	if sort not in SORT_FIELDS or direction not in SORT_DIRECTIONS:
 		return list(products)
-	present, missing = [], []
-	for product in products:
-		(missing if values(product) is None else present).append(product)
-	present.sort(key=values, reverse=direction == "desc")
-	return present + missing
+	from retail_consignor_management.portal_lists import sort_rows
+
+	return sort_rows(products, {sort: values}, sort, direction)

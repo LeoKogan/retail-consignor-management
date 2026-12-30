@@ -509,3 +509,24 @@ a.cx-tile:hover { background: var(--cx-fill-soft); text-decoration: none; }
 }
 
 .cx-wrap a.cx-photo-link { color: var(--cx-blue); text-decoration: underline; }
+
+/* Shared portal lists */
+.cx-wrap .cx-table a.cx-sort {
+  color: var(--cx-blue);
+  text-decoration: none;
+  cursor: pointer;
+}
+.cx-wrap .cx-table a.cx-sort:hover { text-decoration: underline; }
+.cx-wrap .cx-table th[aria-sort] a.cx-sort { color: var(--cx-ink); font-weight: 600; }
+.cx-list-pager { justify-content: flex-end; margin-bottom: 16px; }
+.cx-list-sort { margin: 0 0 12px; }
+.cx-wrap .cx-list-summary { margin: 0 0 12px; overflow-wrap: anywhere; }
+.cx-wrap .cx-product-filters .cx-list-size { flex: 0 1 140px; }
+.cx-list-buttons { max-width: 100%; }
+@media (max-width: 600px) {
+  .cx-wrap .cx-product-filters .cx-list-size { flex: 1 1 100%; }
+  .cx-list-pager { justify-content: center; }
+}
+@media print {
+  .cx-list-pager, .cx-list-sort { display: none !important; }
+}

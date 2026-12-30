@@ -226,5 +226,71 @@ class ProductListTests(OfflineTest):
 		self.assertEqual(context.clear_filters_url, "/consignor-products")
 
 
+
+
+import csv
+import io
+import types
+from urllib.parse import parse_qs, urlsplit
+
+# Export tests reuse the same fixture.
+
+
+class ProductExportTests(ProductListTests):
+	def test_export_contains_all_filtered_products_in_sorted_order(self):
+		for i in range(105):
+			self.add(f"EXP-{i:03d}", product_name=f"Export cup {i:03d}", product_sell_price=i + 1,
+			         product_image="/files/cup.png" if i == 0 else None)
+		self.add("EXP-OTHER", email_id="other@example.com", product_name="Export cup other")
+		self.f.local = types.SimpleNamespace(response=D())
+		lists = importlib.import_module("retail_consignor_management.portal_lists")
+		self.f.form_dict = D(product_name="export cup", price_min="2", sort="price", direction="desc",
+		                     page="2", consignor="other@example.com")
+		context = D()
+		self.page.get_context(context)
+		query = parse_qs(urlsplit(context.product_export_url).query)
+		self.assertEqual(query["product_name"], ["export cup"])
+		self.assertNotIn("page", query)
+		lists.export_products()
+		response = self.f.local.response
+		self.assertTrue(response.filecontent.startswith(b"\xef\xbb\xbf"))
+		self.assertEqual(response.content_type, "text/csv")
+		self.assertRegex(response.filename, r"^consignor-products-\d{4}-\d{2}-\d{2}\.csv$")
+		rows = list(csv.reader(io.StringIO(response.filecontent.decode("utf-8-sig"))))
+		self.assertEqual(rows[0], ["Photo", "SKU", "Name", "Retail price", "Rate", "Holding", "Status"])
+		self.assertEqual(len(rows), 105)
+		self.assertEqual(rows[1][1], "EXP-104")
+		self.assertEqual(rows[-1][1], "EXP-001")
+		self.assertNotIn("EXP-OTHER", str(rows))
+		html = render("www/consignor_products.html", **context)
+		self.assertIn("Export CSV", html)
+
+	def test_default_and_variant_products_export_with_legacy_search(self):
+		self.add("MAIN", product_name="Shirt", has_variants=1)
+		self.add("MAIN-S", variant_of="MAIN", product_name="Shirt S", product_sell_price=10, qty_on_hand=2)
+		self.add("MAIN-L", variant_of="MAIN", product_name="Shirt L", product_sell_price=20, qty_on_hand=3)
+		self.f.local = types.SimpleNamespace(response=D())
+		lists = importlib.import_module("retail_consignor_management.portal_lists")
+
+		def download(**params):
+			self.f.form_dict = D(params)
+			lists.export_products()
+			return list(csv.reader(io.StringIO(self.f.local.response.filecontent.decode("utf-8-sig"))))
+
+		self.assertEqual(len(download()), 5)
+		self.patch = mock.patch.object(self.page, "find_products", return_value=["MAIN"])
+		with self.patch:
+			rows = download(search="Shirt")
+		self.assertEqual(len(rows), 2)
+		self.assertEqual(rows[0 + 1][1], "MAIN")
+		self.assertEqual(rows[1][3], chr(36) + "10.00 – " + chr(36) + "20.00")
+		self.assertEqual(rows[1][5], "5")
+
+
+for _name in list(vars(ProductListTests)):
+	if _name.startswith("test_") and _name not in vars(ProductExportTests):
+		setattr(ProductExportTests, _name, None)
+
+
 if __name__ == "__main__":
 	unittest.main()

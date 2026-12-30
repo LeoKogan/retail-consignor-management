@@ -1,0 +1,8 @@
+{% if portal_list %}
+<nav class="cx-actions cx-list-pager" aria-label="Pagination">
+  <span class="cx-muted">Showing {{ portal_list.first }}–{{ portal_list.last }} of {{ portal_list.total }}</span>
+  {% if portal_list.previous_url %}<a class="cx-btn cx-btn-secondary" href="{{ portal_list.previous_url | e }}">Previous</a>{% endif %}
+  {% if portal_list.pages > 1 %}<span class="cx-muted">Page {{ portal_list.page }} of {{ portal_list.pages }}</span>{% endif %}
+  {% if portal_list.next_url %}<a class="cx-btn cx-btn-secondary" href="{{ portal_list.next_url | e }}">Next</a>{% endif %}
+</nav>
+{% endif %}

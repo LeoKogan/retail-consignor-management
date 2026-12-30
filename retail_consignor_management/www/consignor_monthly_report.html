@@ -66,8 +66,16 @@
       <h2>Monthly reports</h2>
       {% if can_send_reports %}<div class="cx-toolbar-actions"><a class="cx-btn cx-btn-secondary" href="/consignor-send-reports">Send reports by email</a></div>{% endif %}
     </div>
+    {% include "templates/includes/portal_list_filters.html" %}
+    {% if portal_list %}
+    <p class="cx-muted cx-list-summary">Totals for {{ "filtered reports" if portal_list.active else "matching reports" }} across all pages:
+      Total sales <strong>{{ frappe.format(reports_total.sales, {"fieldtype":"Currency"}) }}</strong> ·
+      Payment <strong>{{ frappe.format(reports_total.payment, {"fieldtype":"Currency"}) }}</strong>.
+      Closing balance is the balance at the end of each reported month.
+    </p>
+    {% endif %}
     <div class="cx-table-wrap"><table class="cx-table">
-      <thead><tr><th>Month</th><th class="cx-num">Total sales</th><th class="cx-num">GST</th><th class="cx-num">Payment</th><th class="cx-num">Closing balance</th><th>Status</th></tr></thead>
+      {% include "templates/includes/portal_list_head.html" %}
       <tbody>
         {% for r in reports %}
         <tr>
@@ -79,10 +87,11 @@
           <td>{{ r.report_status or "" }}</td>
         </tr>
         {% else %}
-        <tr><td colspan="6" class="cx-muted">No monthly reports yet.</td></tr>
+        <tr><td colspan="6" class="cx-muted">{{ "No monthly reports match your filters." if portal_list and portal_list.active else "No monthly reports yet." }}</td></tr>
         {% endfor %}
       </tbody>
     </table></div>
+    {% include "templates/includes/portal_list_pager.html" %}
   {% endif %}
 </div>
 {% endblock %}

@@ -111,6 +111,7 @@
       <div class="cx-actions">
         <button class="cx-btn" type="submit">Filter</button>
         <button class="cx-btn cx-btn-secondary" type="submit" form="clear-product-filters">Clear</button>
+        <a class="cx-btn cx-btn-secondary" href="{{ product_export_url | e }}">Export CSV</a>
       </div>
     </form>
     <form id="clear-product-filters" method="get" action="/consignor-products" hidden>{% if is_staff and consignor_name %}<input type="hidden" name="consignor" value="{{ link_code | e }}">{% endif %}</form>

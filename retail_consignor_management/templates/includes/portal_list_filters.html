@@ -1,0 +1,31 @@
+{% if portal_list %}
+<form method="get" action="{{ portal_list.path | e }}" class="cx-filters cx-product-filters">
+  {% for f in portal_list.fields %}
+  <label for="portal-list-{{ f.name }}">{{ f.label | e }}
+    {% if f.type == "select" %}
+    <select id="portal-list-{{ f.name }}" name="{{ f.name | e }}">
+      <option value="" {% if not f.value %}selected{% endif %}>{{ (f.all_label or 'All') | e }}</option>
+      {% for o in f.options %}<option value="{{ o.value | e }}" {% if f.value == o.value %}selected{% endif %}>{{ o.label | e }}</option>{% endfor %}
+    </select>
+    {% else %}
+    <input id="portal-list-{{ f.name }}" type="{{ f.type }}" name="{{ f.name | e }}" value="{{ f.value | e }}" {% if f.placeholder %}placeholder="{{ f.placeholder | e }}"{% endif %}>
+    {% endif %}
+  </label>
+  {% endfor %}
+  <label for="portal-list-size" class="cx-list-size">Entries per page
+    <select id="portal-list-size" name="per_page">
+      {% for size in portal_list.sizes %}<option value="{{ size }}" {% if portal_list.size == size %}selected{% endif %}>{{ size }}</option>{% endfor %}
+    </select>
+  </label>
+  {% for h in portal_list.hidden %}<input type="hidden" name="{{ h.name | e }}" value="{{ h.value | e }}">{% endfor %}
+  <div class="cx-actions cx-list-buttons">
+    <button class="cx-btn" type="submit">Filter</button>
+    <button class="cx-btn cx-btn-secondary" type="submit" form="clear-portal-list">Clear</button>
+    <a class="cx-btn cx-btn-secondary" href="{{ portal_list.export_url | e }}">Export CSV</a>
+  </div>
+</form>
+<form id="clear-portal-list" method="get" action="{{ portal_list.path | e }}" hidden>
+  {% for h in portal_list.clear_fields %}<input type="hidden" name="{{ h.name | e }}" value="{{ h.value | e }}">{% endfor %}
+</form>
+{% for error in portal_list.errors %}<div class="cx-alert" role="alert">{{ error | e }}</div>{% endfor %}
+{% endif %}

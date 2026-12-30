@@ -1,0 +1,5 @@
+<thead><tr>
+{% for h in portal_list.headers %}
+<th {% if h.numeric %}class="cx-num" {% endif %}{% if h.active %}aria-sort="{{ 'ascending' if h.active == 'asc' else 'descending' }}"{% endif %}><a class="cx-sort" href="{{ h.url | e }}" title="Sort by {{ h.label | e }}">{{ h.label | e }} <span class="cx-sort-arrow" aria-hidden="true">{% if h.active == 'asc' %}↑{% elif h.active == 'desc' %}↓{% else %}↕{% endif %}</span></a></th>
+{% endfor %}
+</tr></thead>
