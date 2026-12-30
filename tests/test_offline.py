@@ -3404,6 +3404,51 @@ class ValidationTests(OfflineTest):
 		                    ("PE", "Prince Edward Island"), ("Texas", "Texas"), ("", ""), (None, None)):
 			self.assertEqual(self.validation.normalize_province(typed), name)
 
+	def test_empty_applicant_names_every_missing_field(self):
+		doc = contact(
+			doctype="Consignor Applicant",
+			phone_number="",
+			email_id="",
+			postal_code="",
+			province="",
+			instagram="",
+			website="",
+			first_name="",
+			last_name="",
+			brand_name="",
+			brand_description="",
+			address="",
+			city="",
+			company_name="",
+			gst="",
+			payment_method="",
+			location_choices="",
+			locations=[],
+		)
+		errors = self.validation.collect_errors(doc)
+		text = " ".join(errors)
+		for label in (
+			"Brand name",
+			"First name",
+			"Last name",
+			"Email address",
+			"Phone number",
+			"Address",
+			"City/Town",
+			"Province",
+			"Postal code",
+			"Company name",
+			"store",
+		):
+			self.assertIn(label, text)
+		self.assertNotIn("Instagram handle cannot be empty", text)
+		self.assertNotIn("Website URL cannot be empty", text)
+
+	def test_optional_instagram_and_website_are_checked_only_when_filled(self):
+		self.assertEqual(self.validation.collect_errors(contact(instagram="", website="")), [])
+		self.assertTrue(any("Instagram" in e for e in self.errors(instagram="bad handle!")))
+		self.assertTrue(any("Website" in e for e in self.errors(website="not a site")))
+
 	def test_all_errors_are_shown_together(self):
 		doc = contact(
 			phone_number="",

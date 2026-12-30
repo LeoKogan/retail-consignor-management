@@ -104,8 +104,14 @@ def collect_errors(doc, is_checked=lambda *fields: True):
 			doc.mobile_number = phone
 
 	email = (doc.get("email_id") or "").strip()
-	if email and is_checked("email_id") and not EMAIL_RE.fullmatch(email):
-		errors.append(_("Email '{0}' is not a valid email address.").format(escape_html(email)))
+	if is_checked("email_id"):
+		if not email:
+			if doc.get("doctype") == "Consignor Applicant":
+				errors.append(_("Email address cannot be empty."))
+		elif not EMAIL_RE.fullmatch(email):
+			errors.append(_("Email '{0}' is not a valid email address.").format(escape_html(email)))
+		else:
+			doc.email_id = email
 
 	postal = (doc.get("postal_code") or "").upper().replace(" ", "")
 	if not is_checked("postal_code"):
@@ -118,8 +124,11 @@ def collect_errors(doc, is_checked=lambda *fields: True):
 		doc.postal_code = f"{postal[:3]} {postal[3:]}"
 
 	province = doc.get("province")
-	if province and is_checked("province") and province not in PROVINCES:
-		errors.append(_("Select a valid Canadian province or territory."))
+	if is_checked("province"):
+		if not (province or "").strip() and doc.get("doctype") == "Consignor Applicant":
+			errors.append(_("Province cannot be empty."))
+		elif province and province not in PROVINCES:
+			errors.append(_("Select a valid Canadian province or territory."))
 
 	instagram = (doc.get("instagram") or "").strip()
 	if instagram and is_checked("instagram") and not re.fullmatch(r"@?[a-zA-Z0-9._]+", instagram):
@@ -148,6 +157,24 @@ def collect_errors(doc, is_checked=lambda *fields: True):
 			errors.append(_("GST/HST Business Number should be in format: 123456789 RT0001"))
 		else:
 			doc.gst_number = f"{gst[:9]} {gst[9:]}"
+
+	if doc.get("doctype") == "Consignor Applicant":
+		required = (
+			("brand_name", _("Brand name cannot be empty.")),
+			("first_name", _("First name cannot be empty.")),
+			("last_name", _("Last name cannot be empty.")),
+			("brand_description", _("Product / brand description cannot be empty.")),
+			("address", _("Address cannot be empty.")),
+			("city", _("City/Town cannot be empty.")),
+			("company_name", _("Company name cannot be empty.")),
+			("gst", _("Collect GST cannot be empty.")),
+			("payment_method", _("Payment method cannot be empty.")),
+		)
+		for fieldname, message in required:
+			if is_checked(fieldname) and not str(doc.get(fieldname) or "").strip():
+				errors.append(message)
+		if is_checked("location_choices", "locations") and not (doc.get("locations") or str(doc.get("location_choices") or "").strip()):
+			errors.append(_("Choose at least one store."))
 
 	errors.extend(payment_errors(doc, is_checked))
 	return errors
