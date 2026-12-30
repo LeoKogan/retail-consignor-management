@@ -36,7 +36,13 @@ update_website_context = [
 	"retail_consignor_management.portal.update_website_context",
 	"retail_consignor_management.assets.update_website_context",
 ]
-jinja = {"methods": ["retail_consignor_management.assets.consignor_asset"]}
+jinja = {
+	"methods": [
+		"retail_consignor_management.assets.consignor_asset",
+		"retail_consignor_management.applicant_links.instagram_link",
+		"retail_consignor_management.applicant_links.website_link",
+	]
+}
 
 # retail_store brings hrms. It is a bare app name: Frappe reads "owner/repo" as an app called "retail-store".
 required_apps = ["frappe", "erpnext", "retail_store"]

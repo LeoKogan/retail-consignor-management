@@ -4064,8 +4064,17 @@ class ApplicantTests(OfflineTest):
 
 		doc = D({name: "" for name in fields})
 		doc.update(consignor_rate=50, payment_method="e-transfer", gst="no")
-		rendered = Environment().from_string(contract["html"]).render(doc=doc, frappe=template_frappe())
+		links = {"instagram_link": lambda value: value or "", "website_link": lambda value: value or ""}
+		rendered = Environment().from_string(contract["html"]).render(doc=doc, frappe=template_frappe(), **links)
 		self.assertIn("2624691 ALBERTA LTD. operating as Crafted Goods", rendered)
+		linked = Environment().from_string(contract["html"]).render(
+			doc=D({**{name: "" for name in fields}, "instagram": "crafted.shop", "website": "craftedgoods.ca", "consignor_rate": 50, "payment_method": "e-transfer", "gst": "no"}),
+			frappe=template_frappe(),
+			instagram_link=lambda value: '<a href="https://instagram.com/crafted.shop">@crafted.shop</a>' if value else "",
+			website_link=lambda value: '<a href="http://craftedgoods.ca">craftedgoods.ca</a>' if value else "",
+		)
+		self.assertIn("https://instagram.com/crafted.shop", linked)
+		self.assertIn("http://craftedgoods.ca", linked)
 
 		import ast
 
@@ -4387,7 +4396,7 @@ class ContractSigningTests(OfflineTest):
 
 		def rent(names, **values):
 			doc = D(consignor_rate=50, contract_rent_per_location=25, locations=[D(location_name=n) for n in names], **values)
-			text = template.render(doc=doc, frappe=template_frappe())
+			text = template.render(doc=doc, frappe=template_frappe(), instagram_link=lambda value: value or "", website_link=lambda value: value or "")
 			return re.sub(r"<[^>]+>", "", re.search(r"<h2>Rent</h2>\s*(.*?)</p>", text, re.S)[1])
 
 		start = "After the first 90 days, we deduct rent from the Consignor's sales each month: $25 per location "
@@ -4407,7 +4416,8 @@ class ContractSigningTests(OfflineTest):
 		base = D(first_name="Test", last_name="Artist", consignor_rate=50, payment_method="e-transfer", gst="no")
 		tf = template_frappe()
 		tf.utils.format_datetime = lambda value, fmt=None: "01-Feb-2027 12:00"
-		unsigned = env.from_string(contract["html"]).render(doc=base, frappe=tf)
+		links = {"instagram_link": lambda value: value or "", "website_link": lambda value: value or ""}
+		unsigned = env.from_string(contract["html"]).render(doc=base, frappe=tf, **links)
 		self.assertIn("Date: ______________________", unsigned)
 		self.assertNotIn("Electronically signed", unsigned)
 		signed_doc = D(dict(base))
@@ -4417,7 +4427,7 @@ class ContractSigningTests(OfflineTest):
 			contract_signed_on="2027-02-01 12:00:00",
 			contract_signed_ip="203.0.113.9",
 		)
-		signed = env.from_string(contract["html"]).render(doc=signed_doc, frappe=tf)
+		signed = env.from_string(contract["html"]).render(doc=signed_doc, frappe=tf, **links)
 		self.assertIn(PNG_1PX, signed)
 		self.assertIn("Test Q Artist", signed)
 		self.assertIn("01-Feb-2027 12:00", signed)
