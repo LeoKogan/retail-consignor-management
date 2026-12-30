@@ -490,7 +490,7 @@ def create_dropoff(items, dropoff_date=None, notes=None, location_name=None, out
 		"naming_series": "DROP-.YYYY.-",
 		"consignor": consignor,
 		"dropoff_date": dropoff_date or nowdate(),
-		"status": "Pending",
+		"status": "Received",
 		"notes": notes,
 		"location_name": location_name,
 		"custom_target_warehouse": choose_outlet(outlet),

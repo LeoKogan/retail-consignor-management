@@ -4265,6 +4265,146 @@ class IssueRegressionTests(OfflineTest):
 				self.assertNotIn("HDM-Sales", content, f"Internal script wording left in {path}")
 				self.assertNotIn("In Cosignor Portal", content, f"Misspelled label left in {path}")
 
+	def test_fresh_install_and_sample_data_scripts_pass(self):
+		install = subprocess.run(
+			[sys.executable, str(ROOT / "scripts/verify_fresh_install.py")],
+			cwd=ROOT,
+			capture_output=True,
+			text=True,
+		)
+		self.assertEqual(install.returncode, 0, install.stdout + install.stderr)
+		sample = subprocess.run(
+			[sys.executable, str(ROOT / "scripts/validate_sample_data.py")],
+			cwd=ROOT,
+			capture_output=True,
+			text=True,
+		)
+		self.assertEqual(sample.returncode, 0, sample.stdout + sample.stderr)
+
+	def test_home_controller_uses_ledger_amount_and_remarks(self):
+		home_py = (ROOT / "retail_consignor_management/www/consignor/home.py").read_text()
+		home_html = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text()
+		ledger = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_ledger_entry/consignor_ledger_entry.json").read_text()
+		)
+		fields = {f["fieldname"] for f in ledger["fields"]}
+		self.assertIn("amount", fields)
+		self.assertIn("remarks", fields)
+		self.assertNotIn("credit", fields)
+		self.assertNotIn("description", fields)
+		self.assertIn('fields=["amount"]', home_py)
+		self.assertIn('fields=["posting_date", "remarks", "amount"]', home_py)
+		self.assertNotRegex(home_py, r'fields=\[[^\]]*"credit"')
+		self.assertNotRegex(home_py, r'fields=\[[^\]]*"description"')
+		self.assertIn("sale.amount", home_html)
+		self.assertIn("sale.remarks", home_html)
+		self.assertNotIn("sale.credit", home_html)
+		self.assertNotIn("sale.description", home_html)
+
+	def test_sales_pages_and_portal_calls_use_current_app_module(self):
+		sales_py = (ROOT / "retail_consignor_management/www/consignor_sales.py").read_text()
+		monthly = (ROOT / "retail_consignor_management/monthly_reports.py").read_text()
+		self.assertIn(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales",
+			sales_py,
+		)
+		self.assertIn(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales",
+			monthly,
+		)
+		self.assertNotIn("retail_consignor_management.consignor.report", sales_py)
+		self.assertNotIn("retail_consignor_management.consignor.report", monthly)
+		old_method = re.compile(r"""(?:method\s*[:=]\s*|frappe\.call\(\s*\{\s*method\s*:\s*)['"]consignor\.""")
+		for path in (ROOT / "retail_consignor_management").rglob("*"):
+			if path.is_file() and path.suffix in {".py", ".js", ".html"}:
+				content = path.read_text(errors="ignore")
+				self.assertIsNone(old_method.search(content), f"Legacy consignor API call left in {path}")
+				self.assertNotIn("retail_consignor_management.consignor.", content, f"Old nested module path left in {path}")
+
+	def test_payout_export_uses_real_fields_and_payment_methods(self):
+		payout_py = (
+			ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_payout/consignor_payout.py"
+		).read_text()
+		payout_json = json.loads(
+			(
+				ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_payout/consignor_payout.json"
+			).read_text()
+		)
+		fields = {f["fieldname"] for f in payout_json["fields"]}
+		methods = next(f["options"] for f in payout_json["fields"] if f["fieldname"] == "payment_method").split("\n")
+		self.assertIn("payout_amount", fields)
+		self.assertIn("etransfer_email", fields)
+		self.assertNotIn("period", fields)
+		self.assertNotIn("amount", fields)
+		self.assertNotIn("etransfer_code", fields)
+		self.assertEqual(methods[:2], ["e-Transfer", "Direct Deposit"])
+		self.assertIn('"payout_amount"', payout_py)
+		self.assertIn('"etransfer_email"', payout_py)
+		self.assertIn('wanted = "e-Transfer" if kind == "etransfer" else "Direct Deposit"', payout_py)
+		self.assertNotIn('"period"', payout_py)
+		self.assertNotIn('"etransfer_code"', payout_py)
+		self.assertNotRegex(payout_py, r'payment_method.*=.*"e-transfer"')
+		self.assertNotRegex(payout_py, r'==.*"EFT"')
+
+	def test_product_approval_uses_stock_settings_item_group(self):
+		product_py = (
+			ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_product/consignor_product.py"
+		).read_text()
+		self.assertIn('frappe.db.get_single_value("Stock Settings", "item_group")', product_py)
+		self.assertNotIn("item_naming_by", product_py)
+
+	def test_legacy_consignor_home_redirects_to_portal_home(self):
+		html = (ROOT / "retail_consignor_management/www/consignor_home.html").read_text()
+		self.assertNotIn("{{ product_count }}", html)
+		self.assertNotIn("{{ dropoff_count }}", html)
+		self.assertNotIn("{{ return_count }}", html)
+		self.f.local = types.SimpleNamespace(flags=D())
+		home = importlib.import_module("retail_consignor_management.www.consignor_home")
+		with self.assertRaises(self.f.Redirect):
+			home.get_context(D())
+		self.assertEqual(self.f.local.flags.redirect_location, "/consignor/home")
+
+	def test_batch_payout_fetch_requires_create_permission(self):
+		batch = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_batch_payout.consignor_batch_payout"
+		)
+		source = (
+			ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_batch_payout/consignor_batch_payout.py"
+		).read_text()
+		self.assertIn('frappe.has_permission("Consignor Batch Payout", "create")', source)
+		with mock.patch.object(self.f, "has_permission", return_value=False):
+			with self.assertRaises(PermissionError_):
+				batch.fetch_eligible_consignors()
+		with mock.patch.object(self.f, "has_permission", return_value=True), mock.patch.object(
+			self.f, "get_all", return_value=[]
+		):
+			self.assertEqual(batch.fetch_eligible_consignors(), [])
+
+	def test_app_is_registered_on_the_v16_desk_launcher(self):
+		hooks = (ROOT / "retail_consignor_management/hooks.py").read_text()
+		self.assertIn("add_to_apps_screen", hooks)
+		self.assertIn('"route": "/desk/consignor"', hooks)
+		self.assertIn("retail_consignor_management.permissions.check_app_permission", hooks)
+		self.assertTrue((ROOT / "retail_consignor_management/public/images/retail_consignor_management.svg").is_file())
+		ws = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/workspace/consignor/consignor.json").read_text()
+		)
+		self.assertEqual(ws["app"], "retail_consignor_management")
+
+	def test_dropoff_form_calls_current_warehouse_apis(self):
+		js = (ROOT / "retail_consignor_management/public/js/consignment_warehouse_default.js").read_text()
+		self.assertIn("retail_consignor_management.consignment_dropoff.get_warehouse_options", js)
+		self.assertIn("retail_consignor_management.consignment_dropoff.get_default_store_warehouse", js)
+		self.assertNotIn("consignor.consignment_dropoff.", js)
+		drop = (ROOT / "retail_consignor_management/consignment_dropoff.py").read_text()
+		self.assertIn("def get_warehouse_options", drop)
+		self.assertIn("def get_default_store_warehouse", drop)
+
+	def test_portal_dropoff_starts_as_received(self):
+		portal_py = (ROOT / "retail_consignor_management/portal.py").read_text()
+		self.assertIn('"status": "Received"', portal_py)
+		self.assertNotRegex(portal_py, r'"doctype": "Consignor Dropoff"[\s\S]{0,200}"status": "Pending"')
+
 	def test_dropoff_default_status_and_draft_sync_patch(self):
 		cd = json.loads(
 			(ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_dropoff/consignor_dropoff.json").read_text()

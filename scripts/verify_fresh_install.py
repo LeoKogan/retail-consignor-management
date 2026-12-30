@@ -47,6 +47,18 @@ def files(pattern):
 			yield p
 
 
+def seeded_records():
+	"""Records this app creates on install, keyed by DocType name."""
+	records = {}
+	status_tree = ast.parse((APP / "statuses.py").read_text(encoding="utf-8"))
+	for node in status_tree.body:
+		if isinstance(node, ast.Assign) and any(
+			isinstance(target, ast.Name) and target.id == "DEFAULT_STATUSES" for target in node.targets
+		):
+			records["Consignor Status"] = set(ast.literal_eval(node.value))
+	return records
+
+
 def resolve(dotted):
 	"""Return True if a dotted consignor.* path refers to an existing attribute."""
 	parts = dotted.split(".")
@@ -150,6 +162,17 @@ def main():
 		if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "ROLES" for t in node.targets):
 			roles.update(ast.literal_eval(node.value))
 
+	# Link defaults must point at records that exist after a fresh install.
+	known_records = seeded_records()
+	for _path, record in others:
+		doctype, name = record.get("doctype"), record.get("name")
+		if doctype and name:
+			known_records.setdefault(doctype, set()).add(name)
+	for record in fixtures:
+		doctype, name = record.get("doctype"), record.get("name")
+		if doctype and name:
+			known_records.setdefault(doctype, set()).add(name)
+
 	for name, d in docs.items():
 		check(d.get("module") == MODULE, f"{name}: module is {d.get('module')}")
 		fs = [f["fieldname"] for f in d.get("fields", [])]
@@ -164,7 +187,10 @@ def main():
 				if ft in ("Table", "Table MultiSelect") and target in docs:
 					check(docs[target].get("istable"), f"{name}.{f['fieldname']}: {target} is not a child table")
 				if ft == "Link" and f.get("default") and target in docs:
-					errors.append(f"{name}.{f['fieldname']}: default links to missing {target} record {f['default']}")
+					check(
+						f["default"] in known_records.get(target, set()),
+						f"{name}.{f['fieldname']}: default links to missing {target} record {f['default']}",
+					)
 			if ft == "Select" and f.get("default") not in (None, ""):
 				check(str(f["default"]) in (f.get("options") or "").split("\n"),
 				      f"{name}.{f['fieldname']}: invalid Select default")
