@@ -3,7 +3,7 @@ frappe.ui.form.on("Consignor Adjustment", {
 		frm.set_intro(null);
 		if (frm.doc.legacy_stock_return || frm.doc.consignor_return) {
 			frm.set_intro(
-				__("This adjustment keeps the standard stock return: the stock is removed and the consignor is not credited."),
+				__("This adjustment keeps the standard consignor stock return: the stock is removed and the consignor is not credited."),
 				"blue"
 			);
 			return;

@@ -26,7 +26,7 @@ def has_pending_returns(consignor):
 def assert_no_pending_returns(consignor):
 	if has_pending_returns(consignor):
 		frappe.throw(
-			_("Cannot create or submit stock drop-offs while stock returns are pending approval."),
+			_("Cannot create or submit consignor stock drop-offs while consignor stock returns are pending approval."),
 			frappe.ValidationError,
 		)
 

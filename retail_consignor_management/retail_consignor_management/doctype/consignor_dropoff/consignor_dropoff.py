@@ -37,7 +37,7 @@ def _initial_workflow_state(doctype):
 def parse_delivery_date(value):
 	"""Return the delivery date, refusing a missing or invalid one."""
 	if value is None or (isinstance(value, str) and not value.strip()):
-		frappe.throw(_("Enter the date you will deliver this stock drop-off."))
+		frappe.throw(_("Enter the date you will deliver this consignor stock drop-off."))
 	try:
 		if isinstance(value, datetime.datetime):
 			return value.date()
@@ -48,12 +48,12 @@ def parse_delivery_date(value):
 			raise ValueError(text)
 		return datetime.date.fromisoformat(text[:10])
 	except (TypeError, ValueError):
-		frappe.throw(_("Enter a valid delivery date for this stock drop-off."))
+		frappe.throw(_("Enter a valid delivery date for this consignor stock drop-off."))
 
 
 def _deny(message=None):
 	frappe.throw(
-		message or _("Only store staff can review a stock drop-off and set it to Received, Received Adjusted, On Hold or Rejected."),
+		message or _("Only store staff can review a consignor stock drop-off and set it to Received, Received Adjusted, On Hold or Rejected."),
 		frappe.PermissionError,
 	)
 
@@ -78,7 +78,7 @@ class ConsignorDropoff(Document):
 		if not staff:
 			consignor = get_store_consignor_for_user()
 			if not consignor or consignor != self.consignor:
-				_deny(_("You can only change your own stock drop-offs."))
+				_deny(_("You can only change your own consignor stock drop-offs."))
 
 		has_workflow = bool(_initial_workflow_state(self.doctype))
 		before = None if self.is_new() else self.get_doc_before_save()
@@ -108,7 +108,7 @@ class ConsignorDropoff(Document):
 				or self.status not in (None, "", "Created")
 				or self.get("workflow_state") not in (None, "", "Created")
 			):
-				frappe.throw(_("A new stock drop-off must start as Created."))
+				frappe.throw(_("A new consignor stock drop-off must start as Created."))
 			self._set_status("Created", has_workflow)
 			return
 
@@ -127,9 +127,9 @@ class ConsignorDropoff(Document):
 
 		if not staff:
 			if previous != "Created" or before.get("docstatus") != 0:
-				_deny(_("This stock drop-off has already been sent and can no longer be changed."))
+				_deny(_("This consignor stock drop-off has already been sent and can no longer be changed."))
 			if before.get("consignor") != self.consignor:
-				_deny(_("You can only change your own stock drop-offs."))
+				_deny(_("You can only change your own consignor stock drop-offs."))
 			if self.docstatus != 0 or target not in ("Created", "Sent"):
 				_deny()
 
@@ -138,20 +138,20 @@ class ConsignorDropoff(Document):
 			if target == previous and previous in ("Sent", "On Hold"):
 				target = "Received"
 			if target not in ("Received", "Received Adjusted", "Rejected"):
-				frappe.throw(_("Submit a stock drop-off as Received, Received Adjusted or Rejected."))
+				frappe.throw(_("Submit a consignor stock drop-off as Received, Received Adjusted or Rejected."))
 			if previous not in ("Sent", "On Hold"):
 				if not (staff and is_historical(self)):
-					frappe.throw(_("Only a Sent or On Hold stock drop-off can be reviewed."))
+					frappe.throw(_("Only a Sent or On Hold consignor stock drop-off can be reviewed."))
 		else:
 			if target in ("Received", "Received Adjusted", "Rejected"):
-				frappe.throw(_("Use the Actions menu in Desk to mark this stock drop-off as Received, Received Adjusted or Rejected."))
+				frappe.throw(_("Use the Actions menu in Desk to mark this consignor stock drop-off as Received, Received Adjusted or Rejected."))
 			allowed = {
 				"Created": ("Created", "Sent"),
 				"Sent": ("Sent", "On Hold"),
 				"On Hold": ("On Hold",),
 			}
 			if target not in allowed.get(previous, ()):
-				frappe.throw(_("A stock drop-off cannot change from {0} to {1}.").format(previous, target or ""))
+				frappe.throw(_("A consignor stock drop-off cannot change from {0} to {1}.").format(previous, target or ""))
 
 		self._set_status(target, has_workflow)
 
@@ -173,10 +173,10 @@ class ConsignorDropoff(Document):
 	def before_submit(self):
 		# Reviewing a drop-off finally can add stock; only store managers and consignor managers may do it.
 		if not can_move_stock():
-			frappe.throw(_("Only store managers and consignor managers can approve stock drop-offs."), frappe.PermissionError)
+			frappe.throw(_("Only store managers and consignor managers can approve consignor stock drop-offs."), frappe.PermissionError)
 		self.total_items = sum(int(r.quantity or 0) for r in (self.items_section or []))
 		if self.status not in ("Received", "Received Adjusted", "Rejected"):
-			frappe.throw(_("Submit a stock drop-off as Received, Received Adjusted or Rejected."))
+			frappe.throw(_("Submit a consignor stock drop-off as Received, Received Adjusted or Rejected."))
 		if self.status in RECEIVED_STATUSES:
 			self.received_by = self.received_by or frappe.session.user
 
@@ -187,9 +187,9 @@ class ConsignorDropoff(Document):
 		):
 			if not is_staff():
 				_deny()
-			frappe.throw(_("The status of a completed stock drop-off cannot be changed."))
+			frappe.throw(_("The status of a completed consignor stock drop-off cannot be changed."))
 		if not is_staff():
-			_deny(_("This stock drop-off has already been sent and can no longer be changed."))
+			_deny(_("This consignor stock drop-off has already been sent and can no longer be changed."))
 
 	def on_submit(self):
 		if (self.workflow_state in RECEIVED_STATUSES or self.workflow_state == "Approved"
@@ -199,7 +199,7 @@ class ConsignorDropoff(Document):
 
 	def before_cancel(self):
 		if not can_move_stock():
-			frappe.throw(_("Only store managers and consignor managers can cancel stock drop-offs."), frappe.PermissionError)
+			frappe.throw(_("Only store managers and consignor managers can cancel consignor stock drop-offs."), frappe.PermissionError)
 
 	def on_cancel(self):
 		# A cancelled drop-off is closed without keeping its stock; docstatus 2 still records the cancellation.
@@ -208,7 +208,7 @@ class ConsignorDropoff(Document):
 
 	def on_trash(self):
 		if not is_staff() and self.status != "Created":
-			_deny(_("This stock drop-off has already been sent and can no longer be changed."))
+			_deny(_("This consignor stock drop-off has already been sent and can no longer be changed."))
 
 	def _sync_items(self):
 		"""Keep the portal item table and the compatible product_name table aligned."""

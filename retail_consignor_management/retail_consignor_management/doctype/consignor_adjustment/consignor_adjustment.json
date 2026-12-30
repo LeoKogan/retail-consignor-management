@@ -46,7 +46,7 @@
   },
   {
    "fieldname": "legacy_stock_return",
-   "label": "Earlier Stock Return",
+   "label": "Earlier Consignor Stock Return",
    "fieldtype": "Check",
    "default": "0",
    "hidden": 1,
@@ -80,7 +80,7 @@
   },
   {
    "fieldname": "consignor_return",
-   "label": "Portal Return",
+   "label": "Portal Consignor Stock Return",
    "fieldtype": "Link",
    "options": "Consignor Return",
    "read_only": 1,
