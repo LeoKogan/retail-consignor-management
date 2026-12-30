@@ -18,10 +18,11 @@ from urllib.parse import quote
 import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
-from frappe.utils import add_days, cint, escape_html, get_datetime, get_url, now_datetime
+from frappe.utils import add_days, cint, escape_html, get_datetime, now_datetime
 from frappe.utils.file_manager import save_file
 
 from retail_consignor_management.permissions import is_manager
+from retail_consignor_management.site_url import public_url
 CONTRACT_PRINT_FORMAT = "Consignor Applicant Contract"
 from retail_consignor_management.validation import EMAIL_RE
 
@@ -76,7 +77,7 @@ def signing_link_html(link, days):
 
 
 def signing_link(token):
-	return get_url(SIGN_ROUTE + "?token=" + quote(token, safe=""))
+	return public_url(SIGN_ROUTE + "?token=" + quote(token, safe=""))
 
 
 def issue_signing_token(doc):
@@ -327,7 +328,7 @@ def send_signed_confirmations(doc, pdf, fname):
 	if not helpers.has_outgoing_email():
 		return False
 	emailed = False
-	desk_link = get_url("/app/consignor-applicant/" + quote(str(doc.name), safe=""))
+	desk_link = public_url("/app/consignor-applicant/" + quote(str(doc.name), safe=""))
 	signed_on = frappe.utils.format_datetime(doc.contract_signed_on) if hasattr(frappe.utils, "format_datetime") else str(doc.contract_signed_on)
 	try:
 		queued = frappe.sendmail(

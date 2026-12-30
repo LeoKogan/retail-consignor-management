@@ -295,7 +295,7 @@ def make_frappe():
 	utils.get_datetime = get_datetime
 	utils.now_datetime = lambda: datetime.datetime(2027, 2, 1, 12, 0, 0)
 	utils.add_days = lambda value, days: value + datetime.timedelta(days=days)
-	utils.get_url = lambda uri=None: "https://test.example.com" + (uri or "")
+	utils.get_url = lambda uri=None, **kwargs: "https://test.example.com" + (uri or "")
 	utils.format_datetime = lambda value, fmt=None: str(value)
 	utils.get_first_day = lambda value: utils.getdate(value).replace(day=1)
 	utils.get_last_day = lambda value: utils.getdate(value).replace(
@@ -2942,6 +2942,30 @@ class SalesDisplayTests(OfflineTest):
 		self.s.add("Consignor Product", name="ALI-SurrealB-B", product_name="Surreal Bowl", product_sku="ALI-SurrealB-B")
 		label = home.get_recent_sale_label(D(remarks="Sale of ALI-SurrealB-B x 1", reference_doctype="POS Invoice", reference_name="POS-1"))
 		self.assertEqual(label, "Surreal Bowl (ALI-SurrealB-B)")
+
+
+class PublicUrlTests(OfflineTest):
+	def test_public_url_prefers_host_name(self):
+		from retail_consignor_management.site_url import public_url
+
+		self.f.local = D(conf=D(host_name="https://consign.craftedgoods.ca"))
+		self.f.conf = self.f.local.conf
+		self.assertEqual(public_url("/update-password?key=abc"), "https://consign.craftedgoods.ca/update-password?key=abc")
+		self.assertNotIn("localhost", public_url("/update-password?key=abc"))
+
+	def test_welcome_email_is_branded_and_uses_the_public_url(self):
+		from retail_consignor_management.welcome import send_portal_welcome, welcome_subject
+
+		self.f.local = D(conf=D(host_name="https://consign.craftedgoods.ca"))
+		self.f.conf = self.f.local.conf
+		user = self.s.add("User", name="new@example.com", email="new@example.com", first_name="Ann")
+		user.db_set = lambda key, value=None, update_modified=True: user.update(key if isinstance(key, dict) else {key: value})
+		self.assertEqual(welcome_subject(), "Welcome to Crafted Goods")
+		send_portal_welcome(user)
+		self.assertEqual(len(self.f.emails), 1)
+		self.assertIn("Welcome to Crafted Goods", self.f.emails[0]["message"])
+		self.assertNotIn("Welcome to Frappe", self.f.emails[0]["message"])
+		self.assertIn("https://consign.craftedgoods.ca/update-password?key=", self.f.emails[0]["message"])
 
 
 class BrandingTests(OfflineTest):

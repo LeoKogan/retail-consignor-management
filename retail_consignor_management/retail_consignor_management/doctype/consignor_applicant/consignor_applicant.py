@@ -218,11 +218,12 @@ class ConsignorApplicant(Document):
 				message = frappe.render_template(notification.message, context)
 			else:
 				from frappe.utils import escape_html
+				from retail_consignor_management.site_url import public_url
 
 				subject = _("{0} has applied to be a Consignor").format(self.brand_name)
-				message = "<p><b>{0}</b></p><p><a href=\"/app/consignor-applicant/{1}\">{2}</a></p>".format(
+				message = "<p><b>{0}</b></p><p><a href=\"{1}\">{2}</a></p>".format(
 					escape_html(_("New Consignor Application Received")),
-					quote(str(self.name), safe=""),
+					escape_html(public_url("/app/consignor-applicant/" + quote(str(self.name), safe=""))),
 					escape_html(_("Review the application")),
 				)
 			queued = frappe.sendmail(
@@ -507,12 +508,16 @@ class ConsignorApplicant(Document):
 					"first_name": self.first_name,
 					"last_name": self.last_name,
 					"phone": self.phone_number,
-					"send_welcome_email": 1 if has_outgoing_email() else 0,
+					"send_welcome_email": 0,
 					"user_type": "Website User",
 					"roles": [{"role": "Consignor"}],
 				}
 			)
 			user.insert(ignore_permissions=True)
+			if has_outgoing_email():
+				from retail_consignor_management.welcome import send_portal_welcome
+
+				send_portal_welcome(user)
 
 		if user and not frappe.db.exists("Store Consignor", {"portal_user": user.name}):
 			values["portal_user"] = user.name

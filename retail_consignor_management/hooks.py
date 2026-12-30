@@ -244,6 +244,8 @@ scheduler_events = {
 	],
 }
 
+welcome_email = "retail_consignor_management.welcome.welcome_subject"
+
 # Help menu links
 help_menu = [
 	{"label": "Report Bug", "url": "https://github.com/LeoKogan/retail-consignor-management/issues/new?template=bug_report.yml", "target": "_blank"},

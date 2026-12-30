@@ -164,11 +164,15 @@ def create_portal_user(store_consignor, email=None, send_welcome=1):
 			"doctype": "User",
 			"email": email,
 			"first_name": first,
-			"send_welcome_email": 1 if frappe.utils.cint(send_welcome) else 0,
+			"send_welcome_email": 0,
 			"user_type": "Website User",
 		})
 		user.append("roles", {"role": "Consignor"})
 		user.insert(ignore_permissions=True)
+		if frappe.utils.cint(send_welcome):
+			from retail_consignor_management.welcome import send_portal_welcome
+
+			send_portal_welcome(user)
 
 	if "Consignor" not in [r.role for r in user.roles]:
 		user.append("roles", {"role": "Consignor"})
