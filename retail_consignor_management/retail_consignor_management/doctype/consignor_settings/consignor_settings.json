@@ -295,7 +295,7 @@
    "label": "Applicant Notification Email",
    "fieldtype": "Data",
    "options": "Email",
-   "description": "Recipient of new Consignor Applicant notifications. Separate multiple addresses with commas. If empty, no notification is sent."
+   "description": "Optional override. Separate multiple addresses with commas. If empty, new applications go to enabled users with the Consignor Manager role, or Store Manager if none have that role."
   },
   {
    "fieldname": "contract_link_expiry_days",

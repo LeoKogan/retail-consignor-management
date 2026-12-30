@@ -3944,6 +3944,29 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(len(self.f.errors), 3)
 		self.assertIn("Applicant Notification Email", self.f.errors[0][1]["message"])
 
+	def test_new_application_falls_back_to_consignor_managers(self):
+		self.mail_setup()
+		self.add_notification()
+		self.s.singles[("Consignor Settings", "applicant_notification_email")] = ""
+		self.s.add("User", name="manager@example.com", email="manager@example.com", enabled=1)
+		self.s.add("Has Role", parent="manager@example.com", parenttype="User", role="Consignor Manager")
+		self.s.add("User", name="store@example.com", email="store@example.com", enabled=1)
+		self.s.add("Has Role", parent="store@example.com", parenttype="User", role="Store Manager")
+		doc = self.make(notification_email_available=1, brand_name="Test Brand")
+		self.applicant.ConsignorApplicant.after_insert(doc)
+		self.assertEqual(self.f.emails[0]["recipients"], ["manager@example.com"])
+		logs = self.s.find("Notification Log")
+		self.assertEqual([row.for_user for row in logs], ["manager@example.com"])
+		self.assertEqual(self.f.errors, [])
+
+	def test_new_application_falls_back_to_store_managers_when_needed(self):
+		self.mail_setup()
+		self.add_notification()
+		self.s.add("User", name="store@example.com", email="store@example.com", enabled=1)
+		self.s.add("Has Role", parent="store@example.com", parenttype="User", role="Store Manager")
+		self.applicant.ConsignorApplicant.after_insert(self.make(notification_email_available=1))
+		self.assertEqual(self.f.emails[0]["recipients"], ["store@example.com"])
+
 	def test_disabled_or_unrelated_application_notification_does_not_send(self):
 		self.mail_setup()
 		notification = self.add_notification()

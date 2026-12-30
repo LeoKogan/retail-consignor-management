@@ -36,6 +36,66 @@ def check_duplicate_email(doc):
 		frappe.throw(_(DUPLICATE_EMAIL_MESSAGE))
 
 
+def enabled_users_with_role(role):
+	users = []
+	for row in frappe.get_all("Has Role", filters={"role": role, "parenttype": "User"}, fields=["parent"]):
+		name = row.get("parent") if isinstance(row, dict) else row.parent
+		user = frappe.db.get_value("User", name, ["name", "email", "enabled"], as_dict=True)
+		if user and user.get("enabled") and user.get("email"):
+			users.append(user)
+	return users
+
+
+def staff_notification_targets():
+	"""Configured addresses win. Otherwise Consignor Managers, then Store Managers."""
+	configured = parse_notification_emails(
+		frappe.db.get_single_value("Consignor Settings", "applicant_notification_email")
+	)
+	if configured and all(EMAIL_RE.fullmatch(email) for email in configured):
+		users = []
+		for email in configured:
+			name = frappe.db.get_value("User", {"email": email, "enabled": 1}, "name")
+			if name:
+				users.append(name)
+		return configured, users
+	for role in ("Consignor Manager", "Store Manager"):
+		found = enabled_users_with_role(role)
+		if found:
+			return [user.email for user in found], [user.name for user in found]
+	return [], []
+
+
+def create_staff_notifications(users, subject, message, doc):
+	if not users:
+		return
+	payload = {
+		"type": "Alert",
+		"document_type": doc.doctype,
+		"document_name": doc.name,
+		"subject": subject,
+		"email_content": message,
+	}
+	try:
+		from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+		enqueue_create_notification(users, payload)
+		return
+	except Exception:
+		pass
+	for user in users:
+		frappe.get_doc(
+			{
+				"doctype": "Notification Log",
+				"for_user": user,
+				"type": "Alert",
+				"document_type": doc.doctype,
+				"document_name": doc.name,
+				"subject": subject,
+				"email_content": message,
+			}
+		).insert(ignore_permissions=True)
+
+
 def parse_notification_emails(value):
 	emails = []
 	for part in (value or "").replace("\n", ",").split(","):
@@ -191,10 +251,10 @@ class ConsignorApplicant(Document):
 		if self.application_status != "Received":
 			return
 
-		recipients = parse_notification_emails(
+		configured = parse_notification_emails(
 			frappe.db.get_single_value("Consignor Settings", "applicant_notification_email")
 		)
-		if not recipients or any(not EMAIL_RE.fullmatch(email) for email in recipients):
+		if configured and any(not EMAIL_RE.fullmatch(email) for email in configured):
 			frappe.log_error(
 				title="New Consignor Application Not Notified",
 				message=(
@@ -206,7 +266,17 @@ class ConsignorApplicant(Document):
 			)
 			return
 
-		if not self.notification_email_available:
+		recipients, users = staff_notification_targets()
+		if not recipients:
+			frappe.log_error(
+				title="New Consignor Application Not Notified",
+				message=(
+					"No notification email was sent. Set Applicant Notification Email in Consignor Settings, "
+					"or enable a user with the Consignor Manager or Store Manager role."
+				),
+				reference_doctype=self.doctype,
+				reference_name=self.name,
+			)
 			return
 
 		try:
@@ -226,6 +296,9 @@ class ConsignorApplicant(Document):
 					escape_html(public_url("/app/consignor-applicant/" + quote(str(self.name), safe=""))),
 					escape_html(_("Review the application")),
 				)
+			create_staff_notifications(users, subject, message, self)
+			if not self.notification_email_available:
+				return
 			queued = frappe.sendmail(
 				recipients=recipients,
 				subject=subject,
@@ -235,26 +308,6 @@ class ConsignorApplicant(Document):
 			)
 			if not queued:
 				raise RuntimeError("Frappe did not queue the new application notification.")
-
-			if notification and notification.send_system_notification:
-				from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
-
-				users = [
-					frappe.db.get_value("User", {"email": email, "enabled": 1}, "name")
-					for email in recipients
-				]
-				users = [user for user in users if user]
-				if users:
-					enqueue_create_notification(
-						users,
-						{
-							"type": notification.notification_type or "Alert",
-							"document_type": self.doctype,
-							"document_name": self.name,
-							"subject": subject,
-							"email_content": message,
-						},
-					)
 		except Exception:
 			# Keep the applicant's submission even if the staff notification fails.
 			frappe.log_error(
