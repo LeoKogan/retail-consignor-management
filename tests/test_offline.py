@@ -1653,27 +1653,41 @@ class WarehouseStockTests(OfflineTest):
 				portal.create_inventory_adjustment([{"product": "SKU-1", "qty_delta": 1}], "x", warehouse="Elsewhere")
 		self.assertEqual(self.entries(), [("Material Receipt", 2, self.wh, 1), ("Material Issue", 4, self.wh, 1)])
 
-	def test_store_count_of_the_retail_store_app(self):
+	def count_line(self, counted, expected, available=None, **values):
+		available = expected if available is None else available
+		return D(item_code=self.product.item, item_name="Mug", owner_name="artist@example.com", counted=1, counted_qty=counted,
+		         expected_qty=expected, available_qty=available, new_qty=max(available + counted - expected, 0),
+		         counted_at="2027-02-01 10:00:00", **values)
+
+	def test_store_count_creates_an_adjustment_that_waits(self):
 		handler = importlib.import_module("retail_consignor_management.inventory_count")
 		self.product.has_variants = 0
 		self.assertEqual(handler.claim(["SKU-1", "OTHER"]), {self.product.item: "artist@example.com"})
-		self.f.user_roles = ["Store Manager"]
-		self.assertFalse(handler.get_info(self.wh)["can_post"])
-		self.f.user_roles = ["Consignor Manager"]
-		info = handler.get_info(self.wh)
-		self.assertEqual((info["can_post"], info["blocked"]), (True, None))
-		self.assertIn("outlets", handler.get_info("Elsewhere")["blocked"])
+		self.assertIsNone(handler.get_blocked(self.wh))
+		self.assertIn("outlets", handler.get_blocked("Elsewhere"))
 		count = D(name="COUNT-1", title="Year end", warehouse=self.wh)
-		line = D(item_code=self.product.item, item_name="Mug", owner_name="artist@example.com", counted=1, available_qty=5, new_qty=3)
-		result = handler.post(count, [line], 1)
-		self.assertEqual(self.product.qty_on_hand, 3)
-		self.assertEqual(self.entries(), [("Material Issue", 2, self.wh, 1)])
-		self.assertEqual(result[self.product.item]["voucher_no"], self.s.find("Stock Entry")[0].name)
-		ledger = self.s.find("Consignor Ledger Entry")
-		self.assertEqual([(e.entry_type, e.qty, e.amount) for e in ledger], [("Inventory Count", -2, 40)])
-		# Not counted and nothing in stock: no line in the ledger.
-		handler.post(count, [D(line, counted=0, available_qty=0, new_qty=0)], 1)
-		self.assertEqual(len(self.s.find("Consignor Ledger Entry")), 1)
+		before = self.product.qty_on_hand
+		result = handler.post(count, [self.count_line(3, 5)])
+		doc = self.s.find("Consignor Adjustment")[0]
+		self.assertEqual(result[self.product.item]["voucher_no"], doc.name)
+		self.assertEqual((doc.inventory_count, doc.stock_change, doc.responsibility, doc.custom_source_warehouse),
+		                 ("COUNT-1", "Remove", "Store", self.wh))
+		self.assertEqual([(r["product_name"], r["quantity"]) for r in doc.products], [("SKU-1", 2)])
+		self.assertEqual((self.product.qty_on_hand, self.entries(), self.s.find("Consignor Ledger Entry")), (before, [], []))
+		# Counted as expected: nothing to approve.
+		self.s.rows["Consignor Adjustment"] = []
+		self.assertNotIn("voucher_no", handler.post(count, [self.count_line(5, 5)]).get(self.product.item, {}))
+		self.assertEqual(self.s.find("Consignor Adjustment"), [])
+
+	def test_store_count_shows_a_record_that_already_differed(self):
+		handler = importlib.import_module("retail_consignor_management.inventory_count")
+		self.product.update(has_variants=0, qty_on_hand=9)
+		count = D(name="COUNT-1", title="Year end", warehouse=self.wh)
+		note = handler.post(count, [self.count_line(4, 5)])[self.product.item]["note"]
+		self.assertIn("9", note)
+		row = self.s.find("Consignor Adjustment")[0].count_comparison[0]
+		self.assertEqual((row["counted"], row["expected"], row["difference"], row["consignor_stock"]), (4, 5, -1, 9))
+		self.assertEqual(row["record_difference"], 9 - row["item_stock"])
 
 	def test_nothing_is_posted_while_posting_is_off(self):
 		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 0
@@ -4807,6 +4821,50 @@ class AdjustmentResponsibilityTests(OfflineTest):
 		self.assertEqual([(e.entry_type, e.qty, e.amount) for e in self.ledger(doc)],
 		                 [("Damage", -2, 48), ("Damage", 2, -48)])
 		self.assertEqual(doc.status, "Cancelled")
+
+	def from_count(self, stock_change, responsibility="Store"):
+		self.s.add("Store Inventory Count", name="COUNT-1", title="Year end")
+		doc = self.make(responsibility)
+		doc.update(inventory_count="COUNT-1", stock_change=stock_change)
+		return doc
+
+	def test_missing_pieces_of_a_count(self):
+		doc = self.from_count("Remove")
+		doc.submit()
+		entry = self.ledger(doc)[0]
+		self.assertEqual((entry.entry_type, entry.qty, entry.amount, entry.remarks),
+		                 ("Inventory Count", -2, 48, "Year end: missing, paid by the store"))
+		self.assertEqual((self.product.qty_on_hand, self.consignor.account_balance), (8, 48))
+		self.cancel(doc)
+		self.assertEqual((self.product.qty_on_hand, self.consignor.account_balance), (10, 0))
+
+	def test_extra_pieces_of_a_count(self):
+		doc = self.from_count("Add")
+		doc.submit()
+		self.assertEqual([(e.entry_type, e.qty, e.amount) for e in self.ledger(doc)], [("Inventory Count", 2, 0)])
+		self.assertEqual((self.product.qty_on_hand, self.consignor.account_balance or 0), (12, 0))
+		entry = self.s.find("Stock Entry")[0]
+		self.assertEqual((entry.purpose, entry["items"][0].get("t_warehouse"), entry["items"][0].get("s_warehouse")),
+		                 ("Material Receipt", self.wh, None))
+		self.cancel(doc)
+		self.assertEqual(self.product.qty_on_hand, 10)
+
+	def test_daily_check_alerts_managers_and_changes_nothing(self):
+		check = importlib.import_module("retail_consignor_management.stock_check")
+		self.product.has_variants = 0
+		self.s.add("User", name="cm@example.com", enabled=1)
+		self.s.add("User", name="gone@example.com", enabled=0)
+		for user in ("cm@example.com", "gone@example.com", "Administrator"):
+			self.s.add("Has Role", role="Consignor Manager", parenttype="User", parent=user)
+		self.assertEqual((check.check_daily(), self.s.find("Notification Log")), (0, []))
+		self.product.qty_on_hand = 7
+		self.assertEqual(check.check_daily(), 1)
+		log = self.s.find("Notification Log")
+		self.assertEqual([row.for_user for row in log], ["cm@example.com"])
+		self.assertIn("record 7, Item stock 10", log[0].email_content.replace("consignor&#x27;s ", ""))
+		self.assertEqual((self.product.qty_on_hand, self.s.find("Stock Entry")), (7, []))
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 0
+		self.assertEqual(check.check_daily(), 0)
 
 	def test_missing_or_invalid_responsibility_does_not_move_stock(self):
 		for value in (None, "", "Other"):

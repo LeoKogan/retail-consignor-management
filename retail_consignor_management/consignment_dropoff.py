@@ -967,20 +967,21 @@ def _existing_submitted_return_entry(adjustment_name):
 
 
 def build_return_stock_entry(doc):
-	"""Build (not insert) the Material Issue for an approved consignor return."""
+	"""Build (not insert) the stock entry: a Material Issue, or a Material Receipt for extra pieces a count found."""
 	company = get_company()
 	warehouse = _validate_warehouse(doc.get("custom_source_warehouse"), "Return From Store", doc.name, company)
 	account = _require_clearing_account(company)
 
 	se = frappe.new_doc("Stock Entry")
-	se.stock_entry_type = "Material Issue"
-	se.purpose = "Material Issue"
+	adds = doc.get("stock_change") == "Add"
+	se.stock_entry_type = se.purpose = "Material Receipt" if adds else "Material Issue"
 	se.company = company
 	se.custom_consignor_adjustment = doc.name
 	se.set_posting_time = 1
 	se.posting_date = frappe.utils.nowdate()
 	se.posting_time = nowtime()
-	se.remarks = _("Consignor Stock Return {0} for {1}").format(doc.name, doc.consignor or "")
+	title = _("Inventory count adjustment {0} for {1}") if doc.get("inventory_count") else _("Consignor Stock Return {0} for {1}")
+	se.remarks = title.format(doc.name, doc.consignor or "")
 
 	cost_center = frappe.db.get_value("Company", company, "cost_center")
 	for row in doc.products:
@@ -997,7 +998,7 @@ def build_return_stock_entry(doc):
 			{
 				"item_code": item_code,
 				"qty": qty,
-				"s_warehouse": warehouse,
+				**({"t_warehouse": warehouse, "basic_rate": supply_price, "set_basic_rate_manually": 1} if adds else {"s_warehouse": warehouse}),
 				# 0% consignors legitimately issue stock at zero value
 				"allow_zero_valuation_rate": 1 if supply_price == 0 else 0,
 				# Difference Account = debit side of the Material Issue (reverses

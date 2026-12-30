@@ -237,6 +237,7 @@ scheduler_events = {
 		"retail_consignor_management.retail_consignor_management.scheduled_tasks.process_consignment_pricing",
 		"retail_consignor_management.rent.charge_rent",
 		"retail_consignor_management.report_emails.send_scheduled_reports",
+		"retail_consignor_management.stock_check.check_daily",
 	],
 }
 

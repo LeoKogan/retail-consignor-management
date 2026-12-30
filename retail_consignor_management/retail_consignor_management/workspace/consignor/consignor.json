@@ -103,7 +103,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Reports",
-   "link_count": 4,
+   "link_count": 5,
    "link_type": "Report",
    "onboard": 0,
    "type": "Card Break"
@@ -150,6 +150,16 @@
   },
   {
    "hidden": 0,
+   "is_query_report": 1,
+   "label": "Consignor Stock Differences",
+   "link_count": 0,
+   "link_to": "Consignor Stock Differences",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
    "is_query_report": 0,
    "label": "Settings",
    "link_count": 1,
@@ -168,7 +178,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-29 18:00:00.000000",
+ "modified": "2026-12-31 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor",

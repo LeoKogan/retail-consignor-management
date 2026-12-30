@@ -32,7 +32,7 @@ def details(e):
     if e.link:
         label = (
             "Sale return" if e.entry_type == "Sale Return"
-            else "Stock adjustment" if e.reference_doctype == "Consignor Adjustment" and e.entry_type == "Damage"
+            else "Stock adjustment" if e.reference_doctype == "Consignor Adjustment" and e.entry_type in ("Damage", "Inventory Count")
             else LINK_LABELS[e.reference_doctype]
         )
         parts = [f"{label} {e.invoice_number or e.reference_name or ''}".strip()]

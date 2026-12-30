@@ -7,7 +7,7 @@
     <span class="cx-muted">{{ r.return_date }}{% if r.outlet %} · {{ r.outlet | e }}{% endif %}</span>
     {{ badge(r.status) }}
     {% if r.get("damage_summary") %}
-      <span class="cx-muted">{{ r.damage_summary | e }} · {{ _("Responsibility") }}: {{ _(r.responsibility) | e }} · {{ _("Amount to Consignor") }}: &#36;{{ "{:,.2f}".format(r.consignor_amount or 0) }}</span>
+      <span class="cx-muted">{{ r.damage_summary | e }}{% if r.get("stock_change") != "Add" %} · {{ _("Responsibility") }}: {{ _(r.responsibility) | e }} · {{ _("Amount to Consignor") }}: &#36;{{ "{:,.2f}".format(r.consignor_amount or 0) }}{% endif %}</span>
     {% endif %}
     <span class="cx-muted cx-order-count">{{ order_count(r.line_items, "qty") }}</span>
   </summary>
