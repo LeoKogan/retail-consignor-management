@@ -47,7 +47,7 @@
     "name": "Consignor Applicant Rejected",
     "enabled": 1,
     "channel": "Email",
-    "subject": "{{ doc.brand_name }} Consignor Application Follow-Up",
+    "subject": "{{ doc.brand_name }} Consignor Application Update",
     "event": "Value Change",
     "document_type": "Consignor Applicant",
     "send_system_notification": 0,

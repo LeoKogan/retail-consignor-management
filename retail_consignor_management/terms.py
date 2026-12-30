@@ -20,7 +20,8 @@ SETTINGS = "Consignor Settings"
 PLACEHOLDERS = ("first_name", "last_name", "brand_name")
 
 # A starting point that a manager edits in Consignor Settings. It is never sent from here.
-STARTING_SUBJECT = "{{ brand_name }} Consignor Application Follow-Up"
+STARTING_SUBJECT = "{{ brand_name }} Consignor Terms"
+OLD_STARTING_SUBJECT = "{{ brand_name }} Consignor Application Follow-Up"
 STARTING_MESSAGE = """<p>Hello {{ first_name }},</p>
 <p>Thank you for reaching out to us! We are excited to see your products, they look wonderful.</p>
 <p>We operate on a consignment basis along with a small rental fee. Here's an overview of how it works:</p>
@@ -73,7 +74,8 @@ def add_starting_text():
 	if frappe.db.get_single_value(SETTINGS, "terms_email_enabled"):
 		return
 	for fieldname, text in (("terms_email_subject", STARTING_SUBJECT), ("terms_email_message", STARTING_MESSAGE)):
-		if is_blank(frappe.db.get_single_value(SETTINGS, fieldname)):
+		current = frappe.db.get_single_value(SETTINGS, fieldname)
+		if is_blank(current) or (fieldname == "terms_email_subject" and current == OLD_STARTING_SUBJECT):
 			frappe.db.set_single_value(SETTINGS, fieldname, text, update_modified=False)
 
 

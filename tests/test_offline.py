@@ -3837,7 +3837,7 @@ class ApplicantTests(OfflineTest):
 		self.transition(doc, "Terms Shared")
 		self.assertEqual(len(self.f.emails), 1)
 		self.assertEqual(self.f.emails[0]["recipients"], ["artist@example.com"])
-		self.assertEqual(self.f.emails[0]["subject"], "A & B Consignor Application Follow-Up")
+		self.assertEqual(self.f.emails[0]["subject"], "A & B Consignor Terms")
 		self.assertIn("&lt;b&gt;Ann", self.f.emails[0]["message"])
 		self.assertNotIn("{{", self.f.emails[0]["message"])
 		self.assertTrue(doc.terms_email_sent_on)
@@ -4028,6 +4028,9 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(entry["filters"], [["name", "=", "Contract to New Consignor"]])
 		emails = json.loads((app / "fixtures/email_template.json").read_text())
 		self.assertEqual([e["name"] for e in emails], ["Contract to New Consignor"])
+		rejected = next(n for n in json.loads((app / "fixtures/notification.json").read_text()) if n["name"] == "Consignor Applicant Rejected")
+		self.assertEqual(rejected["subject"], "{{ doc.brand_name }} Consignor Application Update")
+		self.assertNotEqual(rejected["subject"], "{{ brand_name }} Consignor Terms")
 		for record in (web, contract, emails[0]):
 			for key in ("owner", "modified_by", "creation", "modified", "_user_tags"):
 				self.assertNotIn(key, record)
