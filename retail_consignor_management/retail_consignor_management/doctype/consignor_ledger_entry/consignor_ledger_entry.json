@@ -83,7 +83,7 @@
    "fieldname": "qty_holding",
    "fieldtype": "Float",
    "in_list_view": 1,
-   "label": "Qty Holding",
+   "label": "Total Stock Holding",
    "description": "Running quantity on hand after this movement"
   },
   {
