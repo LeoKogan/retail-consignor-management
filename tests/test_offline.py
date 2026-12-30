@@ -180,6 +180,9 @@ class DB:
 		rows = self.s.find(doctype, filters)
 		return rows[0].name if rows else None
 
+	def count(self, doctype, filters=None):
+		return len(self.s.find(doctype, filters))
+
 	def get_single_value(self, doctype, field):
 		return self.s.singles.get((doctype, field))
 
@@ -366,6 +369,11 @@ def make_frappe():
 		f.session = D(user="staff@example.com")
 		f.form_dict = D()
 		f.user_roles = ["Consignor Manager"]
+		cache = {}
+		f.cache = lambda: types.SimpleNamespace(
+			get_value=cache.get,
+			set_value=lambda key, value, expires_in_sec=None: cache.__setitem__(key, value),
+		)
 		f.defaults = types.SimpleNamespace(get_user_default=lambda *args, **kwargs: None)
 		f.messages, f.emails, f.errors, f.custom_fields = [], [], [], []
 		for dt in ("Consignor Settings", "Consignor Settings Warehouse"):
@@ -2864,6 +2872,52 @@ class LandingPageTests(OfflineTest):
 			visit("/desk")
 
 
+class PortalHomeAccessTests(OfflineTest):
+	"""Issue #7: /consignor/home must not raise HTTP 500 for users who are not consignors."""
+
+	def setUp(self):
+		super().setUp()
+		self.f.local = types.SimpleNamespace(flags=D())
+		self.home = importlib.import_module("retail_consignor_management.www.consignor.home")
+
+	def test_guest_is_sent_to_login(self):
+		self.f.session.user = "Guest"
+		self.f.user_roles = []
+		with self.assertRaises(self.f.Redirect):
+			self.home.get_context(D())
+		self.assertEqual(self.f.local.flags.redirect_location, "/login?redirect-to=/consignor/home")
+
+	def test_system_user_without_consignor_role_sees_access_denied(self):
+		self.f.session.user = "desk@example.com"
+		self.f.user_roles = ["Desk User"]
+		context = D()
+		self.home.get_context(context)
+		self.assertTrue(context.access_denied)
+		self.assertIn("Consignor role", context.access_message)
+		html = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text()
+		self.assertIn("{% if access_denied %}", html)
+		self.assertIn("Access denied", html)
+
+	def test_consignor_without_linked_record_sees_access_denied(self):
+		self.f.session.user = "artist@example.com"
+		self.f.user_roles = ["Consignor"]
+		context = D()
+		self.home.get_context(context)
+		self.assertTrue(context.access_denied)
+		self.assertIn("No Store Consignor is linked", context.access_message)
+
+	def test_staff_without_linked_consignor_can_open_home(self):
+		for user, roles in (("Administrator", ["System Manager"]), ("manager@example.com", ["System Manager"])):
+			self.f.session.user = user
+			self.f.user_roles = roles
+			context = D()
+			self.home.get_context(context)
+			self.assertFalse(context.get("access_denied"))
+			self.assertTrue(context.is_staff)
+			self.assertIsNone(context.consignor_name)
+			self.assertEqual(context.product_count, 0)
+
+
 class PosTests(OfflineTest):
 	def invoice(self, doctype="POS Invoice", items=None, **values):
 		return self.s.add(
@@ -2941,6 +2995,21 @@ class DailyJobTests(OfflineTest):
 		for path in hooks.scheduler_events["daily"]:
 			module, method = path.rsplit(".", 1)
 			self.assertTrue(callable(getattr(importlib.import_module(module), method)))
+
+	def test_pricing_job_hook_uses_the_nested_module(self):
+		# Issue #6: the old hooks path named a module that does not exist.
+		hooks = importlib.import_module("retail_consignor_management.hooks")
+		wanted = "retail_consignor_management.retail_consignor_management.scheduled_tasks.process_consignment_pricing"
+		self.assertIn(wanted, hooks.scheduler_events["daily"])
+		self.assertNotIn(
+			"retail_consignor_management.scheduled_tasks.process_consignment_pricing",
+			hooks.scheduler_events["daily"],
+		)
+		self.assertTrue(
+			(ROOT / "retail_consignor_management/retail_consignor_management/scheduled_tasks.py").is_file()
+		)
+		self.assertFalse((ROOT / "retail_consignor_management/scheduled_tasks.py").exists())
+		self.assertTrue(callable(self.tasks.process_consignment_pricing))
 
 	def test_expired_product_creates_a_valid_return(self):
 		self.consignment(stock=3)
