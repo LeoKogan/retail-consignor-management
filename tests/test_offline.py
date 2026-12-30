@@ -2885,6 +2885,16 @@ class LedgerTests(OfflineTest):
 		)
 
 
+class PayoutClaimTests(OfflineTest):
+	def test_home_does_not_advertise_a_store_credit_bonus_without_a_request_form(self):
+		home = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text(encoding="utf-8")
+		payout = (ROOT / "retail_consignor_management/www/consignor_payout.html").read_text(encoding="utf-8")
+		self.assertNotIn("bonus", home.lower())
+		self.assertNotIn("store_credit_bonus", home)
+		self.assertNotIn("request", payout.lower())
+		self.assertNotIn("<form", payout.lower())
+
+
 class TerminatedHomeTests(OfflineTest):
 	def test_terminated_home_shows_terminated_state(self):
 		home = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text(encoding="utf-8")

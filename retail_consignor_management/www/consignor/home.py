@@ -127,7 +127,6 @@ def get_context(context):
     context.minimum_payout = flt(settings.minimum_payout_amount)
     context.can_request_payout = context.account_balance >= context.minimum_payout
     context.store_credit_enabled = settings.enable_store_credit
-    context.store_credit_bonus = flt(settings.store_credit_bonus_percent)
 
 
 def get_sales_trend(consignor, months):
