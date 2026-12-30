@@ -2953,6 +2953,19 @@ class PublicUrlTests(OfflineTest):
 		self.assertEqual(public_url("/update-password?key=abc"), "https://consign.craftedgoods.ca/update-password?key=abc")
 		self.assertNotIn("localhost", public_url("/update-password?key=abc"))
 
+	def test_standard_email_footer_is_replaced_when_it_is_still_erpnext(self):
+		from retail_consignor_management.welcome import FOOTER, brand_email_footer
+
+		self.s.singles[("System Settings", "disable_standard_email_footer")] = 0
+		self.s.singles[("System Settings", "email_footer_address")] = ""
+		brand_email_footer()
+		self.assertEqual(self.s.singles[("System Settings", "disable_standard_email_footer")], 1)
+		self.assertEqual(self.s.singles[("System Settings", "email_footer_address")], FOOTER)
+		self.s.singles[("System Settings", "email_footer_address")] = "Our own footer"
+		self.s.singles[("System Settings", "disable_standard_email_footer")] = 0
+		brand_email_footer()
+		self.assertEqual(self.s.singles[("System Settings", "email_footer_address")], "Our own footer")
+
 	def test_welcome_email_is_branded_and_uses_the_public_url(self):
 		from retail_consignor_management.welcome import send_portal_welcome, welcome_subject
 

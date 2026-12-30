@@ -94,9 +94,10 @@ def after_sync():
 	from retail_consignor_management.terms import add_starting_text
 
 	add_starting_text()
-	from retail_consignor_management.welcome import brand_website_name
+	from retail_consignor_management.welcome import brand_email_footer, brand_website_name
 
 	brand_website_name()
+	brand_email_footer()
 	sync_sidebar()
 
 

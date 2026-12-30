@@ -56,6 +56,34 @@ def send_portal_welcome(user):
 	return bool(queued)
 
 
+FOOTER = "Crafted Goods · Calgary Farmers' Market West and South · craftedgoods.ca"
+
+
+def brand_email_footer():
+	"""Replace the standard Sent via ERPNext footer with Crafted Goods, if staff have not set their own.
+
+	Frappe appends every app's default_mail_footer, so adding another hook would still leave
+	ERPNext's line. Disabling the standard footer and setting email_footer_address is the
+	site-wide switch Frappe provides. A custom footer already saved by staff is left alone.
+	"""
+	try:
+		disabled = frappe.db.get_single_value("System Settings", "disable_standard_email_footer")
+		current = frappe.db.get_single_value("System Settings", "email_footer_address")
+		if not current and hasattr(frappe.db, "get_default"):
+			current = frappe.db.get_default("email_footer_address")
+	except Exception:
+		return
+	custom = (current or "").strip()
+	if custom and custom != FOOTER and "Sent via" not in custom and "ERPNext" not in custom:
+		return
+	if not disabled:
+		frappe.db.set_single_value("System Settings", "disable_standard_email_footer", 1, update_modified=False)
+	if not custom or "Sent via" in custom or "ERPNext" in custom:
+		frappe.db.set_single_value("System Settings", "email_footer_address", FOOTER, update_modified=False)
+		if hasattr(frappe.db, "set_default"):
+			frappe.db.set_default("email_footer_address", FOOTER)
+
+
 def brand_website_name():
 	"""Use Crafted Goods as the website app name when it is still Frappe or empty."""
 	for doctype in ("Website Settings", "System Settings"):
