@@ -1,4 +1,6 @@
 # koganyyc01 portal-experience-v1
+from urllib.parse import urlencode
+
 import frappe
 from frappe.utils import cint, flt
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
@@ -6,6 +8,7 @@ from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.outlets import add_held_together, add_holdings, apply_warehouse_stock, describe
 from retail_consignor_management.variants import get_option_list, get_options
 from retail_consignor_management.permissions import is_staff
+from retail_consignor_management import product_listing as listing
 
 
 PAGE_LENGTH = 100
@@ -51,55 +54,224 @@ def get_context(context):
             photos = [{"image": image, "caption": "Main", "is_main": True}] if image else []
         context.photos = photos
     else:
-        context.option_list = get_option_list()
-        # Variants are listed on the page of their main product.
-        filters = {"email_id": consignor, "variant_of": ["is", "not set"]}
-        context.search_text = (frappe.form_dict.get("search") or "").strip()
-        matching = find_products(consignor, context.search_text) if consignor and context.search_text else None
-        if matching is not None:
-            filters["name"] = ["in", matching or [""]]
-        context.total = frappe.db.count("Consignor Product", filters) if consignor else 0
-        context.page_count = max(1, -(-context.total // PAGE_LENGTH))
-        context.page_no = min(max(1, cint(frappe.form_dict.get("page"))), context.page_count)
-        context.products = (
-            frappe.get_all(
-                "Consignor Product",
-                filters=filters,
-                fields=[
-                    "name",
-                    "email_id",
-                    "consignor_rate",
-                    "product_name",
-                    "product_sku",
-                    "sale_price",
-                    "product_sell_price",
-                    "original_price",
-                    "discount_percent",
-                    "discount_request",
-                    "has_variants",
-                    "item",
-                    "qty_on_hand",
-                    "quantity_in_stock",
-                    "approval_status",
-                    "can_be_sold_online",
-                    "online_url",
-                    "product_image",
-                    "modified",
-                ],
-                order_by="modified desc, name asc",
-                limit_start=(context.page_no - 1) * PAGE_LENGTH,
-                limit_page_length=PAGE_LENGTH,
-            )
-            if consignor
-            else []
-        )
-        for product in context.products:
-            product.rate = get_consignor_rate(product)
+        build_list_context(context, consignor)
+
+
+LIST_FIELDS = [
+    "name",
+    "email_id",
+    "consignor_rate",
+    "product_name",
+    "product_sku",
+    "sale_price",
+    "product_sell_price",
+    "original_price",
+    "discount_percent",
+    "discount_request",
+    "has_variants",
+    "item",
+    "qty_on_hand",
+    "quantity_in_stock",
+    "approval_status",
+    "can_be_sold_online",
+    "online_url",
+    "product_image",
+    "modified",
+]
+
+
+def list_url(params, **changes):
+    values = dict(params)
+    values.update(changes)
+    query = urlencode({key: value for key, value in values.items() if value not in (None, "")})
+    return "/consignor-products" + ("?" + query if query else "")
+
+
+def bulk_variant_rows(consignor, products):
+    """Load variants once, without fetching the stock of each product separately."""
+    parents = [p.name for p in products if p.has_variants]
+    grouped = {name: [] for name in parents}
+    if not parents or not consignor:
+        return grouped
+    rows = frappe.get_all(
+        "Consignor Product",
+        filters={"email_id": consignor, "variant_of": ["in", parents]},
+        fields=["name", "email_id", "variant_of", "item", "consignor_rate", "product_name", "product_sku",
+                "product_sell_price", "qty_on_hand", "approval_status"],
+        order_by="creation asc, name asc",
+        limit_page_length=0,
+    )
+    for row in rows:
+        if row.variant_of in grouped:
+            grouped[row.variant_of].append(row)
+    return grouped
+
+
+def filtered_products(consignor, filters, selected, sort, direction):
+    products = frappe.get_all(
+        "Consignor Product",
+        filters=filters,
+        fields=LIST_FIELDS,
+        order_by="modified desc, name asc",
+        limit_page_length=0,
+    )
+    variants = bulk_variant_rows(consignor, products)
+    need_stock = bool(selected["holding"]) or sort == "holding"
+    holdings = {}
+    if need_stock:
+        rows = []
+        for product in products:
             if product.has_variants:
-                product.update(summarise_variants(get_variant_rows(product.name)))
-        plain = apply_warehouse_stock(add_holdings([p for p in context.products if not p.has_variants]))
-        for product in plain:
-            product.outlet_lines = describe(product.held, product.qty_on_hand)
+                rows.extend(variants[product.name])
+            else:
+                rows.append(product)
+        apply_warehouse_stock(rows)
+        for product in products:
+            if product.has_variants:
+                quantity = sum(flt(v.qty_on_hand) for v in variants[product.name])
+            else:
+                quantity = product.qty_on_hand
+            holdings[product.name] = int(flt(quantity))
+
+    products = [
+        product for product in products
+        if listing.matches(product, variants.get(product.name, []), selected, holdings.get(product.name, 0))
+    ]
+    if not sort:
+        return products
+
+    rate_cache = {}
+
+    def rate(row):
+        key = (row.get("email_id"), row.get("consignor_rate"), row.get("variant_of"))
+        if key not in rate_cache:
+            rate_cache[key] = flt(get_consignor_rate(row))
+        return rate_cache[key]
+
+    def value(product):
+        children = variants.get(product.name, [])
+        if sort == "photo":
+            return 0 if product.product_image else 1
+        if sort == "sku":
+            return (product.product_sku or product.name or "").casefold()
+        if sort == "product_name":
+            return (product.product_name or "").casefold()
+        if sort == "price":
+            amounts = listing.prices(product, children)
+            return (min(amounts), max(amounts)) if amounts else None
+        if sort == "rate":
+            if children:
+                amounts = [rate(v) for v in children]
+                return (min(amounts), max(amounts))
+            return (rate(product), rate(product))
+        if sort == "holding":
+            return holdings[product.name]
+        if sort == "status":
+            return str(listing.status_label(listing.status(product))).casefold()
+        return None
+
+    return listing.sort_products(products, sort, direction, value)
+
+
+def build_list_context(context, consignor):
+    context.option_list = get_option_list()
+    status_field = frappe.get_meta("Consignor Product").get_field("approval_status")
+    statuses = [s for s in ((status_field.options if status_field else "") or "").split("\n") if s]
+    selected, sort, direction, errors = listing.parse_filters(frappe.form_dict, statuses)
+    context.product_filters = frappe._dict(selected)
+    context.filter_errors = errors
+    context.status_options = [frappe._dict(value=s, label=listing.status_label(s)) for s in statuses]
+    context.holding_options = [frappe._dict(value=v, label=label) for v, label in listing.HOLDING_OPTIONS]
+    context.filters_active = any(selected.values()) or bool(errors)
+    context.search_text = selected["search"]
+    context.sorted_by = sort
+    context.sort_direction = direction
+
+    params = dict(selected)
+    if context.is_staff and consignor:
+        # Keep the staff member's viewed consignor when filters, sorting or paging change.
+        params["consignor"] = context.link_code
+    links = dict(params)
+    if sort:
+        links.update(sort=sort, direction=direction)
+    context.previous_page_url = None
+    context.next_page_url = None
+    context.clear_filters_url = list_url({"consignor": params.get("consignor")})
+    context.filter_preserved = [
+        frappe._dict(key=k, value=v)
+        for k, v in (
+            ("search", selected["search"]),
+            ("sort", sort),
+            ("direction", direction),
+            ("consignor", params.get("consignor")),
+        )
+        if v
+    ]
+    context.sort_links = {}
+    for column in listing.SORT_FIELDS:
+        next_direction = "desc" if sort == column and direction == "asc" else "asc"
+        context.sort_links[column] = list_url(params, sort=column, direction=next_direction)
+
+    # Variants are listed on the page of their main product.
+    filters = {"email_id": consignor, "variant_of": ["is", "not set"]}
+    matching = find_products(consignor, context.search_text) if consignor and context.search_text else None
+    if matching is not None:
+        filters["name"] = ["in", matching or [""]]
+
+    requested_page = cint(frappe.form_dict.get("page")) if isinstance(frappe.form_dict.get("page"), (str, int, type(None))) else 1
+    use_filters = any(selected[key] for key in listing.FILTER_FIELDS if key != "search")
+    if not consignor or errors:
+        context.total = 0
+        context.page_count = 1
+        context.page_no = 1
+        context.products = []
+    elif use_filters or sort:
+        products = filtered_products(consignor, filters, selected, sort, direction)
+        context.total = len(products)
+        context.page_count = max(1, -(-context.total // PAGE_LENGTH))
+        context.page_no = min(max(1, requested_page), context.page_count)
+        begin = (context.page_no - 1) * PAGE_LENGTH
+        # Reload this page's rows so displayed details use the same enrichment as before.
+        page = products[begin:begin + PAGE_LENGTH]
+        if page:
+            fresh = {
+                row.name: row
+                for row in frappe.get_all(
+                    "Consignor Product",
+                    filters={"email_id": consignor, "variant_of": ["is", "not set"],
+                             "name": ["in", [row.name for row in page]]},
+                    fields=LIST_FIELDS,
+                    limit_page_length=0,
+                )
+            }
+            context.products = [fresh[row.name] for row in page if row.name in fresh]
+        else:
+            context.products = []
+    else:
+        context.total = frappe.db.count("Consignor Product", filters)
+        context.page_count = max(1, -(-context.total // PAGE_LENGTH))
+        context.page_no = min(max(1, requested_page), context.page_count)
+        context.products = frappe.get_all(
+            "Consignor Product",
+            filters=filters,
+            fields=LIST_FIELDS,
+            order_by="modified desc, name asc",
+            limit_start=(context.page_no - 1) * PAGE_LENGTH,
+            limit_page_length=PAGE_LENGTH,
+        )
+
+    if context.page_no > 1:
+        context.previous_page_url = list_url(links, page=context.page_no - 1)
+    if context.page_no < context.page_count:
+        context.next_page_url = list_url(links, page=context.page_no + 1)
+
+    for product in context.products:
+        product.rate = get_consignor_rate(product)
+        if product.has_variants:
+            product.update(summarise_variants(get_variant_rows(product.name)))
+    plain = apply_warehouse_stock(add_holdings([p for p in context.products if not p.has_variants]))
+    for product in plain:
+        product.outlet_lines = describe(product.held, product.qty_on_hand)
 
 
 def find_products(consignor, search):

@@ -76,15 +76,55 @@
     </div>
     {% if not consignor_name %}<div class="cx-empty">Pick a consignor above to see, create or import products.</div>
     {% elif can_create_product %}{% include "templates/includes/product_import.html" %}{% endif %}
-    {% if consignor_name and (search_text or page_count > 1) %}
-    <form method="get" class="cx-filters">
-      <label>Find a product <input type="search" name="search" value="{{ search_text | e }}" placeholder="Name or SKU"></label>
-      <button class="cx-btn" type="submit">Search</button>
-      {% if search_text %}<a class="cx-btn cx-btn-secondary" href="/consignor-products">Show all</a>{% endif %}
+    {% if consignor_name %}
+    <form method="get" action="/consignor-products" class="cx-filters cx-product-filters">
+      {% if search_text %}
+      <label for="product-filter-search">Find a product
+        <input id="product-filter-search" type="search" name="search" value="{{ search_text | e }}" placeholder="Name or SKU">
+      </label>
+      {% endif %}
+      <label for="product-filter-name">Name
+        <input id="product-filter-name" type="search" name="product_name" value="{{ product_filters.product_name | e }}" placeholder="Contains…">
+      </label>
+      <label for="product-filter-sku">SKU
+        <input id="product-filter-sku" type="search" name="sku" value="{{ product_filters.sku | e }}" placeholder="Contains…">
+      </label>
+      <label for="product-filter-min">Minimum price
+        <input id="product-filter-min" type="number" step="any" name="price_min" value="{{ product_filters.price_min | e }}">
+      </label>
+      <label for="product-filter-max">Maximum price
+        <input id="product-filter-max" type="number" step="any" name="price_max" value="{{ product_filters.price_max | e }}">
+      </label>
+      <label for="product-filter-holding">Holding
+        <select id="product-filter-holding" name="holding">
+          <option value="" {% if not product_filters.holding %}selected{% endif %}>All</option>
+          {% for option in holding_options %}<option value="{{ option.value | e }}" {% if product_filters.holding == option.value %}selected{% endif %}>{{ option.label | e }}</option>{% endfor %}
+        </select>
+      </label>
+      <label for="product-filter-status">Status
+        <select id="product-filter-status" name="holding_status">
+          <option value="" {% if not product_filters.holding_status %}selected{% endif %}>All</option>
+          {% for option in status_options %}<option value="{{ option.value | e }}" {% if product_filters.holding_status == option.value %}selected{% endif %}>{{ option.label | e }}</option>{% endfor %}
+        </select>
+      </label>
+      {% for preserved in filter_preserved %}{% if preserved.key != "search" %}<input type="hidden" name="{{ preserved.key | e }}" value="{{ preserved.value | e }}">{% endif %}{% endfor %}
+      <div class="cx-actions">
+        <button class="cx-btn" type="submit">Filter</button>
+        <button class="cx-btn cx-btn-secondary" type="submit" form="clear-product-filters">Clear</button>
+      </div>
     </form>
+    <form id="clear-product-filters" method="get" action="/consignor-products" hidden>{% if is_staff and consignor_name %}<input type="hidden" name="consignor" value="{{ link_code | e }}">{% endif %}</form>
+    {% for error in filter_errors %}<div class="cx-alert" role="alert">{{ error | e }}</div>{% endfor %}
+    {% if filters_active and not filter_errors %}<p class="cx-muted cx-help">{{ total }} matching product{% if total != 1 %}s{% endif %}</p>{% endif %}
     {% endif %}
-    <div class="cx-table-wrap"><table class="cx-table">
-      <thead><tr><th style="width:64px"></th><th>SKU</th><th>Name</th><th class="cx-num">Retail price</th><th class="cx-num">Rate</th><th class="cx-num">Holding</th><th>Status</th></tr></thead>
+    <div class="cx-table-wrap"><table class="cx-table cx-products-table">
+      <thead><tr>
+        {% for column, heading in [("photo", "Photo"), ("sku", "SKU"), ("product_name", "Name"), ("price", "Retail price"), ("rate", "Rate"), ("holding", "Holding"), ("status", "Status")] %}
+        <th {% if column in ("price", "rate", "holding") %}class="cx-num" {% endif %}{% if sorted_by == column %}aria-sort="{{ "ascending" if sort_direction == "asc" else "descending" }}"{% endif %}>
+          <a class="cx-sort" href="{{ sort_links[column] | e }}" title="Sort by {{ heading }}">{{ heading }} <span class="cx-sort-arrow" aria-hidden="true">{% if sorted_by == column %}{{ "↑" if sort_direction == "asc" else "↓" }}{% else %}↕{% endif %}</span></a>
+        </th>
+        {% endfor %}
+      </tr></thead>
       <tbody>
       {% for p in products %}
         {% set st = p.approval_status or "Pending Manager Approval" %}
@@ -105,16 +145,15 @@
           <td>{{ badge(st) }}{% if is_staff and (p.needs_count or (p.qty_on_hand or 0) < 0) %} <span class="cx-badge cx-badge-pending">Needs a count</span>{% endif %}{% if p.online_url and p.can_be_sold_online %} <span class="cx-badge cx-badge-approved">Online</span>{% elif p.online_url %} <span class="cx-badge cx-badge-pending">To take offline</span>{% elif p.can_be_sold_online and st == "Approved" %} <span class="cx-badge cx-badge-other">To put online</span>{% endif %}{% if p.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(p.discount_request) }}% discount requested</span>{% endif %}{% if p.variants_waiting and st == "Approved" %} <span class="cx-badge cx-badge-pending">{{ p.variants_waiting }} variant{% if p.variants_waiting != 1 %}s{% endif %} in review</span>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="cx-muted">{% if search_text %}No products match "{{ search_text | e }}".{% else %}No products yet. Create your first one, or import them from a file.{% endif %}</td></tr>
+        <tr><td colspan="7" class="cx-muted">{% if filters_active %}No products match your filters.{% else %}No products yet. Create your first one, or import them from a file.{% endif %}</td></tr>
       {% endfor %}
       </tbody>
     </table></div>
     {% if page_count > 1 %}
-    {% set query = "&search=" ~ (search_text | urlencode) if search_text else "" %}
     <div class="cx-actions">
-      {% if page_no > 1 %}<a class="cx-btn cx-btn-secondary" href="/consignor-products?page={{ page_no - 1 }}{{ query }}">Previous</a>{% endif %}
+      {% if page_no > 1 %}<a class="cx-btn cx-btn-secondary" href="{{ previous_page_url | e }}">Previous</a>{% endif %}
       <span class="cx-muted">Page {{ page_no }} of {{ page_count }} ({{ total }} products)</span>
-      {% if page_no < page_count %}<a class="cx-btn cx-btn-secondary" href="/consignor-products?page={{ page_no + 1 }}{{ query }}">Next</a>{% endif %}
+      {% if page_no < page_count %}<a class="cx-btn cx-btn-secondary" href="{{ next_page_url | e }}">Next</a>{% endif %}
     </div>
     {% endif %}
   {% endif %}
