@@ -48,6 +48,7 @@ MESSAGES = {
 	"expired": "This signing link has expired. Please contact CRAFTED and ask for a new contract link.",
 	"signed": "This contract has already been signed. Thank you!",
 	"unavailable": "This contract is no longer open for signing. Please contact CRAFTED if you have questions.",
+	"declined": "You declined this contract. Please contact Crafted Goods if you have questions.",
 }
 
 
@@ -142,6 +143,8 @@ def link_state(doc):
 	"""Return one of: ok, signed, expired, unavailable."""
 	if doc.get("contract_signed_on") or doc.application_status in SIGNED_STATUSES:
 		return "signed"
+	if doc.application_status == "Declined Terms":
+		return "declined"
 	if doc.application_status != "Contract Sent":
 		return "unavailable"
 	expires_on = doc.get("contract_signing_expires_on")
@@ -339,6 +342,72 @@ def sign_contract(token=None, signed_name=None, signature=None, agreed=None):
 	}
 
 
+def decline_contract(token=None, confirmed=None):
+	"""Applicant declines the contract from the same private signing link."""
+	doc = find_by_token(token, for_update=True)
+	if not doc:
+		return {"ok": False, "state": "invalid", "message": _(MESSAGES["invalid"])}
+	lock_applicant(doc.name)
+	doc.reload()
+	state = link_state(doc)
+	if state == "declined":
+		return {"ok": True, "state": "declined", "message": _(MESSAGES["declined"])}
+	if state != "ok":
+		return {"ok": False, "state": state, "message": _(MESSAGES[state])}
+	if str(confirmed).strip().lower() not in ("1", "true", "yes", "on"):
+		frappe.throw(_("Please confirm that you want to decline this contract."), SigningLinkError)
+
+	clear_signing_token(doc)
+	doc.contract_signing_expires_on = None
+	doc.application_status = "Declined Terms"
+	doc.flags.ignore_permissions = True
+	doc.flags.contract_signing = True
+	doc.save(ignore_permissions=True)
+	doc.reload()
+	if doc.application_status != "Declined Terms":
+		frappe.throw(
+			_("The decline could not be saved. Please try again or contact Crafted Goods."),
+			SigningLinkError,
+		)
+	notify_staff_of_decline(doc)
+	return {"ok": True, "state": "declined", "message": _(MESSAGES["declined"])}
+
+
+def notify_staff_of_decline(doc):
+	helpers = applicant_helpers()
+	recipients, users = helpers.staff_notification_targets()
+	subject = _("{0} declined the consignment contract").format(doc.brand_name)
+	message = _(
+		"<p><b>{0}</b> declined the consignment contract.</p>"
+		"<p>Contact: {1} {2}<br>Email: {3}</p>"
+		"<p><a href=\"{4}\">Open the Consignor Applicant</a></p>"
+	).format(
+		escape_html(doc.brand_name or ""),
+		escape_html(doc.first_name or ""),
+		escape_html(doc.last_name or ""),
+		escape_html(doc.email_id or ""),
+		escape_html(public_url("/app/consignor-applicant/" + quote(str(doc.name), safe=""))),
+	)
+	helpers.create_staff_notifications(users, subject, message, doc)
+	if not recipients or not helpers.has_outgoing_email():
+		return
+	try:
+		frappe.sendmail(
+			recipients=recipients,
+			subject=subject,
+			message=message,
+			reference_doctype=DOCTYPE,
+			reference_name=doc.name,
+		)
+	except Exception:
+		frappe.log_error(
+			message=frappe.get_traceback(),
+			title="Declined Consignor Contract Notice Failed",
+			reference_doctype=DOCTYPE,
+			reference_name=doc.name,
+		)
+
+
 def send_signed_confirmations(doc, pdf, fname):
 	"""Email the signed PDF to the applicant and notify the configured staff addresses.
 
@@ -442,6 +511,12 @@ def signing_status(doc):
 @rate_limit(limit=30, seconds=60)
 def submit_signature(token=None, signed_name=None, signature=None, agreed=None):
 	return sign_contract(token=token, signed_name=signed_name, signature=signature, agreed=agreed)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=30, seconds=60)
+def submit_decline(token=None, confirmed=None):
+	return decline_contract(token=token, confirmed=confirmed)
 
 
 @frappe.whitelist(methods=["POST"])

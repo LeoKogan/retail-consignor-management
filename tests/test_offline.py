@@ -4219,7 +4219,7 @@ class ContractSigningTests(OfflineTest):
 
 		doc.contract_signing_expires_on = datetime.datetime(2027, 3, 3, 12, 0, 0)
 		doc.application_status = "Declined Terms"
-		self.assertEqual(self.signing.page_state(token)["state"], "unavailable")
+		self.assertEqual(self.signing.page_state(token)["state"], "declined")
 		self.assertEqual(self.s.find("Store Consignor"), [])
 		self.assertEqual(self.saved_files, [])
 
@@ -4268,6 +4268,22 @@ class ContractSigningTests(OfflineTest):
 		self.assertEqual(self.signing.request_ip(), "198.51.100.21")
 		self.f.local = D(request_ip="203.0.113.9", request=D(headers={}))
 		self.assertEqual(self.signing.request_ip(), "203.0.113.9")
+
+	def test_applicant_can_decline_with_the_signing_token(self):
+		doc = self.sent()
+		token = self.token_of(doc)
+		self.s.add("User", name="manager@example.com", email="manager@example.com", enabled=1)
+		self.s.add("Has Role", parent="manager@example.com", parenttype="User", role="Consignor Manager")
+		self.f.emails.clear()
+		with self.assertRaisesRegex(ValidationError, "confirm"):
+			self.signing.decline_contract(token, 0)
+		result = self.signing.decline_contract(token, 1)
+		self.assertTrue(result["ok"])
+		self.assertEqual(doc.application_status, "Declined Terms")
+		self.assertFalse(doc.contract_signing_token)
+		self.assertEqual(self.signing.page_state(token)["state"], "declined")
+		self.assertEqual(self.signing.sign_contract(token, "Test Artist", PNG_1PX, 1)["state"], "declined")
+		self.assertTrue(any("declined" in (e.get("subject") or "").lower() for e in self.f.emails))
 
 	def test_a_signature_that_was_not_saved_is_an_error(self):
 		doc = self.sent()
@@ -4383,11 +4399,12 @@ class ContractSigningTests(OfflineTest):
 
 	def test_signing_page_and_api_are_public_and_rate_limited(self):
 		page = (ROOT / "retail_consignor_management/www/consignor_contract_sign.html").read_text()
-		for text in ("Full legal name", "I have read and agree", ">Sign<", "canvas"):
+		for text in ("Full legal name", "I have read and agree", ">Sign<", ">Decline<", "canvas"):
 			self.assertIn(text, page)
 		self.assertNotIn("cdn", page.lower())
 		source = (ROOT / "retail_consignor_management/contract_signing.py").read_text()
 		self.assertIn("@frappe.whitelist(allow_guest=True, methods=[\"POST\"])", source)
+		self.assertIn("submit_decline", source)
 		self.assertIn("@rate_limit(", source)
 		for text in (page, source):
 			self.assertNotRegex(text, r"(?i)vendor|supplier|lightspeed|\bvend\b")

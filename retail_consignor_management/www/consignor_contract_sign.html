@@ -35,6 +35,7 @@
       </label>
 
       <button class="cs-btn" type="submit" id="cs-submit">Sign</button>
+      <button class="cs-btn-light" type="button" id="cs-decline">Decline</button>
       <p class="cs-error" id="cs-error" role="alert" aria-live="polite"></p>
       {% if expires_on %}<p class="cs-muted">This signing link expires on {{ frappe.utils.format_datetime(expires_on, "dd MMM yyyy") }}.</p>{% endif %}
     </form>
@@ -181,6 +182,35 @@
       error.textContent = "The contract could not be signed. Please check your connection and try again.";
       submit.disabled = false;
       submit.textContent = "Sign";
+    });
+  });
+
+  document.getElementById("cs-decline").addEventListener("click", function () {
+    error.textContent = "";
+    if (!window.confirm("Decline this contract? Crafted Goods will be told, and this signing link will stop working.")) {
+      return;
+    }
+    var headers = { "Content-Type": "application/json", "Accept": "application/json" };
+    if (window.frappe && frappe.csrf_token) headers["X-Frappe-CSRF-Token"] = frappe.csrf_token;
+    fetch("/api/method/retail_consignor_management.contract_signing.submit_decline", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: headers,
+      body: JSON.stringify({ token: token, confirmed: 1 })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) { return { ok: r.ok, data: data }; });
+    }).then(function (res) {
+      var msg = res.data && res.data.message;
+      if (res.ok && msg && msg.ok) {
+        form.hidden = true;
+        var done = document.getElementById("cs-done");
+        done.textContent = msg.message;
+        done.hidden = false;
+        return;
+      }
+      error.textContent = (msg && msg.message) || errorText(res.data).replace(/<[^>]*>/g, "");
+    }).catch(function () {
+      error.textContent = "The contract could not be declined. Please check your connection and try again.";
     });
   });
 })();
