@@ -172,6 +172,10 @@ class DB:
 	def __init__(self, store):
 		self.s = store
 
+	def has_column(self, doctype, column):
+		# Optional fields from other apps are absent unless a test enables them.
+		return False
+
 	def exists(self, doctype, filters=None):
 		rows = self.s.find(doctype, filters)
 		return rows[0].name if rows else None
@@ -4010,6 +4014,219 @@ class ContractSigningTests(OfflineTest):
 		for text in (page, source):
 			self.assertNotRegex(text, r"(?i)vendor|supplier|lightspeed|\bvend\b")
 
+
+class BackfilledReturnTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.consignment(rate=50, stock=5)
+		self.s.add("Store Consignor", name="original@example.com", consignor_rate=70, account_balance=100)
+		self.s.find("Store Consignor", "artist@example.com")[0].account_balance = 100
+		self.product = self.s.find("Consignor Product", "SKU-1")[0]
+		self.columns = {
+			("Sales Invoice", "is_backfilled_sale"),
+			("Sales Invoice Item", "custom_external_line_id"),
+		}
+		self.f.db.has_column = lambda doctype, column: (doctype, column) in self.columns
+
+	def imported_sale(self, qty=3, amount=60, line_id="line-1", item_code="SKU-1",
+	                  consignor="original@example.com", rate=75, original=None, date="2026-12-10"):
+		if original is None:
+			original = self.s.add("Sales Invoice", name="IMPORTED-1", docstatus=1, is_backfilled_sale=1,
+			                      posting_date=date, items=[])
+		row = self.s.add(
+			"Sales Invoice Item", parent=original.name, parenttype="Sales Invoice", item_code=item_code,
+			qty=qty, custom_external_line_id=line_id,
+		)
+		sale = self.s.add(
+			"Consignor Product Sale", notes=self.pos.EXTERNAL_POS_LINE_NOTE_PREFIX + line_id,
+			quantity=qty, external_product_id="SKU-1" if item_code == "SKU-1" else item_code,
+			sku="HISTORICAL-SKU", consignor_external_id=consignor,
+		)
+		self.s.add(
+			"Consignor Ledger Entry", entry_type="Sale" if qty > 0 else "Sale Return",
+			reference_doctype="Consignor Product Sale", reference_name=sale.name,
+			consignor=consignor, consignor_rate=rate, qty=-qty, amount=amount,
+			remarks=f"Sale of HISTORICAL-SKU x {qty}", posting_date=date,
+		)
+		return original, row, sale
+
+	def return_sale(self, qty=1, original="IMPORTED-1", submit=True, lines=None, **values):
+		values.setdefault("docstatus", 1)
+		doc = self.s.add(
+			"Sales Invoice", is_return=1, return_against=original, posting_date="2027-02-01",
+			items=lines or [D(item_code="SKU-1", qty=-qty, amount=-90 * qty)], **values,
+		)
+		# Frappe stores the invoice's child rows in their own table.
+		for line in doc["items"]:
+			self.s.add("Sales Invoice Item", parent=doc.name, parenttype="Sales Invoice", **dict(line))
+		if submit:
+			self.pos.on_sales_invoice_submit(doc)
+		return doc
+
+	def new_returns(self):
+		return [
+			e for e in self.s.find("Consignor Ledger Entry")
+			if e.reference_doctype == "Sales Invoice" and e.entry_type == "Sale Return"
+		]
+
+	def summary(self):
+		return [(e.consignor, e.qty, e.amount, e.consignor_rate) for e in self.new_returns()]
+
+	def test_return_uses_original_imported_consignor_and_amount(self):
+		self.imported_sale()
+		self.product.update(product_sell_price=90, consignor_rate=20)
+		ret = self.return_sale(qty=2)
+		self.assertEqual(self.summary(), [("original@example.com", 2, -40, 75)])
+		self.assertEqual(self.new_returns()[0].original_invoice, "IMPORTED-1")
+		self.assertEqual(self.new_returns()[0].reference_name, ret.name)
+		self.assertEqual(self.s.find("Store Consignor", "original@example.com")[0].account_balance, 60)
+		self.assertEqual(self.s.find("Store Consignor", "artist@example.com")[0].account_balance, 100)
+		self.assertEqual(self.product.qty_on_hand, 7)
+
+	def test_return_still_reaches_original_consignor_without_current_consignor(self):
+		self.imported_sale()
+		self.product.email_id = None
+		ret = self.return_sale()
+		self.assertEqual(self.summary(), [("original@example.com", 1, -20, 75)])
+		ret.docstatus = 2
+		self.pos.on_sales_invoice_cancel(ret)
+		self.assertEqual(self.product.qty_on_hand, 5)
+		self.assertEqual(self.s.find("Store Consignor", "original@example.com")[0].account_balance, 100)
+
+	def test_zero_historical_rate_is_preserved(self):
+		self.imported_sale(amount=0, rate=0)
+		self.return_sale()
+		self.assertEqual(self.summary(), [("original@example.com", 1, 0, 0)])
+
+	def test_direct_invoice_ledger_keeps_priority(self):
+		self.imported_sale()
+		self.s.add(
+			"Consignor Ledger Entry", entry_type="Sale", reference_doctype="Sales Invoice",
+			reference_name="IMPORTED-1", consignor="artist@example.com", consignor_rate=50,
+			qty=-1, amount=30, remarks="Sale of SKU-1 x 1",
+		)
+		self.return_sale()
+		self.assertEqual(self.summary(), [("artist@example.com", 1, -30, 50)])
+
+	def test_only_positive_sales_of_the_same_item_and_line_match(self):
+		original, row, sale = self.imported_sale()
+		ret = self.return_sale(submit=False)
+		item = ret["items"][0]
+		self.assertTrue(self.pos.get_original_sale(ret, item))
+
+		# A similar but different external line ID must not match.
+		sale.notes = self.pos.EXTERNAL_POS_LINE_NOTE_PREFIX + "line-10"
+		self.assertIsNone(self.pos.get_original_sale(ret, item))
+		sale.notes = self.pos.EXTERNAL_POS_LINE_NOTE_PREFIX + "line-1"
+
+		sale.quantity = -3
+		self.assertIsNone(self.pos.get_original_sale(ret, item))
+		sale.quantity = 3
+
+		row.qty = -3
+		self.assertIsNone(self.pos.get_original_sale(ret, item))
+		row.qty = 3
+
+		original.is_return = 1
+		self.assertIsNone(self.pos.get_original_sale(ret, item))
+		original.is_return = 0
+
+		self.s.add("Consignor Product", name="OTHER", item="OTHER", email_id="artist@example.com")
+		sale.external_product_id = "OTHER"
+		self.assertIsNone(self.pos.get_original_sale(ret, item))
+		sale.external_product_id = "SKU-1"
+
+		self.assertIsNone(self.pos.get_original_sale(ret, D(item_code="OTHER", qty=-1)))
+
+		ledger = self.s.find("Consignor Ledger Entry")[0]
+		ledger.entry_type = "Sale Return"
+		self.assertIsNone(self.pos.get_original_sale(ret, item))
+		ledger.entry_type = "Sale"
+		self.assertTrue(self.pos.get_original_sale(ret, item))
+
+	def test_optional_fields_and_non_backfilled_invoice_keep_fallback(self):
+		original, _, _ = self.imported_sale()
+		ret = self.return_sale(submit=False)
+		item = ret["items"][0]
+		original.is_backfilled_sale = 0
+		self.assertIsNone(self.pos.get_original_sale(ret, item))
+		original.is_backfilled_sale = 1
+
+		with mock.patch.object(self.f.db, "has_column", return_value=False):
+			self.assertIsNone(self.pos.get_original_sale(ret, item))
+		self.columns.remove(("Sales Invoice Item", "custom_external_line_id"))
+		self.assertIsNone(self.pos.get_original_sale(ret, item))
+		self.pos.on_sales_invoice_submit(ret)
+		self.assertEqual([e.consignor for e in self.new_returns()], ["artist@example.com"])
+
+	def test_cap_counts_imported_and_later_returns_and_cancellation(self):
+		self.imported_sale(qty=3)
+		historical = self.return_sale(qty=1, is_backfilled_sale=1)
+		self.assertEqual(self.new_returns(), [])
+		self.assertTrue(historical.is_backfilled_sale)
+
+		# Draft and cancelled returns do not consume quantity.
+		self.return_sale(qty=1, submit=False, docstatus=0)
+		self.return_sale(qty=1, submit=False, docstatus=2)
+
+		self.return_sale(qty=1)
+		capped = self.return_sale(qty=3)
+		# A return submitted after everything was returned must not deduct from anyone.
+		ret = self.return_sale(submit=False, docstatus=0)
+		lookup = self.pos.get_original_sale(ret, ret["items"][0])
+		self.assertTrue(lookup.backfilled)
+		self.assertEqual(lookup.allocations, [])
+		self.assertEqual(
+			self.summary(),
+			[("original@example.com", 1, -20, 75), ("original@example.com", 1, -20, 75)],
+		)
+		self.assertEqual(self.product.qty_on_hand, 7)
+
+		capped.docstatus = 2
+		self.pos.on_sales_invoice_cancel(capped)
+		self.assertEqual(self.product.qty_on_hand, 6)
+		self.assertEqual(self.s.find("Store Consignor", "original@example.com")[0].account_balance, 80)
+
+		again = self.return_sale(qty=1)
+		last = self.new_returns()[-1]
+		self.assertEqual((last.reference_name, last.qty, last.amount), (again.name, 1, -20))
+
+	def test_exhausted_sale_does_not_fall_back_to_current_consignor(self):
+		self.imported_sale(qty=1)
+		self.return_sale(qty=1, is_backfilled_sale=1)
+		self.return_sale(qty=1)
+		self.assertEqual(self.new_returns(), [])
+		self.assertEqual(self.product.qty_on_hand, 5)
+
+	def test_multiple_lines_in_one_return_share_the_cap(self):
+		self.imported_sale(qty=3)
+		self.return_sale(lines=[
+			D(item_code="SKU-1", qty=-2, amount=-180),
+			D(item_code="SKU-1", qty=-2, amount=-180),
+		])
+		self.assertEqual(
+			self.summary(),
+			[("original@example.com", 2, -40, 75), ("original@example.com", 1, -20, 75)],
+		)
+
+	def test_separate_lines_keep_their_own_consignors(self):
+		original, first, _ = self.imported_sale(qty=1, amount=20)
+		_, second, _ = self.imported_sale(
+			qty=1, amount=30, line_id="line-2", consignor="artist@example.com", rate=60, original=original,
+		)
+		self.return_sale(lines=[D(item_code="SKU-1", qty=-1, amount=-90, sales_invoice_item=second.name)])
+		self.return_sale(qty=1)
+		self.assertEqual(
+			self.summary(),
+			[("artist@example.com", 1, -30, 60), ("original@example.com", 1, -20, 75)],
+		)
+
+	def test_pending_policy_still_deducts_returns_from_before_december(self):
+		self.imported_sale(date="2026-11-30")
+		self.return_sale()
+		self.assertEqual(self.summary(), [("original@example.com", 1, -20, 75)])
+		self.assertTrue(self.pos.CHARGE_CONSIGNOR_FOR_RETURNS_BEFORE_CUTOFF)
+		self.assertTrue(self.pos.get_imported_return_charge_policy("2026-11-30"))
 
 
 class IssueRegressionTests(OfflineTest):
