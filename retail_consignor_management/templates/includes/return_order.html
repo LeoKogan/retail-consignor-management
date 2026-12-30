@@ -5,6 +5,9 @@
     <strong>{{ r.name }}</strong>
     <span class="cx-muted">{{ r.return_date }}{% if r.outlet %} · {{ r.outlet | e }}{% endif %}</span>
     {{ badge(r.status) }}
+    {% if r.get("damage_summary") %}
+      <span class="cx-muted">{{ r.damage_summary | e }} · {{ _("Responsibility") }}: {{ _(r.responsibility) | e }} · {{ _("Amount to Consignor") }}: &#36;{{ "{:,.2f}".format(r.consignor_amount or 0) }}</span>
+    {% endif %}
     <span class="cx-muted cx-order-count">{{ r.line_items|length }} product{% if r.line_items|length != 1 %}s{% endif %}</span>
   </summary>
   <div class="cx-order-body">

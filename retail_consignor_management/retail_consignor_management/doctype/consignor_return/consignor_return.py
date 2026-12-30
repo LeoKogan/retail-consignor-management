@@ -64,6 +64,8 @@ class ConsignorReturn(Document):
 				"date": self.return_date,
 				"consignor": self.consignor,
 				"consignor_return": self.name,
+				# Products go back to the consignor; this remains a stock return with no payment.
+				"responsibility": "Consignor",
 				"comments": self.remarks,
 				"custom_source_warehouse": self.get("return_warehouse"),
 				"products": [

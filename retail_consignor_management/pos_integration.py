@@ -4,7 +4,7 @@
 import frappe
 from frappe.utils import flt, nowdate
 
-from retail_consignor_management.consignment_dropoff import get_consignor_rate
+from retail_consignor_management.consignment_dropoff import get_consignor_rate, get_retail_price
 from retail_consignor_management.pricing import PRICE_FIELDS, get_consignor_price
 from retail_consignor_management.stock import adjust_product_stock, change_account_balance, create_ledger_entry
 
@@ -67,6 +67,30 @@ def get_paid_amount(doc, item, product):
 	pieces = flt(item.get("stock_qty")) or flt(item.qty)
 	full = flt(price * abs(pieces) / (1 + included / 100), 2)
 	return max(sold, full) if flt(item.qty) >= 0 else min(sold, -full)
+
+
+def get_consignor_share(doc, item, product, consignor_rate):
+	"""The consignor's rounded share of one sale line."""
+	return flt(get_paid_amount(doc, item, product) * consignor_rate / 100, 2)
+
+
+def get_current_price_share(product, qty):
+	"""What the consignor would receive if these pieces sold today at the current retail price."""
+	rate = get_consignor_rate(product)
+	retail = get_retail_price(product, product.get("item"))
+	amount = flt(retail * qty, 2)
+	# Represent a sale at today's retail price, with no till discount or included tax.
+	sale = frappe._dict(taxes=[])
+	line = frappe._dict(qty=qty, stock_qty=qty, amount=amount, net_amount=amount)
+	if rate and not get_paid_amount(sale, line, product):
+		from frappe import _
+
+		frappe.throw(
+			_("{0} has no price, so the consignor's share can't be worked out. Set its price first.").format(
+				product.get("product_name") or product.get("name")
+			)
+		)
+	return get_consignor_share(sale, line, product, rate)
 
 
 def get_original_sale(doc, item):
@@ -401,7 +425,7 @@ def on_pos_invoice_submit(doc, method=None):
 			consignor_rate = flt(original.consignor_rate) or consignor_rate
 			consignor_share = flt(original.share * qty, 2)
 		else:
-			consignor_share = flt(get_paid_amount(doc, item, product) * consignor_rate / 100, 2)
+			consignor_share = get_consignor_share(doc, item, product, consignor_rate)
 
 		# Create ledger entry for the sale
 		create_ledger_entry(

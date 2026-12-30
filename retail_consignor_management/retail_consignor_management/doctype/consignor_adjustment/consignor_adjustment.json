@@ -12,7 +12,7 @@
    "reqd": 1,
    "default": "Today",
    "in_list_view": 1,
-   "description": "The day the products go back to the consignor."
+   "description": "The day the products are removed from stock."
   },
   {
    "fieldname": "consignor",
@@ -21,7 +21,38 @@
    "options": "Store Consignor",
    "reqd": 1,
    "in_list_view": 1,
-   "description": "The person who gets the products back. Choose this first."
+   "description": "The consignor whose products these are. Choose this first."
+  },
+  {
+   "fieldname": "responsibility",
+   "label": "Responsibility",
+   "fieldtype": "Select",
+   "options": "\nStore\nConsignor",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only_depends_on": "eval:doc.legacy_stock_return || doc.consignor_return",
+   "description": "Store: the store broke or lost the products, and the consignor is credited as for a sale. Consignor: the products were defective or arrived damaged, and the consignor is not paid. Both remove the stock."
+  },
+  {
+   "fieldname": "consignor_amount",
+   "label": "Amount to Consignor",
+   "fieldtype": "Currency",
+   "default": "0",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "description": "The consignor's share, credited to their balance when this adjustment is submitted. Cancelling it takes the amount back."
+  },
+  {
+   "fieldname": "legacy_stock_return",
+   "label": "Earlier Stock Return",
+   "fieldtype": "Check",
+   "default": "0",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
   },
   {
    "fieldname": "status",
@@ -39,7 +70,7 @@
    "fieldtype": "Table",
    "options": "Consignor Dropoff Products",
    "reqd": 1,
-   "description": "The products to be returned, and how many of each. Only this consignor's products are listed."
+   "description": "The products to remove from stock, and how many of each. Only this consignor's products are listed."
   },
   {
    "fieldname": "comments",
@@ -133,12 +164,15 @@
  "field_order": [
   "date",
   "consignor",
+  "responsibility",
+  "consignor_amount",
   "status",
   "products",
   "comments",
   "consignor_return",
-  "amended_from"
+  "amended_from",
+  "legacy_stock_return"
  ],
- "modified": "2026-12-29 17:30:00.000000",
+ "modified": "2026-12-29 23:59:00.000000",
  "icon": "fa fa-sliders"
 }

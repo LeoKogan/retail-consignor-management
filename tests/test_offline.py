@@ -473,6 +473,7 @@ class OfflineTest(unittest.TestCase):
 	def adjustment(self, wh, qty=2):
 		return self.s.add(
 			"Consignor Adjustment",
+			responsibility="Consignor",
 			consignor="artist@example.com",
 			workflow_state="Approved",
 			custom_source_warehouse=wh,
@@ -4316,6 +4317,267 @@ class IssueRegressionTests(OfflineTest):
 		# Idempotent on re-run
 		self.assertIsNone(sidebar._desired_arrangement(desired, ["Consignor Product", "Store Consignor"], sidebar="Stock"))
 
+
+class AdjustmentResponsibilityTests(OfflineTest):
+	def setUp(self):
+		super().setUp()
+		self.wh = self.consignment(rate=60, stock=10)
+		self.adj_class = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_adjustment.consignor_adjustment"
+		).ConsignorAdjustment
+		self.product = self.s.find("Consignor Product", "SKU-1")[0]
+		self.consignor = self.s.find("Store Consignor", "artist@example.com")[0]
+
+	def make(self, responsibility="Store", qty=2):
+		doc = self.adjustment(self.wh, qty=qty)
+		doc.responsibility = responsibility
+		return doc
+
+	def ledger(self, doc):
+		return self.s.find("Consignor Ledger Entry", {"reference_doctype": "Consignor Adjustment", "reference_name": doc.name})
+
+	def cancel(self, doc):
+		doc.docstatus = 2
+		self.adj_class.on_cancel(doc)
+
+	def run_patch(self):
+		import sqlite3
+		from retail_consignor_management.patches import consignor_adjustment_responsibility as patch
+
+		self.s.add("DocType", name="Consignor Adjustment")
+		db = sqlite3.connect(":memory:")
+		try:
+			db.execute("create table " + chr(96) + "tabConsignor Adjustment" + chr(96) +
+			           " (name text, responsibility text, legacy_stock_return integer, consignor_amount real)")
+			for doc in self.s.find("Consignor Adjustment"):
+				db.execute("insert into " + chr(96) + "tabConsignor Adjustment" + chr(96) + " values (?, ?, ?, ?)",
+				           (doc.name, doc.responsibility, doc.legacy_stock_return or 0, doc.consignor_amount or 0))
+			with mock.patch.object(self.f.db, "sql", side_effect=lambda query, *a, **kw: db.execute(query)):
+				patch.execute()
+			for name, responsibility, legacy, amount in db.execute(
+				"select name, responsibility, legacy_stock_return, consignor_amount from " +
+				chr(96) + "tabConsignor Adjustment" + chr(96)
+			):
+				self.s.find("Consignor Adjustment", name)[0].update(
+					responsibility=responsibility, legacy_stock_return=legacy, consignor_amount=amount
+				)
+		finally:
+			db.close()
+
+	def test_responsibility_is_required_and_visible_without_extra_permissions(self):
+		path = ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_adjustment/consignor_adjustment.json"
+		meta = json.loads(path.read_text())
+		fields = {f["fieldname"]: f for f in meta["fields"]}
+		field = fields["responsibility"]
+		self.assertEqual(field["fieldtype"], "Select")
+		self.assertEqual(field["reqd"], 1)
+		self.assertEqual([o for o in field["options"].split(chr(10)) if o], ["Store", "Consignor"])
+		self.assertFalse(field.get("permlevel"))
+		self.assertFalse(field.get("read_only"))
+		for name in ("responsibility", "consignor_amount"):
+			self.assertEqual(fields[name]["in_list_view"], 1)
+			self.assertIn(name, meta["field_order"])
+		self.assertTrue(fields["consignor_amount"]["read_only"])
+
+	def test_store_credits_the_same_share_as_a_sale(self):
+		self.pos.on_pos_invoice_submit(Doc(self.s, doctype="POS Invoice", name="POS-1", docstatus=1,
+			posting_date="2027-02-01", items=[D(item_code="SKU-1", qty=2, amount=80)]))
+		sale = self.s.find("Consignor Ledger Entry")[0]
+		doc = self.make("Store")
+		doc.consignor_amount = 9999  # a client cannot choose the amount
+		self.adj_class.validate(doc)
+		self.assertEqual(doc.consignor_amount, 48)
+		self.adj_class.before_submit(doc)
+		doc.submit()
+		entry = self.ledger(doc)[0]
+		self.assertEqual((entry.entry_type, entry.qty, entry.amount), ("Damage", -2, sale.amount))
+		self.assertEqual(entry.amount, 48)
+		self.assertEqual(entry.outlet, self.wh)
+		self.assertEqual(self.consignor.account_balance, 96)
+		self.assertEqual((self.product.qty_on_hand, self.product.quantity_in_stock), (6, 6))
+		self.assertEqual(len(self.s.find("Stock Entry")), 1)
+
+	def test_amount_uses_prices_and_rates_at_submission_for_every_line(self):
+		doc = self.make("Store")
+		self.adj_class.validate(doc)
+		self.assertEqual(doc.consignor_amount, 48)
+
+		self.s.add("Consignor Product", **{
+			**{k: v for k, v in self.product.items() if k not in ("doctype", "name", "flags", "docstatus")},
+			"name": "SKU-2", "item": "SKU-2", "product_sell_price": 15, "consignor_rate": 70,
+		})
+		self.s.add("Item", name="SKU-2")
+		self.s.move_stock("SKU-2", self.wh, 10)
+		doc.products.append(D(product_name="SKU-2", quantity=3))
+		# The store's own discount does not reduce what the consignor is paid.
+		self.product.update(product_sell_price=30, original_price=50, discount_percent=40,
+		                    discount_offered_by="Store")
+		doc.submit()
+		self.assertEqual(doc.consignor_amount, 91.5)
+		self.assertEqual(self.consignor.account_balance, 91.5)
+		self.assertEqual(len(self.ledger(doc)), 1)
+
+	def test_consignor_responsibility_removes_stock_without_payment(self):
+		doc = self.make("Consignor")
+		self.adj_class.validate(doc)
+		doc.submit()
+		entry = self.ledger(doc)[0]
+		self.assertEqual((entry.entry_type, entry.qty, entry.amount), ("Damage", -2, 0))
+		self.assertEqual(doc.consignor_amount, 0)
+		self.assertEqual(self.consignor.account_balance or 0, 0)
+		self.assertEqual(self.product.qty_on_hand, 8)
+		self.cancel(doc)
+		self.assertEqual(self.product.qty_on_hand, 10)
+		self.assertEqual([(e.entry_type, e.qty, e.amount) for e in self.ledger(doc)],
+		                 [("Damage", -2, 0), ("Damage", 2, 0)])
+		self.assertEqual(self.consignor.account_balance or 0, 0)
+
+	def test_cancelling_store_adjustment_reverses_the_recorded_amount_once(self):
+		self.consignor.account_balance = 10
+		doc = self.make("Store")
+		doc.submit()
+		self.assertEqual(self.consignor.account_balance, 58)
+		self.product.product_sell_price = 100
+		self.product.consignor_rate = 90
+		self.cancel(doc)
+		self.cancel(doc)
+		self.assertEqual(self.consignor.account_balance, 10)
+		self.assertEqual((self.product.qty_on_hand, self.product.quantity_in_stock), (10, 10))
+		self.assertEqual([(e.entry_type, e.qty, e.amount) for e in self.ledger(doc)],
+		                 [("Damage", -2, 48), ("Damage", 2, -48)])
+		self.assertEqual(doc.status, "Cancelled")
+
+	def test_missing_or_invalid_responsibility_does_not_move_stock(self):
+		for value in (None, "", "Other"):
+			doc = self.make(value)
+			with self.assertRaisesRegex(ValidationError, "responsible"):
+				self.adj_class.validate(doc)
+			with self.assertRaisesRegex(ValidationError, "responsible"):
+				doc.submit()
+		self.assertEqual(self.product.qty_on_hand, 10)
+		self.assertEqual(self.s.find("Consignor Ledger Entry"), [])
+
+	def test_missing_price_refuses_a_paid_adjustment_but_allows_an_unpaid_one(self):
+		self.product.product_sell_price = 0
+		with self.assertRaisesRegex(ValidationError, "no price"):
+			self.make("Store").submit()
+		self.assertEqual(self.product.qty_on_hand, 10)
+		doc = self.make("Consignor")
+		doc.submit()
+		self.assertEqual(self.ledger(doc)[0].amount, 0)
+
+	def test_explicit_zero_rate_and_item_price_fallback(self):
+		self.product.product_sell_price = 0
+		self.product.approval_status = "Pending"
+		self.s.add("Item Price", item_code="SKU-1", price_list="Standard Selling", selling=1, price_list_rate=25)
+		doc = self.make("Store", qty=1)
+		doc.submit()
+		self.assertEqual(doc.consignor_amount, 15)
+		self.consignor.consignor_rate = 0
+		zero = self.make("Store", qty=1)
+		zero.submit()
+		self.assertEqual(self.ledger(zero)[0].amount, 0)
+
+	def test_patch_preserves_existing_submitted_and_draft_adjustments(self):
+		submitted = self.adjustment(self.wh)
+		submitted.docstatus = 1
+		self.stock.adjust_product_stock("SKU-1", -2)
+		self.stock.create_ledger_entry(
+			consignor=self.consignor.name, entry_type="Return", qty=-2, amount=0,
+			reference_doctype="Consignor Adjustment", reference_name=submitted.name,
+			remarks="Stock return approved",
+		)
+		draft = self.adjustment(self.wh, qty=1)
+		cancelled = self.adjustment(self.wh, qty=1)
+		cancelled.docstatus = 2
+		for doc in (submitted, draft, cancelled):
+			doc.responsibility = None
+		before = [dict(e) for e in self.s.find("Consignor Ledger Entry")]
+
+		self.run_patch()
+		for doc in (submitted, draft, cancelled):
+			self.assertEqual(doc.responsibility, "Consignor")
+			self.assertEqual(doc.legacy_stock_return, 1)
+		self.assertEqual([dict(e) for e in self.s.find("Consignor Ledger Entry")], before)
+
+		draft["_before"] = D(legacy_stock_return=1)
+		self.adj_class.validate(draft)
+		draft.submit()
+		self.assertEqual([(e.entry_type, e.amount) for e in self.ledger(draft)], [("Return", 0)])
+
+		new = self.make("Store", qty=1)
+		new.submit()
+		# Running the migration again must not overwrite adjustments created after it.
+		with mock.patch.object(self.s, "add", side_effect=lambda *a, **kw: None):
+			self.run_patch()
+		self.assertEqual(new.responsibility, "Store")
+		self.assertFalse(new.legacy_stock_return)
+
+		self.cancel(submitted)
+		self.assertEqual([(e.entry_type, e.qty, e.amount) for e in self.ledger(submitted)],
+		                 [("Return", -2, 0), ("Return", 2, 0)])
+		self.assertEqual(self.consignor.account_balance, 24)
+		self.assertEqual(self.product.qty_on_hand, 8)
+		self.assertIn(
+			"retail_consignor_management.patches.consignor_adjustment_responsibility",
+			(ROOT / "retail_consignor_management/patches.txt").read_text().split("[post_model_sync]")[1],
+		)
+
+	def test_new_adjustment_cannot_mark_itself_as_an_earlier_stock_return(self):
+		doc = self.make("Store")
+		doc.legacy_stock_return = 1
+		self.adj_class.validate(doc)
+		self.assertEqual(doc.legacy_stock_return, 0)
+		self.assertEqual(doc.consignor_amount, 48)
+
+	def test_portal_return_remains_a_stock_return(self):
+		doc = self.adjustment(self.wh)
+		doc.consignor_return = "RET-1"
+		self.s.add("Consignor Return", name="RET-1", status="Approved")
+		self.adj_class.validate(doc)
+		doc.submit()
+		self.assertEqual(doc.responsibility, "Consignor")
+		self.assertEqual([(e.entry_type, e.qty, e.amount) for e in self.ledger(doc)], [("Return", -2, 0)])
+		self.cancel(doc)
+		self.assertEqual(self.s.find("Consignor Return", "RET-1")[0].status, "Cancelled")
+
+	def test_historical_adjustment_neither_credits_nor_moves_stock(self):
+		doc = self.make("Store")
+		doc.name = "HIST-adjustment"
+		self.adj_class.validate(doc)
+		doc.submit()
+		self.cancel(doc)
+		self.assertEqual(self.ledger(doc), [])
+		self.assertEqual(self.product.qty_on_hand, 10)
+		self.assertEqual(self.consignor.account_balance or 0, 0)
+
+	def test_portal_ledger_and_returns_describe_damage_clearly(self):
+		paid = self.make("Store")
+		unpaid = self.make("Consignor", qty=1)
+		paid.submit()
+		unpaid.submit()
+		ledger = importlib.import_module("retail_consignor_management.www.consignor_ledger")
+		with mock.patch.object(ledger, "require_consignor_user", return_value=self.consignor.name), \
+		     mock.patch.object(ledger, "apply_portal_context"):
+			# The portal reads the ledger only when its DocType exists.
+			self.s.add("DocType", name="Consignor Ledger Entry")
+			context = D(is_staff=False)
+			ledger.get_context(context)
+		self.assertEqual(
+			[(e.activity, bool(e.show_amount)) for e in context.entries],
+			[("Damaged in store (paid)", True), ("Damaged/defective (not paid)", True)],
+		)
+		self.cancel(paid)
+		self.cancel(unpaid)
+		self.assertEqual(self.stock.get_activity_label(self.ledger(paid)[1]), "Damaged in store (paid)")
+		self.assertEqual(self.stock.get_activity_label(self.ledger(unpaid)[1]), "Damaged/defective (not paid)")
+		self.assertEqual(self.stock.get_activity_label(D(entry_type="Sale", amount=5)), "Sale")
+
+		returns = importlib.import_module("retail_consignor_management.www.consignor_return")
+		rows = {r["name"]: r for r in returns.get_returns(self.consignor.name)}
+		self.assertEqual(rows[paid.name]["responsibility"], "Store")
+		self.assertEqual(rows[paid.name]["consignor_amount"], 48)
+		self.assertIn("Cancelled", rows[paid.name]["damage_summary"])
 
 class NegativeBalanceTests(OfflineTest):
 	"""Issue #40: negative payouts were a silent write-off, and the monthly report hid a negative balance."""

@@ -1,5 +1,6 @@
 # koganyyc01 portal-experience-v1 — multi-product return orders
 import frappe
+from frappe import _
 from frappe.utils import strip_html
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 from retail_consignor_management.outlets import add_holdings, add_outlets, get_label
@@ -59,7 +60,8 @@ def get_returns(consignor, name=None):
     adjustments = frappe.get_all(
         "Consignor Adjustment",
         filters={**filters, "consignor_return": ["is", "not set"]},
-        fields=["name", "date", "status", "comments", "modified", "custom_source_warehouse"],
+        fields=["name", "date", "status", "comments", "modified", "custom_source_warehouse",
+                    "responsibility", "consignor_amount", "legacy_stock_return"],
         order_by="modified desc",
         limit_page_length=100,
     )
@@ -67,6 +69,14 @@ def get_returns(consignor, name=None):
         r["return_date"] = r.date
         r["outlet"] = get_label(r.custom_source_warehouse)
         r["remarks"] = strip_html(r.comments or "").strip()
+        if r.get("responsibility") and not r.get("legacy_stock_return"):
+            r["damage_summary"] = (
+                _("Damaged in store (paid)") if r.responsibility == "Store" else _("Damaged/defective (not paid)")
+            )
+            if r.status == "Prepared":
+                r["damage_summary"] = _("Awaiting approval") + ": " + r.responsibility
+            elif r.status == "Cancelled":
+                r["damage_summary"] = _("Cancelled") + ": " + r.responsibility
         r["line_items"] = frappe.get_all(
             "Consignor Dropoff Products",
             filters={"parent": r.name, "parenttype": "Consignor Adjustment"},
