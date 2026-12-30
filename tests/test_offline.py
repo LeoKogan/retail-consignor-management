@@ -3829,6 +3829,8 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(doc.application_status, "Terms Shared")
 		self.assertEqual(self.f.emails, [])
 		self.assertIn("terms email is off", self.f.messages[-1])
+		self.assertIn("Send the Terms Email", self.f.messages[-1])
+		self.assertIn("Consignor Settings", self.f.messages[-1])
 
 	def test_terms_are_emailed_only_the_first_time(self):
 		terms = self.terms_setup(terms_email_enabled=1)

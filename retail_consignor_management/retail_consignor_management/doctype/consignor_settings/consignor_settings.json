@@ -316,7 +316,7 @@
    "fieldtype": "Check",
    "label": "Send the Terms Email",
    "default": "0",
-   "description": "Off until you turn it on. Read the subject and text below first, and change what is not right."
+   "description": "Off by default. To email applicants when you set Terms Shared, review the subject and text below, tick this box, and save."
   },
   {
    "fieldname": "terms_email_subject",

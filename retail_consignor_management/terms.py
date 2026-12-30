@@ -102,7 +102,10 @@ def on_step(doc):
 		)
 	elif not frappe.db.get_single_value(SETTINGS, "terms_email_enabled"):
 		frappe.msgprint(
-			_("No email was sent, because the terms email is off. Review its text and turn it on in Consignor Settings.")
+			_(
+				"No email was sent, because the terms email is off. To turn it on, open Consignor Settings, "
+				"review Terms Email Subject and Terms Email Text, tick Send the Terms Email, and save."
+			)
 		)
 	else:
 		send_terms_email(doc)
@@ -116,7 +119,12 @@ def send_terms_email(doc):
 
 	settings = frappe.get_doc(SETTINGS)
 	if not settings.get("terms_email_enabled"):
-		frappe.throw(_("The terms email is off. Review its text and turn it on in Consignor Settings."))
+		frappe.throw(
+			_(
+				"The terms email is off. Open Consignor Settings, review Terms Email Subject and "
+				"Terms Email Text, tick Send the Terms Email, and save."
+			)
+		)
 	check_settings(settings)
 	if not has_outgoing_email():
 		frappe.throw(_("The terms were not sent. Set up a default outgoing Email Account, then try again."))
