@@ -182,6 +182,9 @@ website_route_rules = [
 	{"from_route": "/consignor-product-sales", "to_route": "consignor_sales"},
 ]
 
+# Desk and the portal share the same consignor status colours.
+extend_bootinfo = "retail_consignor_management.statuses.extend_bootinfo"
+
 # Portal website assets
 web_include_css = [
 	"/assets/retail_consignor_management/css/consignor_portal.css"
