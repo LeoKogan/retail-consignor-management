@@ -36,6 +36,9 @@
   <summary><strong>+ New stock drop-off</strong></summary>
   <form id="new-dropoff" class="cx-order-body">
     <p class="cx-muted">Add the products you are bringing in. Only approved products can be dropped off.</p>
+    <label for="dropoff-delivery-date">Delivery date (required)</label>
+    <p class="cx-muted cx-help">The date you will bring these products to the store.</p>
+    <p><input id="dropoff-delivery-date" class="cx-date-input" type="date" name="delivery_date" required></p>
     {% set outlet_label = "Store that receives the products" %}
     {% set outlet_help = "The store you are bringing the products to." %}
     {% include "templates/includes/outlet_select.html" %}
@@ -53,7 +56,8 @@
     <label for="dropoff-notes">Notes</label>
     <p class="cx-muted cx-help">Optional. Anything our staff should know about these products.</p>
     <textarea id="dropoff-notes" name="notes" rows="2"></textarea>
-    <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit stock drop-off</button></p>
+    <p class="cx-form-actions"><button class="cx-btn" type="submit">Save stock drop-off</button></p>
+    <p class="cx-muted cx-help">After saving, press Send when the drop-off is ready for our staff to review.</p>
   </form>
   </details>
   <script type="application/json" id="approved-products-json">{{ approved_products_json }}</script>
@@ -143,22 +147,63 @@
           var quantity=tr.querySelector(".line-qty").value;
           if(product) items.push({product:product, quantity:quantity});
         });
+        var delivery=document.getElementById("dropoff-delivery-date").value;
+        if(!delivery){
+          frappe.msgprint("Enter the date you will deliver this stock drop-off.");
+          return;
+        }
         if(!items.length){
           frappe.msgprint("Add at least one product to the stock drop-off.");
           return;
         }
         frappe.call({
           method:"retail_consignor_management.portal.create_dropoff",
-          args:{ items:items, notes:form.notes.value, outlet:cxOutlet() },
+          args:{ items:items, delivery_date:delivery, notes:form.notes.value, outlet:cxOutlet() },
           callback:function(){ location.reload(); }
         });
       });
     }
   });
 })();
-function approveDrop(name){
-  frappe.call({method:"retail_consignor_management.portal.approve_dropoff", args:{dropoff:name, status:"Accepted"},
-    callback:function(){ location.reload(); }});
-}
+frappe.ready(function(){
+  function reloadIfDone(r){ if(r && r.message) location.reload(); }
+  document.querySelectorAll("[data-dropoff-send]").forEach(function(button){
+    button.addEventListener("click", function(){
+      button.disabled=true;
+      frappe.call({
+        method:"retail_consignor_management.portal.send_dropoff", type:"POST",
+        args:{dropoff:button.getAttribute("data-dropoff-send")},
+        callback:function(r){ if(!r || !r.message) button.disabled=false; reloadIfDone(r); },
+        error:function(){ button.disabled=false; }
+      });
+    });
+  });
+  document.querySelectorAll("[data-dropoff-review]").forEach(function(button){
+    button.addEventListener("click", function(){
+      button.disabled=true;
+      frappe.call({
+        method:"retail_consignor_management.portal.approve_dropoff", type:"POST",
+        args:{dropoff:button.getAttribute("data-dropoff"), status:button.getAttribute("data-dropoff-review")},
+        callback:function(r){ if(!r || !r.message) button.disabled=false; reloadIfDone(r); },
+        error:function(){ button.disabled=false; }
+      });
+    });
+  });
+  document.querySelectorAll(".cx-dropoff-edit-form").forEach(function(form){
+    form.addEventListener("submit", function(e){
+      e.preventDefault();
+      var args={
+        dropoff:form.getAttribute("data-dropoff"),
+        delivery_date:form.elements.delivery_date.value,
+        quantities:Array.prototype.map.call(form.querySelectorAll(".edit-qty"), function(input){ return input.value; })
+      };
+      if(form.elements.notes.value!==form.elements.notes.defaultValue) args.notes=form.elements.notes.value;
+      frappe.call({
+        method:"retail_consignor_management.portal.update_dropoff", type:"POST",
+        args:args, callback:reloadIfDone
+      });
+    });
+  });
+});
 </script>
 {% endblock %}

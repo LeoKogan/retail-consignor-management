@@ -607,7 +607,8 @@ class DropoffFixTests(OfflineTest):
 			self.s,
 			doctype="Consignor Dropoff",
 			consignor="artist@example.com",
-			status="Pending",
+			status="Created",
+			delivery_date="2027-02-02",
 			items_section=[D(product="SKU-1", quantity=1)],
 		)
 		doc.get_doc_before_save = lambda: None
@@ -618,12 +619,12 @@ class DropoffFixTests(OfflineTest):
 		doc = self.new_dropoff()
 		self.drop.ensure_workflows()
 		doc.validate()
-		self.assertEqual((doc.workflow_state, doc.status), ("Received", "Received"))
+		self.assertEqual((doc.workflow_state, doc.status), ("Created", "Created"))
 
-	def test_new_dropoff_without_workflow_stays_pending(self):
+	def test_new_dropoff_without_workflow_starts_created(self):
 		doc = self.new_dropoff()
 		doc.validate()
-		self.assertEqual(doc.status, "Pending")
+		self.assertEqual(doc.status, "Created")
 
 	def test_approval_fills_in_the_missing_warehouse(self):
 		wh = self.consignment()
@@ -638,7 +639,7 @@ class DropoffFixTests(OfflineTest):
 	def test_only_consignor_managers_approve_returns(self):
 		self.drop.ensure_workflows()
 		roles = {w.name: {t.allowed for t in w.transitions} for w in self.s.find("Workflow")}
-		self.assertEqual(roles["Consignor Dropoff Workflow"], set(self.drop.APPROVER_ROLES))
+		self.assertEqual(roles["Consignor Dropoff Workflow"], set(self.drop.APPROVER_ROLES) | {"Consignor", "Consignor User"})
 		self.assertEqual(roles["Consignor Return Workflow"], {"Consignor Manager", "System Manager"})
 
 	def test_patch_removes_store_roles_from_the_return_workflow(self):
@@ -667,7 +668,7 @@ class DropoffFixTests(OfflineTest):
 		total = len(workflow.transitions)
 		rows = len(workflow.states)
 		workflow.transitions = [t for t in workflow.transitions if t.allowed != "Store Manager"]
-		workflow.states = [s for s in workflow.states if s.state != "Received" or s.allow_edit == "Store Associate"]
+		workflow.states = [s for s in workflow.states if s.state != "Created" or s.allow_edit == "Store Associate"]
 		saves = []
 		save = lambda doc, ignore_permissions=False: saves.append(doc.name)
 		with mock.patch.object(Doc, "save", save, create=True):
@@ -4597,9 +4598,9 @@ class IssueRegressionTests(OfflineTest):
 		self.assertIn("def get_warehouse_options", drop)
 		self.assertIn("def get_default_store_warehouse", drop)
 
-	def test_portal_dropoff_starts_as_received(self):
+	def test_portal_dropoff_starts_as_created(self):
 		portal_py = (ROOT / "retail_consignor_management/portal.py").read_text()
-		self.assertIn('"status": "Received"', portal_py)
+		self.assertIn('"status": "Created"', portal_py)
 		self.assertNotRegex(portal_py, r'"doctype": "Consignor Dropoff"[\s\S]{0,200}"status": "Pending"')
 
 	def test_dropoff_default_status_and_draft_sync_patch(self):
@@ -4607,7 +4608,7 @@ class IssueRegressionTests(OfflineTest):
 			(ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_dropoff/consignor_dropoff.json").read_text()
 		)
 		status_field = next(f for f in cd["fields"] if f["fieldname"] == "status")
-		self.assertEqual(status_field["default"], "Received")
+		self.assertEqual(status_field["default"], "Created")
 
 		from retail_consignor_management.patches import sync_dropoff_draft_status
 

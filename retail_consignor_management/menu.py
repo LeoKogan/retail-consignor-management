@@ -34,9 +34,10 @@ def get_menu_items():
 		"/consignor-sales": ["/consignor-product-sales"],
 		"/consignor-monthly-report": ["/consignor-monthly-report-detail"],
 	}
+	# A consignor doesn't need the "Consignment" group; staff keep it.
 	return [
 		{
-			"section": "Consignment",
+			"section": "Consignment" if staff else "",
 			"title": title,
 			"route": route,
 			"hint": "Consignors, their products, stock and sales" if route == "/consignor/home" else None,

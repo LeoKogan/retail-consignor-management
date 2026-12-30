@@ -159,3 +159,45 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 })();
+
+// Retail Store draws every menu section as a collapsible group.
+// In a consignor's own portal, show the links directly, without the "Consignment" group.
+(function () {
+  function flattenMenu() {
+    if (!document.body || !document.body.classList.contains("cx-consignor-user")) return;
+    document.querySelectorAll(".rs-menu details.rs-acc-group").forEach(function (group) {
+      var head = group.querySelector(":scope > .rs-acc-head");
+      var children = group.querySelector(":scope > .rs-acc-children");
+      if (!children) return;
+      var label = head ? Array.prototype.slice.call(head.querySelectorAll("span")).filter(function (el) {
+        return !el.classList.contains("rs-acc-icon") && !el.closest(".rs-acc-icon");
+      }).map(function (el) { return el.textContent.trim(); }).join(" ") : "";
+      if (label !== "" && label !== "Consignment" && label !== "Consignment group") return;
+      var flat = document.createElement("div");
+      flat.className = "cx-menu-flat";
+      while (children.firstChild) flat.appendChild(children.firstChild);
+      group.replaceWith(flat);
+    });
+  }
+  flattenMenu();
+  document.addEventListener("DOMContentLoaded", flattenMenu);
+
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll("[data-cx-description]").forEach(function (section) {
+      var text = section.querySelector(".cx-description-text");
+      var button = section.querySelector(".cx-description-toggle");
+      if (!text || !button) return;
+      function update() {
+        if (section.classList.contains("is-expanded")) return;
+        button.hidden = text.scrollHeight <= text.clientHeight + 1;
+      }
+      button.addEventListener("click", function () {
+        var expanded = section.classList.toggle("is-expanded");
+        button.textContent = expanded ? "Show less" : "Show more";
+        button.setAttribute("aria-expanded", String(expanded));
+      });
+      update();
+      window.addEventListener("resize", update);
+    });
+  });
+})();

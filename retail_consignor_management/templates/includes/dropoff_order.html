@@ -1,13 +1,17 @@
 {# One order as an expandable row. Expects `d` and `detail_mode`. #}
-{% from "templates/includes/status.html" import badge %}
+{%- macro dropoff_badge() -%}<span class="cx-badge {% if d.status in ('Received', 'Received Adjusted') %}cx-badge-approved{% elif d.status == 'Rejected' %}cx-badge-rejected{% elif d.status == 'Created' %}cx-badge-other{% else %}cx-badge-pending{% endif %}">{{ d.status | e }}</span>{%- endmacro -%}
 <details class="cx-order"{% if detail_mode %} open{% endif %}>
   <summary>
     <strong>{{ d.name }}</strong>
-    <span class="cx-muted">{{ d.dropoff_date }}{% if d.outlet %} · {{ d.outlet | e }}{% endif %}</span>
-    {{ badge(d.status) }}
+    <span class="cx-muted">Delivery date: {{ d.delivery_date or (d.dropoff_date | string)[:10] }}{% if d.outlet %} · {{ d.outlet | e }}{% endif %}</span>
+    {{ dropoff_badge() }}
     <span class="cx-muted cx-order-count">{{ d.line_items|length }} product{% if d.line_items|length != 1 %}s{% endif %}</span>
   </summary>
   <div class="cx-order-body">
+    <dl class="cx-dropoff-meta">
+      <dt class="cx-muted">Status</dt><dd>{{ dropoff_badge() }}</dd>
+      <dt class="cx-muted">Delivery date</dt><dd><strong>{{ d.delivery_date or (d.dropoff_date | string)[:10] }}</strong></dd>
+    </dl>
     <div class="cx-table-wrap"><table class="cx-table">
       <thead><tr><th>Product</th><th class="cx-num">Retail price</th><th class="cx-num">Qty</th></tr></thead>
       <tbody>
@@ -23,9 +27,41 @@
       </tbody>
     </table></div>
     {% if d.notes %}<p class="cx-muted">{{ d.notes | e }}</p>{% endif %}
-    {% if can_approve and d.docstatus==0 %}
+    {% if d.docstatus==0 and d.status=='Created' %}
+    <p class="cx-muted">This drop-off hasn't been sent yet. You can still change it until you send it.</p>
     <div class="cx-actions">
-      <button class="cx-btn" onclick="approveDrop('{{ d.name }}')">Approve order</button>
+      <button class="cx-btn" type="button" data-dropoff-send="{{ d.name | e }}">Send</button>
+      {% if not detail_mode %}<a href="/consignor-dropoff?name={{ d.name | urlencode }}">View details</a>{% endif %}
+    </div>
+    <details class="cx-dropoff-edit">
+      <summary>Edit drop-off</summary>
+      <form class="cx-dropoff-edit-form" data-dropoff="{{ d.name | e }}">
+        <div>
+          <label for="delivery-{{ d.name | e }}">Delivery date (required)</label>
+          <input id="delivery-{{ d.name | e }}" type="date" name="delivery_date" value="{{ (d.delivery_date or '') | e }}" required>
+        </div>
+        {% for it in d.line_items %}
+        <div>
+          <label for="qty-{{ d.name | e }}-{{ loop.index }}">{{ (it.product_name or it.item_description or it.product) | e }} — quantity</label>
+          <input id="qty-{{ d.name | e }}-{{ loop.index }}" class="edit-qty" type="number" min="0" step="1" value="{{ it.quantity }}" required>
+        </div>
+        {% endfor %}
+        <div>
+          <label for="notes-{{ d.name | e }}">Notes</label>
+          <textarea id="notes-{{ d.name | e }}" name="notes" rows="2">{{ (d.notes or '') | e }}</textarea>
+        </div>
+        <p class="cx-form-actions"><button class="cx-btn cx-btn-secondary" type="submit">Save changes</button></p>
+      </form>
+    </details>
+    {% elif not detail_mode %}
+    <p><a href="/consignor-dropoff?name={{ d.name | urlencode }}">View details</a></p>
+    {% endif %}
+    {% if can_approve and d.docstatus==0 and d.status in ('Sent', 'On Hold') %}
+    <div class="cx-actions">
+      <button class="cx-btn" type="button" data-dropoff-review="Received" data-dropoff="{{ d.name | e }}">Received</button>
+      <button class="cx-btn cx-btn-secondary" type="button" data-dropoff-review="Received Adjusted" data-dropoff="{{ d.name | e }}">Received Adjusted</button>
+      {% if d.status != 'On Hold' %}<button class="cx-btn cx-btn-secondary" type="button" data-dropoff-review="On Hold" data-dropoff="{{ d.name | e }}">On Hold</button>{% endif %}
+      <button class="cx-btn cx-btn-secondary" type="button" data-dropoff-review="Rejected" data-dropoff="{{ d.name | e }}">Rejected</button>
     </div>
     {% endif %}
   </div>

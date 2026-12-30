@@ -40,6 +40,8 @@ def get_context(context):
 
     # Account summary
     consignor_doc = frappe.get_doc("Store Consignor", consignor)
+    # Greet the person by first name; the other pages keep showing the brand.
+    context.consignor_greeting = (consignor_doc.get("first_name") or "").strip() or context.consignor_label
     context.consignor_status = effective_status(consignor_doc)
     context.is_terminated = context.consignor_status == "Terminated"
     context.consignor_status_display = get_status_display(consignor_doc)

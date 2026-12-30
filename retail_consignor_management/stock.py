@@ -9,7 +9,7 @@ from frappe.utils import flt, nowdate, nowtime, cint
 
 
 PENDING_RETURN_STATUSES = ("Draft", "Pending Approval")
-DROPOFF_APPROVED_STATUSES = ("Accepted", "Completed", "Received")
+DROPOFF_APPROVED_STATUSES = ("Received", "Received Adjusted")
 
 
 def has_pending_returns(consignor):

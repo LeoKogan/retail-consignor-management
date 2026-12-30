@@ -459,10 +459,14 @@ def set_product_rate(product, rate=None):
 
 
 @frappe.whitelist()
-def create_dropoff(items, dropoff_date=None, notes=None, location_name=None, outlet=None):
+def create_dropoff(items, dropoff_date=None, notes=None, location_name=None, outlet=None, delivery_date=None):
 	consignor = require_consignor_user()
 	if not consignor:
 		frappe.throw(_("Pick a consignor first."))
+	from retail_consignor_management.retail_consignor_management.doctype.consignor_dropoff.consignor_dropoff import parse_delivery_date
+
+	# Older callers send the chosen date as dropoff_date; never fill in a date the consignor didn't enter.
+	delivery = parse_delivery_date(delivery_date if delivery_date is not None else dropoff_date)
 	assert_no_pending_returns(consignor)
 	if isinstance(items, str):
 		items = frappe.parse_json(items)
@@ -489,8 +493,9 @@ def create_dropoff(items, dropoff_date=None, notes=None, location_name=None, out
 		"doctype": "Consignor Dropoff",
 		"naming_series": "DROP-.YYYY.-",
 		"consignor": consignor,
-		"dropoff_date": dropoff_date or nowdate(),
-		"status": "Received",
+		"dropoff_date": str(delivery),
+		"delivery_date": delivery,
+		"status": "Created",
 		"notes": notes,
 		"location_name": location_name,
 		"custom_target_warehouse": choose_outlet(outlet),
@@ -500,30 +505,118 @@ def create_dropoff(items, dropoff_date=None, notes=None, location_name=None, out
 	return {"name": doc.name}
 
 
+def _own_portal_dropoff(dropoff):
+	consignor = require_consignor_user()
+	# Lock the record so a send and an edit can't cross each other.
+	frappe.db.get_value("Consignor Dropoff", dropoff, "name", for_update=True)
+	doc = frappe.get_doc("Consignor Dropoff", dropoff)
+	if not consignor or doc.consignor != consignor:
+		frappe.throw(_("This stock drop-off is not yours."), frappe.PermissionError)
+	if doc.docstatus != 0 or doc.status != "Created":
+		frappe.throw(_("This stock drop-off has already been sent and can no longer be changed."), frappe.PermissionError)
+	return doc
+
+
+@frappe.whitelist(methods=["POST"])
+def send_dropoff(dropoff):
+	"""The consignor sends a saved drop-off to the store for review."""
+	doc = _own_portal_dropoff(dropoff)
+	from retail_consignor_management.retail_consignor_management.doctype.consignor_dropoff.consignor_dropoff import parse_delivery_date
+
+	parse_delivery_date(doc.get("delivery_date"))
+	doc.status = "Sent"
+	if doc.get("workflow_state"):
+		doc.workflow_state = "Sent"
+	doc.save()
+	return {"name": doc.name, "status": doc.status}
+
+
+@frappe.whitelist(methods=["POST"])
+def update_dropoff(dropoff, delivery_date=None, notes=None, quantities=None):
+	"""The consignor edits a drop-off before sending it."""
+	doc = _own_portal_dropoff(dropoff)
+	from retail_consignor_management.retail_consignor_management.doctype.consignor_dropoff.consignor_dropoff import parse_delivery_date
+
+	delivery = parse_delivery_date(delivery_date)
+	doc.delivery_date = delivery
+	doc.dropoff_date = str(delivery)
+	if notes is not None:
+		doc.notes = notes
+	if quantities is not None:
+		if isinstance(quantities, str):
+			quantities = frappe.parse_json(quantities)
+		rows = doc.get("items_section") or []
+		if not isinstance(quantities, list) or len(quantities) != len(rows):
+			frappe.throw(_("Enter a quantity for every product."))
+		kept = []
+		for row, value in zip(rows, quantities):
+			try:
+				qty = int(str(value).strip())
+			except (TypeError, ValueError):
+				frappe.throw(_("Enter a whole quantity for every product."))
+			if qty < 0:
+				frappe.throw(_("Stock drop-off quantity cannot be negative."))
+			if qty:
+				old_qty = cint(row.quantity)
+				if old_qty and row.get("estimated_value"):
+					row.estimated_value = flt(row.estimated_value) * qty / old_qty
+				row.quantity = qty
+				kept.append(row)
+		if not kept:
+			frappe.throw(_("Add at least one item."))
+		if len(kept) != len(rows):
+			doc.set("items_section", kept)
+	doc.save()
+	return {"name": doc.name, "status": doc.status}
+
+
 @frappe.whitelist()
-def approve_dropoff(dropoff, status="Accepted"):
-	"""Staff approve a pending dropoff; stock increases via controller."""
-	if not is_manager():
-		frappe.throw(_("Only store managers can approve stock drop-offs."), frappe.PermissionError)
-	if status not in ("Accepted", "Completed", "Received", "Cancelled"):
+def approve_dropoff(dropoff, status="Received"):
+	"""Staff review a sent dropoff; receiving it increases stock via controller."""
+	from retail_consignor_management.retail_consignor_management.doctype.consignor_dropoff.consignor_dropoff import REVIEW_STATUSES
+
+	# Keep accepting the values older pages sent.
+	legacy = {"Accepted": "Received", "Completed": "Received", "Approved": "Received"}
+	cancelling = status == "Cancelled"
+	status = legacy.get(status, status)
+	if not is_staff():
+		frappe.throw(_("Only store staff can review stock drop-offs."), frappe.PermissionError)
+	if not cancelling and status not in REVIEW_STATUSES:
 		frappe.throw(_("Invalid stock drop-off status"))
+	if status != "On Hold" and not is_manager():
+		frappe.throw(_("Only store managers can approve stock drop-offs."), frappe.PermissionError)
 	doc = frappe.get_doc("Consignor Dropoff", dropoff)
 	doc.flags.ignore_permissions = True
-	if status == "Cancelled":
+	if cancelling:
 		if doc.docstatus == 1:
 			doc.workflow_state = "Cancelled"
 			doc.cancel()
 		elif doc.docstatus == 0:
-			doc.workflow_state = "Rejected"
+			doc.workflow_state = "Rejected" if doc.get("workflow_state") else None
+			doc.status = "Rejected"
 			doc.submit()
 		return {"name": doc.name, "status": doc.status}
 	if doc.docstatus == 1:
-		return {"name": doc.name, "status": doc.status}
+		if doc.status == status:
+			return {"name": doc.name, "status": doc.status}
+		frappe.throw(_("This stock drop-off has already been reviewed."))
 	if doc.docstatus == 2:
 		frappe.throw(_("This stock drop-off is cancelled."))
-	doc.received_by = frappe.session.user
-	doc.workflow_state = "Approved"
-	doc.submit()
+	if doc.status not in ("Sent", "On Hold"):
+		frappe.throw(_("Only a Sent or On Hold stock drop-off can be reviewed."))
+	doc.status = status
+	if doc.get("workflow_state"):
+		doc.workflow_state = status
+	if status == "On Hold":
+		if is_manager():
+			doc.flags.ignore_permissions = True
+		else:
+			doc.flags.ignore_permissions = False
+		doc.save()
+	else:
+		if status in ("Received", "Received Adjusted"):
+			doc.received_by = frappe.session.user
+		doc.submit()
 	return {"name": doc.name, "status": doc.status}
 
 
@@ -764,9 +857,24 @@ def update_website_context(context):
 		path = frappe.request.path or ""
 	except Exception:
 		path = ""
-	if not (path == "/consignor" or path.startswith("/consignor/") or path.startswith("/consignor-")):
+	if not (path == "/consignor" or path.startswith("/consignor/") or path.startswith("/consignor-") or path.startswith("/consignor_")):
 		return
 	context["brand_html"] = "Crafted Goods"
+	user = frappe.session.user
+	if user and user != "Guest" and not is_staff() and set(frappe.get_roles(user)).intersection(("Consignor", "Consignor User")):
+		from markupsafe import Markup
+
+		# Frappe renders the banner at the top of every website page, including pages
+		# without the shared menu. Keep any existing site banner below this title.
+		title = Markup(
+			'<header class="cx-portal-header"><a href="/consignor/home" class="cx-portal-title">'
+			"CRAFTED CONSIGNOR PORTAL</a></header>"
+		)
+		existing = context.get("banner_html") or ""
+		context["banner_html"] = title + Markup(existing)
+		classes = context.get("body_class") or ""
+		context["body_class"] = (str(classes) + " cx-consignor-user").strip()
+		context["no_cache"] = 1
 	# Top-bar "Products" from Website Settings is shop chrome — hide on portals
 	context["top_bar_items"] = [
 		i for i in (context.get("top_bar_items") or [])
