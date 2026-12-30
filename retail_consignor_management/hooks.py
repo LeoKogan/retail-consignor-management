@@ -53,6 +53,9 @@ permission_query_conditions = {
     "Consignor Fee": "retail_consignor_management.permissions.pqc_fee",
     "Consignor Adjustment": "retail_consignor_management.permissions.pqc_adjustment",
     "Consignor Product Sale": "retail_consignor_management.permissions.pqc_product_sale",
+    "Consignor Payout": "retail_consignor_management.permissions.pqc_payout",
+    "Consignor Applicant": "retail_consignor_management.permissions.pqc_applicant",
+    "Consignor Batch Payout": "retail_consignor_management.permissions.pqc_batch_payout",
 }
 
 has_permission = {
@@ -66,6 +69,9 @@ has_permission = {
     "Consignor Fee": "retail_consignor_management.permissions.has_permission",
     "Consignor Adjustment": "retail_consignor_management.permissions.has_permission",
     "Consignor Product Sale": "retail_consignor_management.permissions.has_permission",
+    "Consignor Payout": "retail_consignor_management.permissions.has_permission",
+    "Consignor Applicant": "retail_consignor_management.permissions.has_permission",
+    "Consignor Batch Payout": "retail_consignor_management.permissions.has_permission",
 }
 
 # Fixtures moved here from the retail app (LeoKogan/retail):

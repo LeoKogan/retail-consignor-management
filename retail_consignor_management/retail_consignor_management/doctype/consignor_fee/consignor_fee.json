@@ -204,6 +204,12 @@
    "report": 1,
    "print": 1,
    "role": "Consignor"
+  },
+  {
+   "role": "Consignor User",
+   "read": 1,
+   "report": 1,
+   "print": 1
   }
  ],
  "sort_field": "modified",

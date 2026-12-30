@@ -192,14 +192,16 @@
    "fieldtype": "Data",
    "label": "Bank Institution",
    "fetch_from": "consignor.bank_institution_number",
-   "depends_on": "eval:doc.payment_method=='Direct Deposit'"
+   "depends_on": "eval:doc.payment_method=='Direct Deposit'",
+   "permlevel": 1
   },
   {
    "fieldname": "bank_transit",
    "fieldtype": "Data",
    "label": "Bank Transit",
    "fetch_from": "consignor.bank_transit_number",
-   "depends_on": "eval:doc.payment_method=='Direct Deposit'"
+   "depends_on": "eval:doc.payment_method=='Direct Deposit'",
+   "permlevel": 1
   },
   {
    "fieldname": "column_break_payment",
@@ -210,7 +212,8 @@
    "fieldtype": "Data",
    "label": "Bank Account",
    "fetch_from": "consignor.bank_account_number",
-   "depends_on": "eval:doc.payment_method=='Direct Deposit'"
+   "depends_on": "eval:doc.payment_method=='Direct Deposit'",
+   "permlevel": 1
   },
   {
    "fieldname": "cheque_number",
@@ -314,6 +317,33 @@
   {
    "read": 1,
    "role": "Consignor",
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "Consignor Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "Consignor",
+   "permlevel": 1,
+   "read": 1
+  },
+  {
+   "role": "Consignor User",
+   "permlevel": 1,
+   "read": 1
+  },
+  {
+   "role": "Consignor User",
+   "read": 1,
    "report": 1
   }
  ],

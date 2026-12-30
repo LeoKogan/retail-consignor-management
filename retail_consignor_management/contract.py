@@ -7,6 +7,7 @@ from frappe import _
 from retail_consignor_management.permissions import (
 	get_store_consignor_for_user,
 	is_consignment_manager,
+	is_consignor,
 	is_manager,
 	is_staff,
 )
@@ -60,7 +61,7 @@ def save_contract(consignor, file_url):
 def download_contract(consignor=None):
 	"""Consignors always get their own contract, whichever consignor is asked for."""
 	if not is_staff():
-		consignor = get_store_consignor_for_user() if "Consignor" in frappe.get_roles() else None
+		consignor = get_store_consignor_for_user() if is_consignor() else None
 	else:
 		consignor = find_consignor(consignor)
 	file_url = consignor and frappe.db.get_value("Store Consignor", consignor, "contract")
@@ -73,9 +74,29 @@ def download_contract(consignor=None):
 
 
 def has_file_permission(doc, ptype=None, user=None):
-	"""Consignors can write to their own record, which would let them delete or replace its contract."""
-	if ptype in ("read", "select") or doc.get("attached_to_doctype") != "Store Consignor" or is_manager(user):
+	"""Consignor contracts and applicant files stay with staff and the owning consignor."""
+	user = user or frappe.session.user
+	attached_dt = doc.get("attached_to_doctype")
+	attached_name = doc.get("attached_to_name")
+	if attached_dt == "Consignor Applicant":
+		return is_staff(user)
+	if attached_dt == "Store Consignor":
+		if is_staff(user):
+			allowed = True
+		elif is_consignor(user):
+			consignor = get_store_consignor_for_user(user)
+			allowed = bool(consignor) and attached_name == consignor
+		else:
+			allowed = False
+		if not allowed:
+			return False
+		if ptype in ("read", "select") or is_manager(user):
+			return True
+		return not frappe.db.exists(
+			"Store Consignor", {"name": attached_name, "contract": doc.get("file_url")}
+		)
+	if ptype in ("read", "select") or attached_dt != "Store Consignor" or is_manager(user):
 		return True
 	return not frappe.db.exists(
-		"Store Consignor", {"name": doc.get("attached_to_name"), "contract": doc.get("file_url")}
+		"Store Consignor", {"name": attached_name, "contract": doc.get("file_url")}
 	)

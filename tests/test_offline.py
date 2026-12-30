@@ -2463,10 +2463,15 @@ class ContractTests(OfflineTest):
 
 	def test_consignor_cannot_change_the_contract(self):
 		file = self.s.find("File")[0]
+		self.f.session.user = "a@example.com"
 		for role, allowed in (("Consignor", False), ("Consignor Manager", True)):
 			self.f.user_roles = [role]
 			self.assertEqual(self.contract.has_file_permission(file, "delete"), allowed)
 			self.assertTrue(self.contract.has_file_permission(file, "read"))
+		self.f.session.user, self.f.user_roles = "b@example.com", ["Consignor"]
+		self.assertFalse(self.contract.has_file_permission(file, "read"))
+		self.f.session.user, self.f.user_roles = "stranger@example.com", []
+		self.assertFalse(self.contract.has_file_permission(file, "read"))
 		self.f.user_roles = ["Store Manager"]
 		with self.assertRaises(PermissionError_):
 			self.contract.save_contract("a@example.com", self.url)
