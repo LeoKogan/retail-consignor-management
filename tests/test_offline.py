@@ -112,6 +112,9 @@ class Doc(D):
 		self.setdefault("flags", D())
 		self.setdefault("docstatus", 0)
 
+	def is_new(self):
+		return bool(self.get("__islocal"))
+
 	def set(self, key, value):
 		self[key] = value
 
@@ -3424,7 +3427,9 @@ class ValidationTests(OfflineTest):
 			payment_method="",
 			location_choices="",
 			locations=[],
+			__islocal=1,
 		)
+		doc.is_new = lambda: True
 		errors = self.validation.collect_errors(doc)
 		text = " ".join(errors)
 		for label in (
@@ -3496,6 +3501,9 @@ class ApplicantTests(OfflineTest):
 			last_name="Artist",
 			brand_name="Test Brand",
 			brand_description="Test description",
+			address="111 Test Street",
+			city="Calgary",
+			company_name="Test Brand",
 			application_status="Received",
 			locations=overrides.get("locations", [D(location="West", location_name="West")]),
 		)
@@ -3503,6 +3511,14 @@ class ApplicantTests(OfflineTest):
 		doc.comments = []
 		doc.add_comment = lambda kind, text: doc.comments.append(text)
 		return doc
+
+	def test_duplicate_email_uses_a_friendly_message(self):
+		self.s.add("Consignor Applicant", name="artist@example.com", email_id="artist@example.com")
+		doc = self.make()
+		doc.name = "artist@example.com"
+		doc["__islocal"] = 1
+		with self.assertRaisesRegex(ValidationError, "already have an application from this email"):
+			self.applicant.ConsignorApplicant.validate(doc)
 
 	def test_notifications_skip_when_no_outgoing_email(self):
 		doc = self.make(locations=[])

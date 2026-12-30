@@ -173,7 +173,11 @@ def collect_errors(doc, is_checked=lambda *fields: True):
 		for fieldname, message in required:
 			if is_checked(fieldname) and not str(doc.get(fieldname) or "").strip():
 				errors.append(message)
-		if is_checked("location_choices", "locations") and not (doc.get("locations") or str(doc.get("location_choices") or "").strip()):
+		checker = getattr(doc, "is_new", None)
+		new = checker() if callable(checker) else True
+		if new and is_checked("location_choices", "locations") and not (
+			doc.get("locations") or str(doc.get("location_choices") or "").strip()
+		):
 			errors.append(_("Choose at least one store."))
 
 	errors.extend(payment_errors(doc, is_checked))

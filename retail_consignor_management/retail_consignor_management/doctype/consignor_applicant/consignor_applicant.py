@@ -18,6 +18,24 @@ from retail_consignor_management.locations import set_chosen_locations, validate
 from retail_consignor_management.validation import EMAIL_RE, validate_document
 
 
+DUPLICATE_EMAIL_MESSAGE = "We already have an application from this email. Please contact us if you need to update it."
+
+
+def check_duplicate_email(doc):
+	email = (doc.get("email_id") or "").strip()
+	if not email:
+		return
+	existing = frappe.db.exists("Consignor Applicant", email) or frappe.db.exists(
+		"Consignor Applicant", {"email_id": email}
+	)
+	if not existing:
+		return
+	checker = getattr(doc, "is_new", None)
+	new = checker() if callable(checker) else True
+	if new or existing != doc.name:
+		frappe.throw(_(DUPLICATE_EMAIL_MESSAGE))
+
+
 def parse_notification_emails(value):
 	emails = []
 	for part in (value or "").replace("\n", ",").split(","):
@@ -124,10 +142,12 @@ def has_other_locations(doc):
 
 class ConsignorApplicant(Document):
 	def before_insert(self):
+		check_duplicate_email(self)
 		application_photos.take_submitted_photos(self)
 
 	def validate(self):
 		"""Validate all fields and show all errors at once."""
+		check_duplicate_email(self)
 		validate_document(self)
 		if self.is_new():
 			set_chosen_locations(self)
