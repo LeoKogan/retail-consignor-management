@@ -29,6 +29,9 @@ after_sync = "retail_consignor_management.install.after_sync"
 # This app's entries in the menu that Retail Store shows on every page.
 retail_menu_items = ["retail_consignor_management.menu.get_menu_items"]
 
+# Consigned products in the store counts of the Retail Store app (/inventory-count).
+retail_inventory_count_handlers = ["retail_consignor_management.inventory_count"]
+
 update_website_context = [
 	"retail_consignor_management.portal.update_website_context",
 	"retail_consignor_management.assets.update_website_context",

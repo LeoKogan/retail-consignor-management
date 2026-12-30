@@ -1653,6 +1653,28 @@ class WarehouseStockTests(OfflineTest):
 				portal.create_inventory_adjustment([{"product": "SKU-1", "qty_delta": 1}], "x", warehouse="Elsewhere")
 		self.assertEqual(self.entries(), [("Material Receipt", 2, self.wh, 1), ("Material Issue", 4, self.wh, 1)])
 
+	def test_store_count_of_the_retail_store_app(self):
+		handler = importlib.import_module("retail_consignor_management.inventory_count")
+		self.product.has_variants = 0
+		self.assertEqual(handler.claim(["SKU-1", "OTHER"]), {self.product.item: "artist@example.com"})
+		self.f.user_roles = ["Store Manager"]
+		self.assertFalse(handler.get_info(self.wh)["can_post"])
+		self.f.user_roles = ["Consignor Manager"]
+		info = handler.get_info(self.wh)
+		self.assertEqual((info["can_post"], info["blocked"]), (True, None))
+		self.assertIn("outlets", handler.get_info("Elsewhere")["blocked"])
+		count = D(name="COUNT-1", title="Year end", warehouse=self.wh)
+		line = D(item_code=self.product.item, item_name="Mug", owner_name="artist@example.com", counted=1, available_qty=5, new_qty=3)
+		result = handler.post(count, [line], 1)
+		self.assertEqual(self.product.qty_on_hand, 3)
+		self.assertEqual(self.entries(), [("Material Issue", 2, self.wh, 1)])
+		self.assertEqual(result[self.product.item]["voucher_no"], self.s.find("Stock Entry")[0].name)
+		ledger = self.s.find("Consignor Ledger Entry")
+		self.assertEqual([(e.entry_type, e.qty, e.amount) for e in ledger], [("Inventory Count", -2, 40)])
+		# Not counted and nothing in stock: no line in the ledger.
+		handler.post(count, [D(line, counted=0, available_qty=0, new_qty=0)], 1)
+		self.assertEqual(len(self.s.find("Consignor Ledger Entry")), 1)
+
 	def test_nothing_is_posted_while_posting_is_off(self):
 		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 0
 		self.assertEqual(self.drop.post_quantity_changes([(self.product, 2)], self.wh), [])
