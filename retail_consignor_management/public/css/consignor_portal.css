@@ -350,6 +350,9 @@ a.cx-tile:hover { background: var(--cx-fill-soft); text-decoration: none; }
   .cx-portal-header .cx-portal-title { font-size: 17px; }
 }
 
+/* The portal title replaces the site logo in the top bar; the side menu already shows the logo */
+.cx-portal-header ~ .navbar .navbar-brand { display: none !important; }
+
 /* Consignor's own menu: direct links, no "Consignment" group */
 .cx-menu-flat { display: flex; flex-direction: column; gap: 2px; }
 .cx-menu-flat a { display: flex; align-items: center; gap: 8px; }
