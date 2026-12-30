@@ -7,6 +7,10 @@
   {% if not consignor_name %}
     <div class="cx-empty">Select a consignor.</div>
   {% else %}
+  <div class="cx-card cx-status-banner"{% if consignor_status_display.colour %} style="--cx-status-color: {{ consignor_status_display.colour | e }};"{% endif %}>
+    <div class="cx-status-label">{{ (consignor_status_display.name or "No status") | e }}</div>
+    {% if consignor_status_display.description %}<div class="cx-status-description">{{ consignor_status_display.description | e }}</div>{% endif %}
+  </div>
   <div class="cx-grid">
     <div class="cx-tile"><span class="cx-muted">Account balance</span><div class="cx-stat">{{ "-" if (doc.account_balance or 0) < 0 else "" }}${{ "{:,.2f}".format((doc.account_balance or 0) | abs) }}</div></div>
     {% if doc.store_credit or store_credit_enabled %}<div class="cx-tile"><span class="cx-muted">Store credit balance</span><div class="cx-stat">${{ "{:,.2f}".format(doc.store_credit or 0) }}</div></div>{% endif %}
@@ -45,7 +49,7 @@
       <dl>
         <dt class="cx-muted">Overall rate</dt><dd><strong>{{ "%g" | format(rate) }}%</strong></dd>
         <dt class="cx-muted">Locations</dt><dd>{% for row in doc.locations %}{{ (row.location_name or row.location) | e }}{% if not loop.last %}, {% endif %}{% else %}Not chosen yet{% endfor %}</dd>
-        <dt class="cx-muted">Contract status</dt><dd>{{ (doc.contract_status or "-") | e }}</dd>
+        <dt class="cx-muted">Contract status</dt><dd>{{ (doc.consignor_status or doc.contract_status or "-") | e }}</dd>
         {% if doc.contract_start_date %}<dt class="cx-muted">Contract start</dt><dd>{{ frappe.utils.formatdate(doc.contract_start_date, "medium") }}</dd>{% endif %}
         {% if doc.contract_end_date %}<dt class="cx-muted">Contract end</dt><dd>{{ frappe.utils.formatdate(doc.contract_end_date, "medium") }}</dd>{% endif %}
         <dt class="cx-muted">Signed contract</dt><dd>{% if doc.contract %}<a href="/api/method/retail_consignor_management.contract.download_contract?consignor={{ link_code | urlencode }}">Download contract</a>{% else %}Not added yet{% endif %}</dd>

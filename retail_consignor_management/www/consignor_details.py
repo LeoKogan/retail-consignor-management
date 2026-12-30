@@ -5,12 +5,26 @@ from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.email_thread import get_email_thread
 from retail_consignor_management.store_credit import get_uses
 from retail_consignor_management.permissions import is_manager, is_staff
-from retail_consignor_management.portal import require_consignor_user, apply_portal_context
+from retail_consignor_management.statuses import effective_status, get_status_display
+from retail_consignor_management.portal import require_consignor_user, apply_portal_context, list_store_consignors
 
 def get_context(context):
     consignor = require_consignor_user()
     apply_portal_context(context, consignor)
+    if is_staff():
+        context.status_filter_enabled = True
+        context.show_terminated = str(frappe.form_dict.get("show_terminated") or "") == "1"
+        visible = []
+        for row in list_store_consignors(include_status=True):
+            row["is_terminated"] = effective_status(row) == "Terminated"
+            # A direct link to a terminated consignor still opens that consignor.
+            # Keep only that current selection visible unless staff show all terminated ones.
+            if not row["is_terminated"] or context.show_terminated or row.name == consignor:
+                visible.append(row)
+        context.consignor_list = visible
     context.doc = frappe.get_doc("Store Consignor", consignor) if consignor else None
+    if context.doc:
+        context.consignor_status_display = get_status_display(context.doc)
     context.emails = []
     context.can_see_emails = is_manager() or not is_staff()
     if consignor and context.can_see_emails:

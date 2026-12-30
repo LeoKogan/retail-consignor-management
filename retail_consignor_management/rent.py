@@ -78,7 +78,8 @@ def get_next_rent_date(consignor, settings):
 def is_charged(consignor, date):
 	"""Rent is only for consignors who do business with the store."""
 	ended = consignor.contract_end_date and getdate(consignor.contract_end_date) < getdate(date)
-	return bool(cint(consignor.enabled) and consignor.contract_status not in NOT_CHARGED_STATUSES and not ended)
+	status = getattr(consignor, "consignor_status", None) or consignor.contract_status
+	return bool(cint(consignor.enabled) and status not in NOT_CHARGED_STATUSES and not ended)
 
 
 def get_rent_lines(consignor, start, settings):

@@ -128,3 +128,9 @@ python3 scripts/verify_fresh_install.py
 python3 scripts/verify_fresh_install.py --retail /path/to/retail-store
 python3 -m unittest discover -s tests -v
 ```
+
+## Consignor Status
+
+**Consignor Status** stores each status name, a short description and its colour. **Store Consignor** links to it through **Consignor Status** (consignor_status). The previous contract_status field remains synchronized for existing integrations and is hidden in Desk.
+
+On /consignor-details, the selector hides Terminated consignors unless **Show terminated** is checked. The page shows the selected consignor's status and description above the other details. Managers can edit descriptions and colours in **Consignor Status**. Built-in names are fixed because rent and filtering rules use them.

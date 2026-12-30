@@ -82,6 +82,10 @@ def after_install():
 def after_sync():
 	"""Runs after fixtures are imported on a fresh install."""
 	ensure_roles()
+	from retail_consignor_management.statuses import migrate_statuses
+
+	# Fresh installs skip patches; migrations also fill links missing after direct imports.
+	migrate_statuses()
 	from retail_consignor_management.consignment_dropoff import install_consignment_setup
 	from retail_consignor_management.rent import set_starting_values
 
