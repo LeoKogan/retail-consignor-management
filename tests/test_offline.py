@@ -4987,6 +4987,19 @@ class NegativeBalanceTests(OfflineTest):
 		self.ledger("artbyjfm", "2026-12-08", "Sale", 285.87)
 		self.assertEqual(self.rent.get_closing_balance("artbyjfm", "2026-12-31"), 285.87)
 
+	def test_gst_registered_consignor_is_charged_gst_on_their_share(self):
+		reports = importlib.import_module("retail_consignor_management.monthly_reports")
+		self.s.add("Store Consignor", name="alijuna", brand_name="Alijuna", gst="yes", consignor_rate=50, payment_method="e-transfer")
+		self.s.add("Store Consignor", name="nongst", brand_name="No GST", gst="no", consignor_rate=50, payment_method="e-transfer")
+		self.assertEqual(reports.get_report_gst("alijuna", 412.50), 20.63)
+		self.assertEqual(reports.get_report_gst("nongst", 412.50), 0)
+		self.s.add(
+			"Consignor Sales Report", name="CSR-GST", email_id="alijuna", month_of_sales="2026-12",
+			total_payment_to_consignor=412.50, total_gst=0, closing_balance=0,
+		)
+		reports.recompute_monthly_report_balances(name="CSR-GST")
+		self.assertEqual(self.s.find("Consignor Sales Report", "CSR-GST")[0].total_gst, 20.63)
+
 	def test_staff_can_recompute_stored_closing_balances(self):
 		reports = importlib.import_module("retail_consignor_management.monthly_reports")
 		self.consignor("alijuna", account_balance=0)
