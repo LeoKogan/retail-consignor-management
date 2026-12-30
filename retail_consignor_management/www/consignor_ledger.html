@@ -46,7 +46,7 @@
           {% if e.link and e.reference_doctype == "Consignor Product" %}
             <a href="{{ e.link | e }}">{{ (e.remarks or e.reference_name) | e }}</a>
           {% elif e.link %}
-            <a href="{{ e.link | e }}">{{ "Sale return" if e.entry_type == "Sale Return" else link_labels[e.reference_doctype] }} {{ (e.invoice_number or e.reference_name) | e }}</a>{% if e.original_link %}<br><span class="cx-muted">From sale <a href="{{ e.original_link | e }}">{{ e.original_invoice | e }}</a></span>{% endif %}{% if e.is_cancellation %}<br><span class="cx-muted">Cancelled</span>{% endif %}
+            <a href="{{ e.link | e }}">{{ "Sale return" if e.entry_type == "Sale Return" else ("Stock adjustment" if e.reference_doctype == "Consignor Adjustment" and e.entry_type == "Damage" else link_labels[e.reference_doctype]) }} {{ (e.invoice_number or e.reference_name) | e }}</a>{% if e.original_link %}<br><span class="cx-muted">From sale <a href="{{ e.original_link | e }}">{{ e.original_invoice | e }}</a></span>{% endif %}{% if e.is_cancellation %}<br><span class="cx-muted">Cancelled</span>{% endif %}
           {% elif e.reference_name and e.reference_doctype %}
             {{ e.reference_doctype | e }} {{ e.reference_name | e }}{% if e.remarks %}<br><span class="cx-muted">{{ e.remarks | e }}</span>{% endif %}
           {% elif e.remarks %}

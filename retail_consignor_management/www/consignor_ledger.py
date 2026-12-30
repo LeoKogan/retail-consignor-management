@@ -1,7 +1,7 @@
 # koganyyc01 portal — movement history ledger
 import frappe
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
-from retail_consignor_management.stock import ACTIVITY_LABELS, get_activity_link
+from retail_consignor_management.stock import get_activity_label, get_activity_link
 from retail_consignor_management.outlets import get_label
 
 MAX_ENTRIES = 500
@@ -44,14 +44,14 @@ def get_context(context):
             if entry.reference_doctype not in known:  # from an import: the remarks say what it is
                 entry.reference_doctype = None
             entry.outlet_name = get_label(entry.outlet)
-            entry.activity = ACTIVITY_LABELS.get(entry.entry_type, entry.entry_type)
+            entry.activity = get_activity_label(entry)
             entry.is_cancellation = (entry.remarks or "").startswith("Cancelled:")
             entry.link = get_activity_link(entry, context.link_code if context.is_staff else None)
             if entry.original_invoice:
                 original = frappe._dict(reference_doctype=entry.reference_doctype, reference_name=entry.original_invoice)
                 entry.original_link = get_activity_link(original, context.link_code if context.is_staff else None)
             # A drop-off's amount is an estimate, not money owed or paid.
-            entry.show_amount = entry.entry_type in MONEY_TYPES or (entry.entry_type in SOMETIMES_MONEY and entry.amount)
+            entry.show_amount = entry.entry_type in MONEY_TYPES or (entry.entry_type in SOMETIMES_MONEY and entry.amount) or entry.entry_type == "Damage"
         if context.entries:
             context.totals["qty_holding"] = context.entries[0].qty_holding or 0
             context.totals["movement_qty"] = sum((e.qty or 0) for e in context.entries)

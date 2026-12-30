@@ -49,6 +49,20 @@ ACTIVITY_LABELS = {
 }
 
 
+DAMAGED_PAID = "Damaged in store (paid)"
+DAMAGED_NOT_PAID = "Damaged/defective (not paid)"
+
+
+def get_activity_label(entry):
+	"""The name shown on the portal, distinguishing paid damage from unpaid damage."""
+	if entry.get("entry_type") == "Damage":
+		remarks = entry.get("remarks") or ""
+		if flt(entry.get("amount")) or (entry.get("reference_doctype") == "Consignor Adjustment" and remarks == DAMAGED_PAID):
+			return _(DAMAGED_PAID)
+		return _(DAMAGED_NOT_PAID)
+	return ACTIVITY_LABELS.get(entry.get("entry_type"), entry.get("entry_type"))
+
+
 def get_activity_link(entry, consignor=None):
 	"""Portal page that shows what a ledger entry is about. Consignors have no Desk, so it is never a Desk address."""
 	page, params = {

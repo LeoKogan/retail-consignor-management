@@ -5,7 +5,7 @@ from retail_consignor_management.losses import get_loss_value
 from retail_consignor_management.outlets import add_holdings, add_outlets, get_label
 from retail_consignor_management.pricing import PRICE_FIELDS
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
-from retail_consignor_management.stock import ACTIVITY_LABELS
+from retail_consignor_management.stock import get_activity_label
 
 
 def get_context(context):
@@ -56,4 +56,4 @@ def get_context(context):
         )
         for entry in context.recent_adjustments:
             entry.outlet_name = get_label(entry.outlet)
-            entry.activity = ACTIVITY_LABELS.get(entry.entry_type, entry.entry_type)
+            entry.activity = get_activity_label(entry)
