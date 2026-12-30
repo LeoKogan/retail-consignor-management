@@ -53,7 +53,9 @@ def validate_payout_allowed(consignor, amount, already_in_batch=0):
 
     balance = flt(record.account_balance, 2)
     available = flt(balance - flt(already_in_batch), 2)
-    if amount > available:
+    # Historical backfills import payouts already made, which can exceed the recorded balance
+    # (for example, GST or differences between old reports). Only those imports skip this limit.
+    if amount > available and not frappe.flags.get("consignor_backfill"):
         frappe.throw(_("Payout refused: {0} is owed {1}, but the payout is {2}. A payout can't be more than the balance.").format(name, money(available), money(amount)))
 
 
@@ -93,7 +95,8 @@ class ConsignorPayout(Document):
         new_balance = flt(consignor.account_balance) - flt(self.payout_amount)
 
         # Last line of defence: a payout must be positive, so it can never raise a negative balance towards 0.
-        if flt(self.payout_amount) <= 0 or new_balance < 0:
+        # Historical backfills may take the recorded balance below 0; zero and negative payouts stay refused.
+        if flt(self.payout_amount) <= 0 or (new_balance < 0 and not frappe.flags.get("consignor_backfill")):
             frappe.throw(_("Insufficient balance. Consignor has ${0} but payout is ${1}").format(
                 consignor.account_balance, self.payout_amount
             ))
