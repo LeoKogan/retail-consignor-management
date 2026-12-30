@@ -32,7 +32,24 @@
 
   {% include "templates/includes/consignor_picker.html" %}
 
-  {% if consignor_name %}
+  {% if consignor_name and is_terminated %}
+  <div class="cx-card cx-status-banner" style="--cx-status-color: {{ (consignor_status_display.colour or '#8a3b3b') | e }};">
+    <div class="cx-status-label">Terminated</div>
+    <div class="cx-status-description">{{ (consignor_status_display.description or "This consignor no longer works with the store.") | e }}</div>
+    <p>This portal is closed for new products, drop-offs and sales. You can still open past reports, the ledger and payouts.</p>
+    {% if account_balance %}
+    <p>Account balance: <strong>{{ "-" if account_balance < 0 else "" }}${{ "{:,.2f}".format(account_balance | abs) }}</strong></p>
+    {% endif %}
+  </div>
+  <div class="cx-grid">
+    {% if can_see_ledger %}
+    <a class="cx-tile" href="/consignor-ledger"><strong>Ledger</strong><span class="cx-muted">Past activity</span></a>
+    <a class="cx-tile" href="/consignor-payout"><strong>Payouts</strong><span class="cx-muted">Past payments</span></a>
+    {% endif %}
+    <a class="cx-tile" href="/consignor-monthly-report"><strong>Monthly reports</strong><span class="cx-muted">Past settlements</span></a>
+    <a class="cx-tile" href="/consignor-details"><strong>Details</strong><span class="cx-muted">Contact and status</span></a>
+  </div>
+  {% elif consignor_name %}
   <div class="cx-grid">
     <div class="cx-tile">
       <span class="cx-muted">Account balance</span>

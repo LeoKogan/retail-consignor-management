@@ -2885,6 +2885,17 @@ class LedgerTests(OfflineTest):
 		)
 
 
+class TerminatedHomeTests(OfflineTest):
+	def test_terminated_home_shows_terminated_state(self):
+		home = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text(encoding="utf-8")
+		source = (ROOT / "retail_consignor_management/www/consignor/home.py").read_text(encoding="utf-8")
+		self.assertIn("is_terminated", source)
+		self.assertIn("Terminated", home)
+		self.assertIn("active items", home)
+		self.assertIn("{% if consignor_name and is_terminated %}", home)
+		self.assertNotIn("157 active items", home)
+
+
 class LandingPageTests(OfflineTest):
 	def test_only_consignor_website_users_land_on_the_portal(self):
 		perms = importlib.import_module("retail_consignor_management.permissions")
