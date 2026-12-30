@@ -305,6 +305,24 @@ def get_carried_amount(consignor, before):
 	return max(-flt(sum(flt(row.amount) for row in entries), 2), 0)
 
 
+def get_closing_balance(consignor, end):
+	"""The consignor's account balance at the end of a period (issue #40).
+
+	Today's balance, less every money entry posted after the period. Entries after the period
+	are taken off so that regenerating an older month still shows that month's closing balance.
+	Unlike "carried forward", this keeps the sign: a consignor who was paid and then had the
+	sale returned ends the month below 0, and the report must show that negative balance.
+	"""
+	balance = flt(frappe.db.get_value("Store Consignor", consignor, "account_balance"), 2)
+	later = frappe.get_all(
+		"Consignor Ledger Entry",
+		filters={"consignor": consignor, "posting_date": [">", str(end)], "entry_type": ["in", MONEY_ENTRY_TYPES]},
+		fields=["amount"],
+		limit_page_length=0,
+	)
+	return flt(balance - sum(flt(row.amount) for row in later), 2)
+
+
 def set_report_fees(report, fees, carried=0):
 	"""Sales share, less rent, equals payout. What the sales can't cover is carried forward, not billed.
 

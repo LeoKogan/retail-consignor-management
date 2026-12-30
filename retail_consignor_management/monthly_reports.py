@@ -7,7 +7,7 @@ from frappe import _
 from frappe.utils import flt, get_first_day, get_last_day, getdate, nowdate
 
 from retail_consignor_management.permissions import is_manager
-from retail_consignor_management.rent import get_carried_amount, get_month_fees, set_report_fees
+from retail_consignor_management.rent import get_carried_amount, get_closing_balance, get_month_fees, set_report_fees
 
 
 def check_month(month):
@@ -109,5 +109,8 @@ def save_report(consignor, month, rows):
 		}
 	)
 	set_report_fees(doc, fees, get_carried_amount(consignor, start))
+	# Show the real closing balance, so a negative balance is visible even when the month's
+	# sales and returns cancel out and "carried forward" stays 0.
+	doc.closing_balance = get_closing_balance(consignor, end)
 	doc.save(ignore_permissions=True)
 	return doc.name
