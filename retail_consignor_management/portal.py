@@ -766,7 +766,7 @@ def update_website_context(context):
 		path = ""
 	if not (path == "/consignor" or path.startswith("/consignor/") or path.startswith("/consignor-")):
 		return
-	context["brand_html"] = frappe.db.get_single_value("Website Settings", "app_name") or "Consignor"
+	context["brand_html"] = "Crafted Goods"
 	# Top-bar "Products" from Website Settings is shop chrome — hide on portals
 	context["top_bar_items"] = [
 		i for i in (context.get("top_bar_items") or [])

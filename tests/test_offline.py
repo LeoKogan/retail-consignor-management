@@ -2912,6 +2912,24 @@ class SalesDisplayTests(OfflineTest):
 		self.assertEqual(label, "Surreal Bowl (ALI-SurrealB-B)")
 
 
+class BrandingTests(OfflineTest):
+	def test_portal_uses_crafted_goods_brand_and_readable_muted_text(self):
+		css = (ROOT / "retail_consignor_management/public/css/consignor_portal.css").read_text(encoding="utf-8")
+		js = (ROOT / "retail_consignor_management/public/js/consignor_portal.js").read_text(encoding="utf-8")
+		portal = (ROOT / "retail_consignor_management/portal.py").read_text(encoding="utf-8")
+		self.assertIn("Crafted Goods", portal)
+		self.assertIn("crafted_logo_full.svg", js)
+		self.assertIn("#436581", css)
+		self.assertIn("--cx-muted: #436581", css)
+		self.assertNotIn("--cx-muted: var(--text-muted)", css)
+		self.assertIn("navbar-toggler", css)
+		self.assertIn('"Products"', js)
+		self.assertIn('"Ledger"', js)
+		self.assertTrue((ROOT / "retail_consignor_management/public/images/crafted_logo_full.svg").is_file())
+		self.assertTrue((ROOT / "retail_consignor_management/public/fonts/Syne-700.ttf").is_file())
+		self.assertTrue((ROOT / "retail_consignor_management/public/fonts/DMSans-400.ttf").is_file())
+
+
 class PayoutClaimTests(OfflineTest):
 	def test_home_does_not_advertise_a_store_credit_bonus_without_a_request_form(self):
 		home = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text(encoding="utf-8")
@@ -4467,7 +4485,7 @@ class IssueRegressionTests(OfflineTest):
 		self.assertNotIn("credit", fields)
 		self.assertNotIn("description", fields)
 		self.assertIn('fields=["amount"]', home_py)
-		self.assertIn('fields=["posting_date", "remarks", "amount"]', home_py)
+		self.assertIn('fields=["posting_date", "remarks", "amount", "reference_doctype", "reference_name"]', home_py)
 		self.assertNotRegex(home_py, r'fields=\[[^\]]*"credit"')
 		self.assertNotRegex(home_py, r'fields=\[[^\]]*"description"')
 		self.assertIn("sale.amount", home_html)
