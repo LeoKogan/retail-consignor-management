@@ -29,7 +29,11 @@ after_sync = "retail_consignor_management.install.after_sync"
 # This app's entries in the menu that Retail Store shows on every page.
 retail_menu_items = ["retail_consignor_management.menu.get_menu_items"]
 
-update_website_context = "retail_consignor_management.portal.update_website_context"
+update_website_context = [
+	"retail_consignor_management.portal.update_website_context",
+	"retail_consignor_management.assets.update_website_context",
+]
+jinja = {"methods": ["retail_consignor_management.assets.consignor_asset"]}
 
 # retail_store brings hrms. It is a bare app name: Frappe reads "owner/repo" as an app called "retail-store".
 required_apps = ["frappe", "erpnext", "retail_store"]
@@ -171,10 +175,10 @@ website_route_rules = [
 
 # Portal website assets
 web_include_css = [
-	"/assets/retail_consignor_management/css/consignor_portal.css?v=11"
+	"/assets/retail_consignor_management/css/consignor_portal.css"
 ]
 web_include_js = [
-	"/assets/retail_consignor_management/js/consignor_portal.js?v=5"
+	"/assets/retail_consignor_management/js/consignor_portal.js"
 ]
 
 
