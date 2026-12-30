@@ -4824,7 +4824,7 @@ class AdjustmentResponsibilityTests(OfflineTest):
 		self.stock.create_ledger_entry(
 			consignor=self.consignor.name, entry_type="Return", qty=-2, amount=0,
 			reference_doctype="Consignor Adjustment", reference_name=submitted.name,
-			remarks="Stock return approved",
+			remarks="Consignor Stock Return approved",
 		)
 		draft = self.adjustment(self.wh, qty=1)
 		cancelled = self.adjustment(self.wh, qty=1)

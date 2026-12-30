@@ -6,12 +6,12 @@
   {% if detail_mode %}
   <div class="cx-toolbar">
     <div>
-      <h2>Stock return</h2>
+      <h2>Consignor Stock Return</h2>
       <p class="cx-muted">Viewing a single order. <a href="/consignor-return">All stock returns</a> · <a href="/consignor-ledger">Back to ledger</a></p>
     </div>
   </div>
   {% if not returns %}
-    <div class="cx-empty">Stock return <strong>{{ focus_name | e }}</strong> was not found for this consignor.</div>
+    <div class="cx-empty">Consignor Stock Return <strong>{{ focus_name | e }}</strong> was not found for this consignor.</div>
   {% endif %}
   {% for r in returns %}
   {% include "templates/includes/return_order.html" %}
@@ -20,7 +20,7 @@
   {% else %}
   <div class="cx-toolbar">
     <div>
-      <h2>Stock returns</h2>
+      <h2>Consignor Stock Returns</h2>
       <p class="cx-muted">Products that go back to the consignor. One return can hold several products. Only consignor managers create and approve stock returns. Stock goes down when the return is approved.</p>
     </div>
     {% if can_create_return and consignor_name %}<button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import from a file</button>{% endif %}

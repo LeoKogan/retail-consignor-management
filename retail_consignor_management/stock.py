@@ -38,8 +38,8 @@ ACTIVITY_LABELS = {
 	"Payout": "Payout",
 	"Store Credit": "Payout as store credit",
 	"Fee": "Rent and fees",
-	"Drop-off": "Stock drop-off",
-	"Return": "Stock return",
+	"Drop-off": "Consignor Stock Drop-off",
+	"Return": "Consignor Stock Return",
 	"Adjustment": "Adjustment",
 	"Add": "Adjustment: added",
 	"Lost": "Adjustment: lost",
@@ -160,7 +160,7 @@ def apply_dropoff_stock(dropoff_doc):
 		amount=total_amount,
 		reference_doctype="Consignor Dropoff",
 		reference_name=dropoff_doc.name,
-		remarks="Stock drop-off approved",
+		remarks="Consignor Stock Drop-off approved",
 		outlet=dropoff_doc.get("custom_target_warehouse"),
 		posting_date=(dropoff_doc.dropoff_date.date() if hasattr(dropoff_doc.dropoff_date, "date") else dropoff_doc.dropoff_date),
 	)
@@ -186,7 +186,7 @@ def apply_return_stock(return_doc):
 		amount=0,
 		reference_doctype="Consignor Return",
 		reference_name=return_doc.name,
-		remarks="Stock return approved",
+		remarks="Consignor Stock Return approved",
 		posting_date=return_doc.return_date,
 	)
 

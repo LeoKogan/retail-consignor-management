@@ -28,7 +28,7 @@
   <table class="cx-table">
     {% include "templates/includes/portal_list_head.html" %}
     <tbody>
-    {% set link_labels = {"Consignor Dropoff": "Stock drop-off", "Consignor Return": "Stock return", "Consignor Adjustment": "Stock return", "Consignor Payout": "Payout", "Consignor Fee": "Fee", "POS Invoice": "Sale", "Sales Invoice": "Sale", "Consignor Product Sale": "Sale"} %}
+    {% set link_labels = {"Consignor Dropoff": "Consignor Stock Drop-off", "Consignor Return": "Consignor Stock Return", "Consignor Adjustment": "Consignor Stock Return", "Consignor Payout": "Payout", "Consignor Fee": "Fee", "POS Invoice": "Sale", "Sales Invoice": "Sale", "Consignor Product Sale": "Sale"} %}
     {% for e in entries %}
       <tr>
         <td class="cx-nowrap">{{ e.posting_date }}</td>

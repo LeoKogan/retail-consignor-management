@@ -552,7 +552,7 @@ def update_dropoff(dropoff, delivery_date=None, notes=None, quantities=None):
 			except (TypeError, ValueError):
 				frappe.throw(_("Enter a whole quantity for every product."))
 			if qty < 0:
-				frappe.throw(_("Stock drop-off quantity cannot be negative."))
+				frappe.throw(_("Consignor Stock Drop-off quantity cannot be negative."))
 			if qty:
 				old_qty = cint(row.quantity)
 				if old_qty and row.get("estimated_value"):

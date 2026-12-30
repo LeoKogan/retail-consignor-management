@@ -85,7 +85,7 @@ class ConsignorReturn(Document):
 			if not row.product:
 				continue
 			if cint(row.qty) <= 0:
-				frappe.throw(_("Stock return quantity must be greater than zero."))
+				frappe.throw(_("Consignor Stock Return quantity must be greater than zero."))
 			prod = frappe.db.get_value(
 				"Consignor Product",
 				row.product,

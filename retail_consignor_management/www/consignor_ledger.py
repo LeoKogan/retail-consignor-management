@@ -15,9 +15,9 @@ MONEY_TYPES = ("Sale", "Sale Return", "Payout", "Store Credit", "Fee")
 SOMETIMES_MONEY = ("Adjustment", "Add", "Lost", "Damage", "Inventory Count")
 
 LINK_LABELS = {
-    "Consignor Dropoff": "Stock drop-off",
-    "Consignor Return": "Stock return",
-    "Consignor Adjustment": "Stock return",
+    "Consignor Dropoff": "Consignor Stock Drop-off",
+    "Consignor Return": "Consignor Stock Return",
+    "Consignor Adjustment": "Consignor Stock Return",
     "Consignor Payout": "Payout",
     "Consignor Fee": "Fee",
     "POS Invoice": "Sale",
