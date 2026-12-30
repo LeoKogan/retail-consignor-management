@@ -213,8 +213,29 @@ def validate_signature_image(signature):
 	return PNG_PREFIX + base64.b64encode(raw).decode("ascii")
 
 
+def _header(request, name):
+	headers = getattr(request, "headers", None) if request else None
+	if not headers:
+		return ""
+	try:
+		return headers.get(name) or headers.get(name.lower()) or ""
+	except Exception:
+		return ""
+
+
 def request_ip():
-	return (getattr(frappe.local, "request_ip", None) or "")[:140]
+	"""Prefer the applicant's address from the proxy headers, then Frappe's request IP."""
+	local = getattr(frappe, "local", None)
+	request = getattr(local, "request", None) if local else None
+	forwarded = _header(request, "X-Forwarded-For")
+	if forwarded:
+		first = forwarded.split(",")[0].strip()
+		if first:
+			return first[:140]
+	real_ip = (_header(request, "X-Real-IP") or "").strip()
+	if real_ip:
+		return real_ip[:140]
+	return ((getattr(local, "request_ip", None) if local else None) or "")[:140]
 
 
 def request_user_agent():

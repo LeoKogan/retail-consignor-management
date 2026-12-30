@@ -4247,12 +4247,27 @@ class ContractSigningTests(OfflineTest):
 		self.assertEqual(len(self.s.find("Store Consignor")), 1)
 		self.assertEqual(self.s.find("Store Consignor")[0].contract, doc.signed_contract)
 		self.assertTrue(self.s.find("User", "artist@example.com"))
-		# Confirmation to the applicant and notice to the notification address, both with the signed PDF.
-		self.assertEqual([e["recipients"] for e in self.f.emails], [["artist@example.com"], ["manager@example.com"]])
-		for e in self.f.emails:
+		# Welcome for the new portal user, confirmation to the applicant, and notice to staff.
+		self.assertEqual(
+			[e["recipients"] for e in self.f.emails],
+			[["artist@example.com"], ["artist@example.com"], ["manager@example.com"]],
+		)
+		self.assertIn("Welcome to Crafted Goods", self.f.emails[0]["message"])
+		for e in self.f.emails[1:]:
 			self.assertEqual(e["attachments"][0]["fcontent"], b"%PDF-signed")
 		self.assertEqual(self.f.errors, [])
 		self.assertEqual(self.f.session.user, "Guest")
+
+	def test_signature_ip_uses_forwarded_client_address(self):
+		self.f.local = D(
+			request_ip="172.20.0.6",
+			request=D(headers={"X-Forwarded-For": "198.51.100.20, 172.20.0.6", "User-Agent": "TEST-Browser"}),
+		)
+		self.assertEqual(self.signing.request_ip(), "198.51.100.20")
+		self.f.local = D(request_ip="172.20.0.6", request=D(headers={"X-Real-IP": "198.51.100.21"}))
+		self.assertEqual(self.signing.request_ip(), "198.51.100.21")
+		self.f.local = D(request_ip="203.0.113.9", request=D(headers={}))
+		self.assertEqual(self.signing.request_ip(), "203.0.113.9")
 
 	def test_a_signature_that_was_not_saved_is_an_error(self):
 		doc = self.sent()
