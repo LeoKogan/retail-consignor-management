@@ -74,16 +74,8 @@ def check_duplicate_email(doc):
 	if not existing:
 		return
 	checker = getattr(doc, "is_new", None)
-	new = checker() if callable(checker) else False
-	if not new:
-		changed = getattr(doc, "has_value_changed", None)
-		if not callable(changed) or not changed("email_id"):
-			if existing == doc.name:
-				return
-			# Another saved application already uses this email, and this record is not new.
-			if existing != doc.name and frappe.db.exists("Consignor Applicant", doc.name):
-				return
-	if new or existing != doc.name:
+	new = checker() if callable(checker) else True
+	if new:
 		frappe.throw(_(DUPLICATE_EMAIL_MESSAGE))
 
 

@@ -112,9 +112,6 @@ class Doc(D):
 		self.setdefault("flags", D())
 		self.setdefault("docstatus", 0)
 
-	def is_new(self):
-		return bool(self.get("__islocal"))
-
 	def set(self, key, value):
 		self[key] = value
 
@@ -3547,6 +3544,7 @@ class ApplicantTests(OfflineTest):
 		doc = self.s.add(values.pop("doctype"), **values)
 		doc.comments = []
 		doc.add_comment = lambda kind, text: doc.comments.append(text)
+		doc.is_new = lambda: False
 		return doc
 
 	def test_invalid_status_transitions_are_rejected(self):
@@ -3571,7 +3569,7 @@ class ApplicantTests(OfflineTest):
 		self.s.add("Consignor Applicant", name="artist@example.com", email_id="artist@example.com")
 		doc = self.make()
 		doc.name = "artist@example.com"
-		doc["__islocal"] = 1
+		doc.is_new = lambda: True
 		with self.assertRaisesRegex(ValidationError, "already have an application from this email"):
 			self.applicant.ConsignorApplicant.validate(doc)
 
