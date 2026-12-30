@@ -4579,5 +4579,158 @@ class AdjustmentResponsibilityTests(OfflineTest):
 		self.assertEqual(rows[paid.name]["consignor_amount"], 48)
 		self.assertIn("Cancelled", rows[paid.name]["damage_summary"])
 
+class NegativeBalanceTests(OfflineTest):
+	"""Issue #40: negative payouts were a silent write-off, and the monthly report hid a negative balance."""
+
+	def setUp(self):
+		super().setUp()
+		self.payouts = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_payout.consignor_payout"
+		)
+		self.batch = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_batch_payout.consignor_batch_payout"
+		)
+		self.rent = importlib.import_module("retail_consignor_management.rent")
+		self.f.get_single = lambda dt: D(enable_store_credit=0, store_credit_bonus_percent=0)
+
+	def consignor(self, name="consignor.one", **values):
+		return self.s.add("Store Consignor", **{"name": name, "brand_name": name, "enabled": 1,
+		                  "consignor_status": "Doing Business", "account_balance": 0, **values})
+
+	def payout(self, consignor, amount):
+		doc = Doc(self.s, doctype="Consignor Payout", consignor=consignor, payout_amount=amount,
+		          payment_method="e-Transfer", payout_date="2026-12-20")
+		for method in ("calculate_store_credit",):
+			object.__setattr__(doc, method, types.MethodType(getattr(self.payouts.ConsignorPayout, method), doc))
+		return doc
+
+	def batch_doc(self, rows):
+		doc = Doc(self.s, doctype="Consignor Batch Payout", posting_date="2026-12-20", consignors=rows)
+		for method in ("set_payment_methods", "validate_payout_lines", "calculate_totals"):
+			object.__setattr__(doc, method, types.MethodType(getattr(self.batch.ConsignorBatchPayout, method), doc))
+		return doc
+
+	def test_negative_payout_to_disabled_consignor_is_refused_and_balance_stays(self):
+		# Tom's case: paid, disabled and Ended, then the item came back, leaving -$19.20.
+		c = self.consignor(enabled=0, consignor_status="Ended", account_balance=-19.20)
+		with self.assertRaisesRegex(ValidationError, "more than \\$0"):
+			self.payouts.ConsignorPayout.validate(self.payout(c.name, -19.20))
+		self.assertEqual(c.account_balance, -19.20)
+
+	def test_single_negative_or_zero_payout_is_refused(self):
+		self.consignor(account_balance=50)
+		for amount in (-5, 0):
+			with self.assertRaisesRegex(ValidationError, "more than \\$0"):
+				self.payouts.ConsignorPayout.validate(self.payout("consignor.one", amount))
+
+	def test_payout_above_the_balance_is_refused_and_partial_payout_is_allowed(self):
+		self.consignor(account_balance=50)
+		with self.assertRaisesRegex(ValidationError, "can't be more than the balance"):
+			self.payouts.ConsignorPayout.validate(self.payout("consignor.one", 50.01))
+		self.payouts.ConsignorPayout.validate(self.payout("consignor.one", 50))
+		self.payouts.ConsignorPayout.validate(self.payout("consignor.one", 20))
+
+	def test_consignor_who_left_can_get_a_final_positive_payout(self):
+		# Leaving consignors are still owed their remaining balance. The amount rules still apply.
+		self.consignor("left", enabled=0, account_balance=40)
+		self.consignor("ended", consignor_status="Ended", account_balance=40)
+		self.consignor("terminated", consignor_status="Terminated", account_balance=40)
+		self.consignor("legacy", consignor_status=None, contract_status="Terminated", account_balance=40)
+		names = ("left", "ended", "terminated", "legacy")
+		for name in names:
+			self.payouts.ConsignorPayout.validate(self.payout(name, 40))
+			with self.assertRaisesRegex(ValidationError, "can't be more than the balance"):
+				self.payouts.ConsignorPayout.validate(self.payout(name, 40.01))
+			with self.assertRaisesRegex(ValidationError, "more than \\$0"):
+				self.payouts.ConsignorPayout.validate(self.payout(name, 0))
+		doc = self.batch_doc([D(consignor=name, payout_amount=40) for name in names])
+		self.batch.ConsignorBatchPayout.validate(doc)
+		self.assertEqual(doc.total_payout_amount, 160)
+		with self.assertRaisesRegex(ValidationError, "can't be more than the balance"):
+			self.batch.ConsignorBatchPayout.validate(
+				self.batch_doc([D(consignor="left", payout_amount=20), D(consignor="left", payout_amount=21)])
+			)
+
+	def test_submit_never_lets_a_negative_payout_through(self):
+		c = self.consignor(account_balance=-19.20)
+		doc = self.payout(c.name, -19.20)
+		with self.assertRaisesRegex(ValidationError, "Insufficient balance"):
+			self.payouts.ConsignorPayout.on_submit(doc)
+		self.assertEqual(c.account_balance, -19.20)
+
+	def test_batch_refuses_hand_added_negative_line(self):
+		self.consignor(enabled=0, consignor_status="Ended", account_balance=-19.20)
+		self.consignor("active", account_balance=30)
+		with self.assertRaisesRegex(ValidationError, "more than \\$0"):
+			self.batch.ConsignorBatchPayout.validate(
+				self.batch_doc([D(consignor="active", payout_amount=30), D(consignor="consignor.one", payout_amount=-19.20)])
+			)
+		# An active consignor with a negative line is refused too.
+		self.consignor("owing", account_balance=-5)
+		with self.assertRaisesRegex(ValidationError, "more than \\$0"):
+			self.batch.ConsignorBatchPayout.validate(self.batch_doc([D(consignor="owing", payout_amount=-5)]))
+
+	def test_batch_refuses_lines_that_together_exceed_the_balance(self):
+		self.consignor("active", account_balance=30)
+		with self.assertRaisesRegex(ValidationError, "can't be more than the balance"):
+			self.batch.ConsignorBatchPayout.validate(
+				self.batch_doc([D(consignor="active", payout_amount=20), D(consignor="active", payout_amount=20)])
+			)
+		doc = self.batch_doc([D(consignor="active", payout_amount=10), D(consignor="active", payout_amount=20)])
+		self.batch.ConsignorBatchPayout.validate(doc)
+		self.assertEqual(doc.total_payout_amount, 30)
+
+	def ledger(self, consignor, date, kind, amount):
+		self.s.add("Consignor Ledger Entry", consignor=consignor, posting_date=date, entry_type=kind, amount=amount)
+
+	def test_closing_balance_keeps_a_negative_balance_after_a_return(self):
+		# Sale +19.20, payout -19.20, return -19.20 in December: the month nets to 0, the balance is -19.20.
+		self.consignor(enabled=0, consignor_status="Ended", account_balance=-19.20)
+		self.ledger("consignor.one", "2026-12-05", "Sale", 19.20)
+		self.ledger("consignor.one", "2026-12-10", "Payout", -19.20)
+		self.ledger("consignor.one", "2026-12-20", "Sale Return", -19.20)
+		self.assertEqual(self.rent.get_closing_balance("consignor.one", "2026-12-31"), -19.20)
+		# Entries after the month are left out, so regenerating later gives the same closing balance.
+		self.ledger("consignor.one", "2027-01-03", "Sale", 5)
+		self.s.find("Store Consignor", "consignor.one")[0].account_balance = -14.20
+		self.assertEqual(self.rent.get_closing_balance("consignor.one", "2026-12-31"), -19.20)
+
+	def test_closing_balance_of_a_normal_consignor_and_rent_carried_forward_unchanged(self):
+		self.consignor("normal", account_balance=42.50)
+		self.ledger("normal", "2026-12-05", "Sale", 42.50)
+		self.assertEqual(self.rent.get_closing_balance("normal", "2026-12-31"), 42.50)
+		# Rent logic is unchanged: carried amounts stay positive amounts owed.
+		report = Doc(self.s, total_payment_to_consignor=10)
+		self.rent.set_report_fees(report, [{"amount": 30}], carried=0)
+		self.assertEqual((report.total_after_fees, report.carried_forward), (0, 20))
+
+	def test_negative_closing_balance_is_in_the_csv_only_when_negative(self):
+		downloads = importlib.import_module("retail_consignor_management.downloads")
+		report = Doc(self.s, consignor_name="One", month_of_sales="2026-12", total_month_sales=0,
+		             total_payment_to_consignor=0, closing_balance=-19.20, summary_of_consignor_sales=[])
+		self.assertIn(["Closing balance", -19.20], downloads.get_report_rows(report))
+		report.closing_balance = 12
+		self.assertNotIn("Closing balance", [row[0] for row in downloads.get_report_rows(report) if row])
+
+	def test_negative_balances_report_is_a_standard_report_builder_report(self):
+		path = ROOT / "retail_consignor_management/retail_consignor_management/report/consignor_negative_balances/consignor_negative_balances.json"
+		report = json.loads(path.read_text())
+		self.assertEqual(report["name"], "Consignor Negative Balances")
+		self.assertEqual(report["report_name"], "Consignor Negative Balances")
+		self.assertEqual((report["report_type"], report["ref_doctype"], report["is_standard"]), ("Report Builder", "Store Consignor", "Yes"))
+		settings = json.loads(report["json"])
+		self.assertEqual(settings["filters"], [["Store Consignor", "account_balance", "<", 0]])
+		self.assertEqual(settings["order_by"], "account_balance asc")
+		for field in ("enabled", "consignor_status"):
+			self.assertIn([field, "Store Consignor"], settings["fields"])
+		fields = {f["fieldname"] for f in json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/doctype/store_consignor/store_consignor.json").read_text()
+		)["fields"]}
+		for _dt, field, _op, _value in settings["filters"]:
+			self.assertIn(field, fields)
+		for field, _dt in settings["fields"]:
+			self.assertIn(field, fields)
+
+
 if __name__ == "__main__":
 	unittest.main()

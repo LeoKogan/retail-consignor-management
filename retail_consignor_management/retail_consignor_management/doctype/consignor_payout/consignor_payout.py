@@ -22,8 +22,51 @@ from retail_consignor_management.store_credit import (
 )
 
 
+def validate_payout_allowed(consignor, amount, already_in_batch=0):
+    """Refuse a payout that is not real money owed to the consignor (issue #40).
+
+    A payout must be more than $0 and no more than what the consignor is owed now.
+    Before this check, a payout of -$19.20 to a disabled consignor whose balance was -$19.20
+    passed the "balance can't go below 0" check on submit and reset the balance to $0.
+    That was a silent write-off. Nothing is ever written off automatically: a negative balance
+    stays on the account until the accountant settles it by hand.
+
+    A disabled consignor, or one who has left (Ended or Terminated), can still get a final
+    payout of a positive balance. The amount rules alone prevent a negative balance from
+    being cleared by a payout.
+
+    already_in_batch: amounts of earlier rows of the same batch for this consignor, so two
+    hand-added rows together can't pay more than the balance.
+    """
+    amount = flt(amount, 2)
+    record = frappe.db.get_value(
+        "Store Consignor", consignor,
+        ["brand_name", "account_balance"],
+        as_dict=True,
+    ) if consignor else None
+    if not record:
+        frappe.throw(_("Choose a consignor for the payout."))
+    name = record.brand_name or consignor
+
+    if amount <= 0:
+        frappe.throw(_("Payout refused: the payout amount for {0} is {1}. A payout must be more than $0. A negative balance is never cleared by a payout.").format(name, money(amount)))
+
+    balance = flt(record.account_balance, 2)
+    available = flt(balance - flt(already_in_batch), 2)
+    if amount > available:
+        frappe.throw(_("Payout refused: {0} is owed {1}, but the payout is {2}. A payout can't be more than the balance.").format(name, money(available), money(amount)))
+
+
+def money(amount):
+    """-$19.20 rather than $-19.20."""
+    amount = flt(amount, 2)
+    return ("-$" if amount < 0 else "$") + f"{abs(amount):.2f}"
+
+
 class ConsignorPayout(Document):
     def validate(self):
+        # Checked on every save and again on submit, for single payouts and for the payouts a batch creates.
+        validate_payout_allowed(self.consignor, self.payout_amount)
         set_choice(self)
         self.calculate_store_credit()
         self.fees_deducted = get_fees_since_last_payout(self.consignor, self.name)
@@ -49,7 +92,8 @@ class ConsignorPayout(Document):
         consignor = frappe.get_doc("Store Consignor", self.consignor)
         new_balance = flt(consignor.account_balance) - flt(self.payout_amount)
 
-        if new_balance < 0:
+        # Last line of defence: a payout must be positive, so it can never raise a negative balance towards 0.
+        if flt(self.payout_amount) <= 0 or new_balance < 0:
             frappe.throw(_("Insufficient balance. Consignor has ${0} but payout is ${1}").format(
                 consignor.account_balance, self.payout_amount
             ))
