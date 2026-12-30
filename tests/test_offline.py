@@ -2885,6 +2885,33 @@ class LedgerTests(OfflineTest):
 		)
 
 
+class SalesDisplayTests(OfflineTest):
+	def test_outlet_label_prefers_the_readable_name(self):
+		outlets = importlib.import_module("retail_consignor_management.outlets")
+		self.s.add("Warehouse", name="CFM West - CGS", warehouse_name="CFM West")
+		self.s.add("Consignor Product Sale", name="SALE-1", outlet_external_id="OUTLET-998877", outlet_name="CFM South")
+		self.assertEqual(outlets.get_sale_outlet_label("CFM West - CGS"), "CFM West")
+		self.assertEqual(outlets.get_sale_outlet_label("OUTLET-998877", "CFM South"), "CFM South")
+		self.assertEqual(outlets.get_sale_outlet_label("OUTLET-998877"), "CFM South")
+
+	def test_sales_page_shows_store_share_and_home_shows_product_name(self):
+		sales = (ROOT / "retail_consignor_management/www/consignor_sales.html").read_text(encoding="utf-8")
+		home = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text(encoding="utf-8")
+		self.assertIn("Store share", sales)
+		self.assertIn("product_label", home)
+		report = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
+		)
+		totals = report.get_totals([D(quantity=1, retail_amount=40, consignor_share=20)])
+		self.assertEqual(totals["store_share"], 20)
+
+	def test_recent_sale_label_includes_the_product_name(self):
+		home = importlib.import_module("retail_consignor_management.www.consignor.home")
+		self.s.add("Consignor Product", name="ALI-SurrealB-B", product_name="Surreal Bowl", product_sku="ALI-SurrealB-B")
+		label = home.get_recent_sale_label(D(remarks="Sale of ALI-SurrealB-B x 1", reference_doctype="POS Invoice", reference_name="POS-1"))
+		self.assertEqual(label, "Surreal Bowl (ALI-SurrealB-B)")
+
+
 class PayoutClaimTests(OfflineTest):
 	def test_home_does_not_advertise_a_store_credit_bonus_without_a_request_form(self):
 		home = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text(encoding="utf-8")

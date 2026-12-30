@@ -111,10 +111,12 @@ def get_context(context):
             "consignor": consignor,
             "entry_type": ["in", ["Sale", "Sale Return", "POS Sale", "Sales Invoice"]],
         },
-        fields=["posting_date", "remarks", "amount"],
+        fields=["posting_date", "remarks", "amount", "reference_doctype", "reference_name"],
         order_by="posting_date desc, creation desc",
         limit=5,
     )
+    for sale in context.recent_sales:
+        sale.product_label = get_recent_sale_label(sale)
 
     # Pending payouts
     context.pending_payouts = frappe.db.count("Consignor Payout", {
@@ -127,6 +129,29 @@ def get_context(context):
     context.minimum_payout = flt(settings.minimum_payout_amount)
     context.can_request_payout = context.account_balance >= context.minimum_payout
     context.store_credit_enabled = settings.enable_store_credit
+
+
+def get_recent_sale_label(sale):
+	"""Product name for a recent sale, with the SKU when both are known."""
+	name = sku = None
+	if sale.reference_doctype == "Consignor Product Sale" and sale.reference_name:
+		row = frappe.db.get_value(
+			"Consignor Product Sale", sale.reference_name, ["product_name", "sku"], as_dict=True
+		)
+		if row:
+			name, sku = row.product_name, row.sku
+	if not name and sale.remarks:
+		# Ledger remarks for a till sale are "Sale of SKU x qty".
+		parts = (sale.remarks or "").replace("Sale return of ", "Sale of ").split()
+		if len(parts) >= 3 and parts[0] == "Sale" and parts[1] == "of":
+			sku = sku or parts[2]
+	if sku and not name:
+		name = frappe.db.get_value("Consignor Product", sku, "product_name") or frappe.db.get_value(
+			"Item", sku, "item_name"
+		)
+	if name and sku and name != sku:
+		return f"{name} ({sku})"
+	return name or sku or sale.remarks or "Sale"
 
 
 def get_sales_trend(consignor, months):

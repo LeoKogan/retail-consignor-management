@@ -26,6 +26,22 @@ def get_label(warehouse):
 	return (frappe.db.get_value("Warehouse", warehouse, "warehouse_name", cache=True) if warehouse else None) or warehouse or ""
 
 
+def get_sale_outlet_label(outlet, outlet_name=None):
+	"""Readable store name for a sale. Imported External POS rows keep a separate outlet name."""
+	if outlet_name:
+		return outlet_name
+	if not outlet:
+		return ""
+	label = get_label(outlet)
+	if label and label != outlet:
+		return label
+	named = frappe.db.get_value("Warehouse", {"warehouse_name": outlet}, "warehouse_name")
+	if named:
+		return named
+	sale_name = frappe.db.get_value("Consignor Product Sale", {"outlet_external_id": outlet}, "outlet_name")
+	return sale_name or label
+
+
 def get_outlets():
 	if not posting_enabled():
 		return []

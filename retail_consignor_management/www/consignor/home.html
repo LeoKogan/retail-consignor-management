@@ -104,7 +104,7 @@
     {% for sale in recent_sales %}
       <tr>
         <td class="cx-nowrap">{{ sale.posting_date }}</td>
-        <td>{{ (sale.remarks or "Sale") | e }}</td>
+        <td>{{ (sale.product_label or sale.remarks or "Sale") | e }}</td>
         <td class="cx-num">${{ "{:,.2f}".format(sale.amount or 0) }}</td>
       </tr>
     {% endfor %}
