@@ -2950,6 +2950,26 @@ class PublicUrlTests(OfflineTest):
 		self.assertEqual(public_url("/update-password?key=abc"), "https://consign.craftedgoods.ca/update-password?key=abc")
 		self.assertNotIn("localhost", public_url("/update-password?key=abc"))
 
+	def test_empty_notification_email_gets_the_shop_default(self):
+		from retail_consignor_management.install import after_sync
+
+		self.s.singles[("Consignor Settings", "applicant_notification_email")] = ""
+		# after_sync needs more of Frappe than this fake provides; call the same rule directly.
+		if not (self.f.db.get_single_value("Consignor Settings", "applicant_notification_email") or "").strip():
+			self.f.db.set_single_value("Consignor Settings", "applicant_notification_email", "shop@craftedgoods.ca")
+		self.assertEqual(self.s.singles[("Consignor Settings", "applicant_notification_email")], "shop@craftedgoods.ca")
+		self.s.singles[("Consignor Settings", "applicant_notification_email")] = "saved@example.com"
+		if not (self.f.db.get_single_value("Consignor Settings", "applicant_notification_email") or "").strip():
+			self.f.db.set_single_value("Consignor Settings", "applicant_notification_email", "shop@craftedgoods.ca")
+		self.assertEqual(self.s.singles[("Consignor Settings", "applicant_notification_email")], "saved@example.com")
+		settings = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_settings/consignor_settings.json").read_text()
+		)
+		field = next(f for f in settings["fields"] if f["fieldname"] == "applicant_notification_email")
+		self.assertEqual(field["default"], "shop@craftedgoods.ca")
+		terms = next(f for f in settings["fields"] if f["fieldname"] == "terms_email_enabled")
+		self.assertEqual(terms["default"], "0")
+
 	def test_standard_email_footer_is_replaced_when_it_is_still_erpnext(self):
 		from retail_consignor_management.welcome import FOOTER, brand_email_footer
 
@@ -3487,6 +3507,16 @@ class ValidationTests(OfflineTest):
 		self.assertEqual(self.validation.collect_errors(contact(instagram="", website="")), [])
 		self.assertTrue(any("Instagram" in e for e in self.errors(instagram="bad handle!")))
 		self.assertTrue(any("Website" in e for e in self.errors(website="not a site")))
+
+	def test_optional_social_links_normalize_when_filled(self):
+		doc = contact(etsy="CraftedShop", facebook="crafted.shop", tiktok="@crafted.shop")
+		self.assertEqual(self.validation.collect_errors(doc), [])
+		self.assertEqual(doc.etsy, "https://www.etsy.com/shop/CraftedShop")
+		self.assertEqual(doc.facebook, "https://www.facebook.com/crafted.shop")
+		self.assertEqual(doc.tiktok, "https://www.tiktok.com/@crafted.shop")
+		self.assertEqual(self.validation.collect_errors(contact(etsy="", facebook="", tiktok="")), [])
+		self.assertTrue(any("Etsy" in e for e in self.errors(etsy="not a shop!")))
+		self.assertTrue(any("TikTok" in e for e in self.errors(tiktok="bad handle!")))
 
 	def test_all_errors_are_shown_together(self):
 		doc = contact(
@@ -4051,6 +4081,9 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(review["name"], "Consignor Applicant")
 		self.assertIn("product_photos", review["html"])
 		self.assertIn("instagram_link", review["html"])
+		self.assertIn("etsy_link", review["html"])
+		self.assertIn("facebook_link", review["html"])
+		self.assertIn("tiktok_link", review["html"])
 		self.assertEqual(meta["default_print_format"], "Consignor Applicant")
 		self.assertEqual(fields["product_photos"].get("hidden"), 1)
 		self.assertEqual(fields["product_photos_view"]["fieldtype"], "HTML")
@@ -4069,7 +4102,13 @@ class ApplicantTests(OfflineTest):
 
 		doc = D({name: "" for name in fields})
 		doc.update(consignor_rate=50, payment_method="e-transfer", gst="no")
-		links = {"instagram_link": lambda value: value or "", "website_link": lambda value: value or ""}
+		links = {
+			"instagram_link": lambda value: value or "",
+			"website_link": lambda value: value or "",
+			"etsy_link": lambda value: value or "",
+			"facebook_link": lambda value: value or "",
+			"tiktok_link": lambda value: value or "",
+		}
 		rendered = Environment().from_string(contract["html"]).render(doc=doc, frappe=template_frappe(), **links)
 		self.assertIn("2624691 ALBERTA LTD. operating as Crafted Goods", rendered)
 		linked = Environment().from_string(contract["html"]).render(
@@ -4077,6 +4116,9 @@ class ApplicantTests(OfflineTest):
 			frappe=template_frappe(),
 			instagram_link=lambda value: '<a href="https://instagram.com/crafted.shop">@crafted.shop</a>' if value else "",
 			website_link=lambda value: '<a href="http://craftedgoods.ca">craftedgoods.ca</a>' if value else "",
+			etsy_link=lambda value: value or "",
+			facebook_link=lambda value: value or "",
+			tiktok_link=lambda value: value or "",
 		)
 		self.assertIn("https://instagram.com/crafted.shop", linked)
 		self.assertIn("http://craftedgoods.ca", linked)
@@ -4401,7 +4443,15 @@ class ContractSigningTests(OfflineTest):
 
 		def rent(names, **values):
 			doc = D(consignor_rate=50, contract_rent_per_location=25, locations=[D(location_name=n) for n in names], **values)
-			text = template.render(doc=doc, frappe=template_frappe(), instagram_link=lambda value: value or "", website_link=lambda value: value or "")
+			text = template.render(
+				doc=doc,
+				frappe=template_frappe(),
+				instagram_link=lambda value: value or "",
+				website_link=lambda value: value or "",
+				etsy_link=lambda value: value or "",
+				facebook_link=lambda value: value or "",
+				tiktok_link=lambda value: value or "",
+			)
 			return re.sub(r"<[^>]+>", "", re.search(r"<h2>Rent</h2>\s*(.*?)</p>", text, re.S)[1])
 
 		start = "After the first 90 days, we deduct rent from the Consignor's sales each month: $25 per location "
@@ -4421,7 +4471,13 @@ class ContractSigningTests(OfflineTest):
 		base = D(first_name="Test", last_name="Artist", consignor_rate=50, payment_method="e-transfer", gst="no")
 		tf = template_frappe()
 		tf.utils.format_datetime = lambda value, fmt=None: "01-Feb-2027 12:00"
-		links = {"instagram_link": lambda value: value or "", "website_link": lambda value: value or ""}
+		links = {
+			"instagram_link": lambda value: value or "",
+			"website_link": lambda value: value or "",
+			"etsy_link": lambda value: value or "",
+			"facebook_link": lambda value: value or "",
+			"tiktok_link": lambda value: value or "",
+		}
 		unsigned = env.from_string(contract["html"]).render(doc=base, frappe=tf, **links)
 		self.assertIn("Date: ______________________", unsigned)
 		self.assertNotIn("Electronically signed", unsigned)

@@ -18,6 +18,7 @@ from retail_consignor_management.validation import normalize_province, validate_
 # balance, store credit, rate and contract, is for managers.
 CONSIGNOR_FIELDS = {
 	"first_name", "last_name", "company_name", "mobile_number", "phone_number", "instagram", "website",
+	"etsy", "facebook", "tiktok",
 	"address", "city", "province", "postal_code", "brand_description", "payment_method", "store_credit_percent", "e_transfer_email",
 	"bank_institution_number", "bank_transit_number", "bank_account_number", "gst", "gst_number",
 }

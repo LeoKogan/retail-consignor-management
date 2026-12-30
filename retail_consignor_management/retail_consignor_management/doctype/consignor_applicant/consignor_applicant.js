@@ -56,6 +56,18 @@ function show_social_links(frm) {
             '<a href="' + frappe.utils.escape_html(href) + '" target="_blank" rel="noopener noreferrer">' + frappe.utils.escape_html(website) + "</a>"
         );
     }
+    [
+        ["etsy", (value) => /^https?:\/\//i.test(value) ? value : "https://www.etsy.com/shop/" + encodeURIComponent(value.replace(/^shop\//i, ""))],
+        ["facebook", (value) => /^https?:\/\//i.test(value) ? value : "https://www.facebook.com/" + encodeURIComponent(value.replace(/^@/, ""))],
+        ["tiktok", (value) => /^https?:\/\//i.test(value) ? value : "https://www.tiktok.com/@" + encodeURIComponent(value.replace(/^@/, ""))],
+    ].forEach(([field, toUrl]) => {
+        const value = (frm.doc[field] || "").trim();
+        if (!value || !frm.fields_dict[field]) return;
+        const href = toUrl(value);
+        frm.fields_dict[field].$wrapper.find(".control-value, .like-disabled-input").html(
+            '<a href="' + frappe.utils.escape_html(href) + '" target="_blank" rel="noopener noreferrer">' + frappe.utils.escape_html(value) + "</a>"
+        );
+    });
 }
 
 function show_photos(frm) {

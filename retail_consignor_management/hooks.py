@@ -41,6 +41,9 @@ jinja = {
 		"retail_consignor_management.assets.consignor_asset",
 		"retail_consignor_management.applicant_links.instagram_link",
 		"retail_consignor_management.applicant_links.website_link",
+		"retail_consignor_management.applicant_links.etsy_link",
+		"retail_consignor_management.applicant_links.facebook_link",
+		"retail_consignor_management.applicant_links.tiktok_link",
 	]
 }
 

@@ -149,6 +149,18 @@ def collect_errors(doc, is_checked=lambda *fields: True):
 		else:
 			doc.website = website
 
+	from retail_consignor_management.applicant_links import social_url
+
+	for fieldname, label in (("etsy", _("Etsy")), ("facebook", _("Facebook")), ("tiktok", _("TikTok"))):
+		raw = (doc.get(fieldname) or "").strip()
+		if not raw or not is_checked(fieldname):
+			continue
+		url = social_url(fieldname, raw)
+		if not url:
+			errors.append(_("{0} '{1}' is not a valid handle or URL.").format(label, escape_html(raw)))
+		else:
+			doc.set(fieldname, url) if hasattr(doc, "set") else doc.__setitem__(fieldname, url)
+
 	if doc.get("gst") == "yes" and is_checked("gst", "gst_number"):
 		gst = (doc.get("gst_number") or "").upper().replace(" ", "")
 		if not gst:

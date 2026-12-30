@@ -26,6 +26,9 @@
   "column_break_3",
   "instagram",
   "website",
+  "etsy",
+  "facebook",
+  "tiktok",
   "application_status",
   "amended_from",
   "consignor_id",
@@ -161,6 +164,24 @@
    "fieldname": "website",
    "fieldtype": "Data",
    "label": "Web"
+  },
+  {
+   "fieldname": "etsy",
+   "fieldtype": "Data",
+   "label": "Etsy",
+   "description": "Optional. Shop name or Etsy URL."
+  },
+  {
+   "fieldname": "facebook",
+   "fieldtype": "Data",
+   "label": "Facebook",
+   "description": "Optional. Page name or Facebook URL."
+  },
+  {
+   "fieldname": "tiktok",
+   "fieldtype": "Data",
+   "label": "TikTok",
+   "description": "Optional. Handle or TikTok URL."
   },
   {
    "default": "Received",
