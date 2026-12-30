@@ -144,6 +144,13 @@
    "select": 1,
    "print": 1,
    "report": 1
+  },
+  {
+   "role": "Consignor User",
+   "read": 1,
+   "select": 1,
+   "print": 1,
+   "report": 1
   }
  ],
  "sort_field": "modified",

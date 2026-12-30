@@ -11,6 +11,8 @@ MANAGER_ROLES = ("System Manager", "Consignor Manager", "Store Manager", "Sales 
 CONSIGNMENT_MANAGER_ROLES = ("System Manager", "Consignor Manager")
 ASSOCIATE_ROLES = ("Sales Associate", "Store Associate")
 STAFF_ROLES = MANAGER_ROLES + ASSOCIATE_ROLES  # anyone who can pick a consignor / work the floor
+# Legacy portal role. Treated exactly like Consignor in every access check.
+CONSIGNOR_ROLES = ("Consignor", "Consignor User")
 
 CONSIGNOR_FIELD = {
     "Store Consignor": "name",
@@ -22,6 +24,20 @@ CONSIGNOR_FIELD = {
     "Consignor Fee": "consignor",
     "Consignor Adjustment": "consignor",
     "Consignor Product Sale": "consignor_external_id",
+    "Consignor Payout": "consignor",
+}
+
+# Personal data that only staff may read. Consignors never list these.
+STAFF_ONLY_DOCTYPES = (
+    "Consignor Applicant",
+    "Consignor Batch Payout",
+)
+
+BANK_PERMLEVEL = 1
+BANK_FIELDS = {
+    "Store Consignor": ("bank_account_number", "bank_institution_number", "bank_transit_number"),
+    "Consignor Applicant": ("bank_account_number", "bank_institution_number", "bank_transit_number"),
+    "Consignor Payout": ("bank_account", "bank_institution", "bank_transit"),
 }
 
 
@@ -69,6 +85,16 @@ def is_staff(user=None):
     return bool(_roles(user).intersection(STAFF_ROLES))
 
 
+def is_consignor(user=None):
+    """True for the Consignor role and the legacy Consignor User role."""
+    user = user or frappe.session.user
+    if not user or user in ("Guest", "Administrator"):
+        return False
+    if is_staff(user):
+        return False
+    return bool(_roles(user).intersection(CONSIGNOR_ROLES))
+
+
 def check_app_permission():
     """Show the Desk app to staff only, so consignors are not sent to Desk after login."""
     user = frappe.session.user
@@ -76,7 +102,7 @@ def check_app_permission():
 
 
 def get_website_user_home_page(user):
-    if "Consignor" in _roles(user) and frappe.db.get_value("User", user, "user_type") == "Website User":
+    if is_consignor(user) and frappe.db.get_value("User", user, "user_type") == "Website User":
         return "consignor/home"
     return None
 
@@ -105,12 +131,31 @@ def get_store_consignor_for_user(user=None):
     return frappe.db.get_value("Store Consignor", {"owner": user}, "name")
 
 
+def _doc_doctype(doc):
+    if doc is None:
+        return None
+    if isinstance(doc, str):
+        return doc
+    if hasattr(doc, "doctype"):
+        return doc.doctype
+    if hasattr(doc, "get"):
+        return doc.get("doctype")
+    return None
+
+
+def _doc_value(doc, field):
+    if hasattr(doc, "get"):
+        return doc.get(field)
+    return getattr(doc, field, None)
+
+
 def _pqc(doctype, user):
+    """List filter. Staff see every row. A consignor sees only their own. Everyone else sees none."""
     user = user or frappe.session.user
     if is_staff(user):
         return ""
-    if "Consignor" not in frappe.get_roles(user):
-        return ""
+    if doctype in STAFF_ONLY_DOCTYPES or not is_consignor(user):
+        return "1=0"
     consignor = get_store_consignor_for_user(user)
     if not consignor:
         return "1=0"
@@ -164,23 +209,47 @@ def pqc_adjustment(user):
     return _pqc("Consignor Adjustment", user)
 
 
+def pqc_payout(user):
+    return _pqc("Consignor Payout", user)
+
+
+def pqc_applicant(user):
+    return _pqc("Consignor Applicant", user)
+
+
+def pqc_batch_payout(user):
+    return _pqc("Consignor Batch Payout", user)
+
+
 def has_permission(doc, user=None, ptype=None):
+    """Single-document check. Staff keep today's access. Everyone else is denied unless they own the row."""
     user = user or frappe.session.user
     if is_staff(user):
         return True
-    if "Consignor" not in frappe.get_roles(user):
-        return True
+    doctype = _doc_doctype(doc)
+    if doctype in STAFF_ONLY_DOCTYPES or not is_consignor(user):
+        return False
     consignor = get_store_consignor_for_user(user)
     if not consignor:
         return False
-    doctype = doc.doctype if hasattr(doc, "doctype") else doc.get("doctype")
     field = CONSIGNOR_FIELD.get(doctype)
     if not field:
         return False
     if doctype == "Store Consignor":
-        name = doc.name if hasattr(doc, "name") else doc.get("name")
-        portal = doc.get("portal_user") if hasattr(doc, "get") else getattr(doc, "portal_user", None)
-        owner = doc.get("owner") if hasattr(doc, "get") else getattr(doc, "owner", None)
+        name = doc.name if hasattr(doc, "name") else _doc_value(doc, "name")
+        portal = _doc_value(doc, "portal_user")
+        owner = _doc_value(doc, "owner")
         return name == consignor or portal == user or owner == user
-    value = doc.get(field) if hasattr(doc, "get") else getattr(doc, field, None)
-    return value == consignor
+    return _doc_value(doc, field) == consignor
+
+
+def can_read_bank_details(doctype, doc=None, user=None):
+    """Bank account, transit and institution numbers: staff, or the owning consignor."""
+    user = user or frappe.session.user
+    if is_staff(user):
+        return True
+    if doctype == "Consignor Applicant" or doctype == "Consignor Batch Payout":
+        return False
+    if not is_consignor(user) or doc is None:
+        return False
+    return has_permission(doc, user=user, ptype="read")
