@@ -26,6 +26,8 @@
         <dt class="cx-muted">Payout</dt><dd><strong>{{ frappe.format(report.total_after_fees or 0, {"fieldtype":"Currency"}) }}</strong></dd>
         {% if report.carried_forward %}<dt class="cx-muted">Carried forward</dt><dd>{{ frappe.format(report.carried_forward or 0, {"fieldtype":"Currency"}) }}</dd>{% endif %}
         {% endif %}
+        {# A negative balance at month end (for example a return after the payout) must be visible. #}
+        {% if (report.closing_balance or 0) < 0 %}<dt class="cx-muted">Closing balance</dt><dd><strong>{{ frappe.format(report.closing_balance, {"fieldtype":"Currency"}) }}</strong></dd>{% endif %}
         <dt class="cx-muted">Payment method</dt><dd>{{ report.consignor_payment_method or "" }}</dd>
       </dl>
     </div>

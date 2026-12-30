@@ -1,0 +1,38 @@
+{
+ "add_total_row": 1,
+ "add_translate_data": 0,
+ "columns": [],
+ "creation": "2026-12-30 01:00:00.000000",
+ "disable_prepared_report_automation": 0,
+ "disabled": 0,
+ "docstatus": 0,
+ "doctype": "Report",
+ "doctype_to_sync": [],
+ "filters": [],
+ "idx": 0,
+ "is_standard": "Yes",
+ "json": "{\"filters\": [[\"Store Consignor\", \"account_balance\", \"<\", 0], [\"Store Consignor\", \"enabled\", \"=\", 0]], \"fields\": [[\"brand_name\", \"Store Consignor\"], [\"account_balance\", \"Store Consignor\"], [\"enabled\", \"Store Consignor\"], [\"consignor_status\", \"Store Consignor\"], [\"email_id\", \"Store Consignor\"]], \"order_by\": \"account_balance asc\", \"add_totals_row\": 1, \"page_length\": 100}",
+ "letter_head": null,
+ "modified": "2026-12-30 01:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Consignor Management",
+ "name": "Negative Balances - Inactive Consignors",
+ "owner": "Administrator",
+ "prepared_report": 0,
+ "ref_doctype": "Store Consignor",
+ "report_name": "Negative Balances - Inactive Consignors",
+ "report_type": "Report Builder",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Consignor Manager"
+  },
+  {
+   "role": "Store Manager"
+  }
+ ],
+ "snapshot_report": 0,
+ "timeout": 0
+}

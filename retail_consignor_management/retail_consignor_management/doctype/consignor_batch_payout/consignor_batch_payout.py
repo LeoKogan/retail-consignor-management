@@ -3,6 +3,9 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt
 
+from retail_consignor_management.retail_consignor_management.doctype.consignor_payout.consignor_payout import (
+	validate_payout_allowed,
+)
 from retail_consignor_management.store_credit import get_split, set_choice
 
 
@@ -45,7 +48,20 @@ def get_payout_choice(consignor):
 class ConsignorBatchPayout(Document):
 	def validate(self):
 		self.set_payment_methods()
+		self.validate_payout_lines()
 		self.calculate_totals()
+
+	def validate_payout_lines(self):
+		"""Every line, including lines added by hand, must be a real payout (issue #40).
+
+		The automatic list only picks enabled consignors with a balance of at least $0.01, but a
+		hand-added line skipped those checks. Each line is checked again on submit, because the
+		balance or the consignor's status may have changed since the batch was saved.
+		"""
+		paid = {}
+		for row in self.consignors:
+			validate_payout_allowed(row.consignor, row.payout_amount, paid.get(row.consignor, 0))
+			paid[row.consignor] = flt(paid.get(row.consignor, 0)) + flt(row.payout_amount)
 
 	def set_payment_methods(self):
 		"""An empty method is the consignor's own. Store Credit always means the credit is added."""
