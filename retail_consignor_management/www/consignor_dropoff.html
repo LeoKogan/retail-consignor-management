@@ -63,11 +63,13 @@
   <script type="application/json" id="approved-products-json">{{ approved_products_json }}</script>
   {% endif %}
 
+  {% include "templates/includes/portal_stock_list.html" %}
   {% for d in dropoffs %}
   {% include "templates/includes/dropoff_order.html" %}
   {% else %}
-  <div class="cx-empty">No orders yet.</div>
+  <div class="cx-empty">{{ "No orders match your filters." if portal_list and portal_list.active else "No orders yet." }}</div>
   {% endfor %}
+  {% include "templates/includes/portal_list_pager.html" %}
   {% endif %}
 </div>
 <script>

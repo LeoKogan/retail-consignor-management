@@ -1,0 +1,8 @@
+{# Filters and sorting for stock movement documents. #}
+{% if portal_list %}
+{% include "templates/includes/portal_list_filters.html" %}
+<div class="cx-actions cx-list-sort">
+  <span class="cx-muted">Sort by</span>
+  {% for h in portal_list.headers %}<a class="cx-btn cx-btn-secondary" href="{{ h.url | e }}" {% if h.active %}aria-current="true"{% endif %}>{{ h.label | e }} <span class="cx-sort-arrow" aria-hidden="true">{% if h.active == 'asc' %}↑{% elif h.active == 'desc' %}↓{% else %}↕{% endif %}</span></a>{% endfor %}
+</div>
+{% endif %}

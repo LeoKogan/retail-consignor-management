@@ -1,11 +1,12 @@
 {# One order as an expandable row. Expects `d` and `detail_mode`. #}
+{%- from "templates/includes/portal_order_count.html" import count as order_count -%}
 {%- macro dropoff_badge() -%}<span class="cx-badge {% if d.status in ('Received', 'Received Adjusted') %}cx-badge-approved{% elif d.status == 'Rejected' %}cx-badge-rejected{% elif d.status == 'Created' %}cx-badge-other{% else %}cx-badge-pending{% endif %}">{{ d.status | e }}</span>{%- endmacro -%}
 <details class="cx-order"{% if detail_mode %} open{% endif %}>
   <summary>
     <strong>{{ d.name }}</strong>
     <span class="cx-muted">Delivery date: {{ d.delivery_date or (d.dropoff_date | string)[:10] }}{% if d.outlet %} · {{ d.outlet | e }}{% endif %}</span>
     {{ dropoff_badge() }}
-    <span class="cx-muted cx-order-count">{{ d.line_items|length }} product{% if d.line_items|length != 1 %}s{% endif %}</span>
+    <span class="cx-muted cx-order-count">{{ order_count(d.line_items, "quantity") }}</span>
   </summary>
   <div class="cx-order-body">
     <dl class="cx-dropoff-meta">
