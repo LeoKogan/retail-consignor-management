@@ -55,8 +55,9 @@ class ConsignorBatchPayout(Document):
 		"""Every line, including lines added by hand, must be a real payout (issue #40).
 
 		The automatic list only picks enabled consignors with a balance of at least $0.01, but a
-		hand-added line skipped those checks. Each line is checked again on submit, because the
-		balance or the consignor's status may have changed since the batch was saved.
+		hand-added line skipped the amount checks. Each line is checked again on submit, because the
+		balance may have changed since the batch was saved. A hand-added line can still pay the
+		final positive balance of a consignor who has left.
 		"""
 		paid = {}
 		for row in self.consignors:

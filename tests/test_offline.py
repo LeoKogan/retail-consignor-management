@@ -4351,7 +4351,7 @@ class NegativeBalanceTests(OfflineTest):
 	def test_negative_payout_to_disabled_consignor_is_refused_and_balance_stays(self):
 		# Tom's case: paid, disabled and Ended, then the item came back, leaving -$19.20.
 		c = self.consignor(enabled=0, consignor_status="Ended", account_balance=-19.20)
-		with self.assertRaisesRegex(ValidationError, "disabled"):
+		with self.assertRaisesRegex(ValidationError, "more than \\$0"):
 			self.payouts.ConsignorPayout.validate(self.payout(c.name, -19.20))
 		self.assertEqual(c.account_balance, -19.20)
 
@@ -4368,14 +4368,26 @@ class NegativeBalanceTests(OfflineTest):
 		self.payouts.ConsignorPayout.validate(self.payout("consignor.one", 50))
 		self.payouts.ConsignorPayout.validate(self.payout("consignor.one", 20))
 
-	def test_payout_to_consignor_who_left_is_refused_even_with_a_positive_balance(self):
+	def test_consignor_who_left_can_get_a_final_positive_payout(self):
+		# Leaving consignors are still owed their remaining balance. The amount rules still apply.
 		self.consignor("left", enabled=0, account_balance=40)
 		self.consignor("ended", consignor_status="Ended", account_balance=40)
 		self.consignor("terminated", consignor_status="Terminated", account_balance=40)
 		self.consignor("legacy", consignor_status=None, contract_status="Terminated", account_balance=40)
-		for name in ("left", "ended", "terminated", "legacy"):
-			with self.assertRaisesRegex(ValidationError, "Payout refused"):
-				self.payouts.ConsignorPayout.validate(self.payout(name, 10))
+		names = ("left", "ended", "terminated", "legacy")
+		for name in names:
+			self.payouts.ConsignorPayout.validate(self.payout(name, 40))
+			with self.assertRaisesRegex(ValidationError, "can't be more than the balance"):
+				self.payouts.ConsignorPayout.validate(self.payout(name, 40.01))
+			with self.assertRaisesRegex(ValidationError, "more than \\$0"):
+				self.payouts.ConsignorPayout.validate(self.payout(name, 0))
+		doc = self.batch_doc([D(consignor=name, payout_amount=40) for name in names])
+		self.batch.ConsignorBatchPayout.validate(doc)
+		self.assertEqual(doc.total_payout_amount, 160)
+		with self.assertRaisesRegex(ValidationError, "can't be more than the balance"):
+			self.batch.ConsignorBatchPayout.validate(
+				self.batch_doc([D(consignor="left", payout_amount=20), D(consignor="left", payout_amount=21)])
+			)
 
 	def test_submit_never_lets_a_negative_payout_through(self):
 		c = self.consignor(account_balance=-19.20)
@@ -4387,7 +4399,7 @@ class NegativeBalanceTests(OfflineTest):
 	def test_batch_refuses_hand_added_negative_line(self):
 		self.consignor(enabled=0, consignor_status="Ended", account_balance=-19.20)
 		self.consignor("active", account_balance=30)
-		with self.assertRaisesRegex(ValidationError, "disabled"):
+		with self.assertRaisesRegex(ValidationError, "more than \\$0"):
 			self.batch.ConsignorBatchPayout.validate(
 				self.batch_doc([D(consignor="active", payout_amount=30), D(consignor="consignor.one", payout_amount=-19.20)])
 			)
@@ -4439,12 +4451,16 @@ class NegativeBalanceTests(OfflineTest):
 		self.assertNotIn("Closing balance", [row[0] for row in downloads.get_report_rows(report) if row])
 
 	def test_negative_balances_report_is_a_standard_report_builder_report(self):
-		path = ROOT / "retail_consignor_management/retail_consignor_management/report/negative_balances_inactive_consignors/negative_balances_inactive_consignors.json"
+		path = ROOT / "retail_consignor_management/retail_consignor_management/report/consignor_negative_balances/consignor_negative_balances.json"
 		report = json.loads(path.read_text())
-		self.assertEqual(report["name"], "Negative Balances - Inactive Consignors")
+		self.assertEqual(report["name"], "Consignor Negative Balances")
+		self.assertEqual(report["report_name"], "Consignor Negative Balances")
 		self.assertEqual((report["report_type"], report["ref_doctype"], report["is_standard"]), ("Report Builder", "Store Consignor", "Yes"))
 		settings = json.loads(report["json"])
-		self.assertIn(["Store Consignor", "account_balance", "<", 0], settings["filters"])
+		self.assertEqual(settings["filters"], [["Store Consignor", "account_balance", "<", 0]])
+		self.assertEqual(settings["order_by"], "account_balance asc")
+		for field in ("enabled", "consignor_status"):
+			self.assertIn([field, "Store Consignor"], settings["fields"])
 		fields = {f["fieldname"] for f in json.loads(
 			(ROOT / "retail_consignor_management/retail_consignor_management/doctype/store_consignor/store_consignor.json").read_text()
 		)["fields"]}
