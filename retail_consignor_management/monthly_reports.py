@@ -1,13 +1,25 @@
 """Generate a consignor's monthly report from recorded sales."""
 
 import re
+from decimal import ROUND_HALF_UP, Decimal
 
 import frappe
 from frappe import _
 from frappe.utils import flt, get_first_day, get_last_day, getdate, nowdate
 
-from retail_consignor_management.permissions import is_manager
+from retail_consignor_management.permissions import is_consignment_manager, is_manager
 from retail_consignor_management.rent import get_carried_amount, get_closing_balance, get_month_fees, set_report_fees
+
+# Alberta GST. A GST-registered consignor charges this on their share of sales.
+CONSIGNOR_GST_PERCENT = 5
+
+
+def get_report_gst(consignor, payment):
+	"""GST a registered consignor charges on their share. Unregistered consignors charge none."""
+	if (frappe.db.get_value("Store Consignor", consignor, "gst") or "").lower() != "yes":
+		return 0
+	amount = Decimal(str(flt(payment))) * Decimal(CONSIGNOR_GST_PERCENT) / Decimal(100)
+	return float(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def check_month(month):
@@ -105,6 +117,7 @@ def save_report(consignor, month, rows):
 			"report_date": nowdate(),
 			"total_month_sales": flt(total, 2),
 			"total_payment_to_consignor": flt(payment, 2),
+			"total_gst": get_report_gst(consignor, payment),
 			"report_status": "New",
 		}
 	)
@@ -114,3 +127,37 @@ def save_report(consignor, month, rows):
 	doc.closing_balance = get_closing_balance(consignor, end)
 	doc.save(ignore_permissions=True)
 	return doc.name
+
+
+@frappe.whitelist(methods=["POST"])
+def recompute_monthly_report_balances(month=None, consignor=None, name=None):
+	"""Staff: refresh closing balances on stored monthly reports, including ones already sent."""
+	if not is_consignment_manager():
+		frappe.throw(_("Only consignor managers can recompute monthly reports."), frappe.PermissionError)
+	filters = {}
+	if name:
+		filters["name"] = name
+	if month:
+		check_month(month)
+		filters["month_of_sales"] = month
+	if consignor:
+		filters["email_id"] = consignor
+	updated = []
+	for report in frappe.get_all(
+		"Consignor Sales Report",
+		filters=filters,
+		fields=["name", "email_id", "month_of_sales"],
+		limit_page_length=0,
+	):
+		_start, end = get_month_range(report.month_of_sales)
+		closing = get_closing_balance(report.email_id, end)
+		payment = frappe.db.get_value("Consignor Sales Report", report.name, "total_payment_to_consignor")
+		gst = get_report_gst(report.email_id, payment)
+		frappe.db.set_value(
+			"Consignor Sales Report",
+			report.name,
+			{"closing_balance": closing, "total_gst": gst},
+			update_modified=False,
+		)
+		updated.append({"name": report.name, "closing_balance": closing, "total_gst": gst})
+	return {"updated": len(updated), "reports": updated}

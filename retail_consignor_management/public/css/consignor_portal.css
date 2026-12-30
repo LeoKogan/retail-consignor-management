@@ -1,19 +1,24 @@
 /*
- * Consignor portal. The only stylesheet for these pages.
- * Colours, fonts, sizes and layout follow the site's ERPNext v16 Website Theme
- * (light and dark): filled inputs, primary buttons and an 8px radius.
- * The --cx-* names below are kept so the rules read the same, but each one points at a theme token.
+ * Consignor portal. Crafted Goods colours, fonts and logo.
+ * Muted text uses Slate Blue so small labels meet WCAG AA on white and warm paper.
  * Everything is scoped to pages with .cx-wrap, because this file loads on every website page.
  */
+@font-face { font-family: "Syne"; src: url("../fonts/Syne-600.ttf") format("truetype"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Syne"; src: url("../fonts/Syne-700.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-400.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-500.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url("../fonts/DMSans-700.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Didact Gothic"; src: url("../fonts/DidactGothic-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+
 .cx-wrap {
-  --cx-ink: var(--heading-color);
-  --cx-text: var(--text-color);
-  --cx-muted: var(--text-muted);
-  --cx-line: var(--dark-border-color);
-  --cx-line-soft: var(--border-color);
-  --cx-fill: var(--control-bg);
-  --cx-fill-soft: var(--subtle-fg);
-  --cx-blue: var(--blue-600);
+  --cx-ink: #231F20;
+  --cx-text: #231F20;
+  --cx-muted: #436581;
+  --cx-line: #9AAAB8;
+  --cx-line-soft: #E3E9EE;
+  --cx-fill: #F3F1F0;
+  --cx-fill-soft: #F3F1F0;
+  --cx-blue: #436581;
   --cx-green: var(--text-on-green);
   --cx-green-bg: var(--bg-green);
   --cx-amber: var(--text-on-orange);
@@ -28,7 +33,7 @@
   box-sizing: border-box;
   min-height: 540px;
   padding: 0 0 48px;
-  font-family: var(--font-stack);
+  font-family: "DM Sans", var(--font-stack), Arial, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   color: var(--cx-text);
@@ -37,7 +42,9 @@
 .cx-wrap > * { min-width: 0; }
 
 /* Page frame */
-body:has(.cx-wrap) { background: var(--bg-color); }
+body:has(.cx-wrap) { background: #F3F1F0; color: #231F20; }
+body:has(.cx-wrap) .navbar-brand { font-family: "Syne", Arial, sans-serif; color: #231F20; }
+body:has(.cx-wrap) .navbar-brand img.cx-brand-logo { display: block; height: 36px; width: auto; }
 body:has(.cx-wrap) .page-content-wrapper .main-column,
 body:has(.cx-wrap) .web-page-content,
 body:has(.cx-wrap) .page_content { width: 100%; max-width: 100%; }
@@ -57,7 +64,7 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
   border-bottom: 1px solid var(--cx-line-soft);
 }
 .cx-toolbar-actions, .cx-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.cx-wrap h2, .cx-wrap h3, .cx-wrap h4 { margin: 0; color: var(--cx-ink); font-family: inherit; font-weight: 600; letter-spacing: 0; line-height: 1.3; }
+.cx-wrap h2, .cx-wrap h3, .cx-wrap h4 { margin: 0; color: var(--cx-ink); font-family: "Syne", "DM Sans", Arial, sans-serif; font-weight: 700; letter-spacing: 0.04em; line-height: 1.3; }
 .cx-wrap h2 { font-size: 20px; }
 .cx-wrap h3 { margin: 24px 0 8px; font-size: 16px; }
 .cx-wrap h4 { margin: 0 0 12px; font-size: 15px; }
@@ -66,6 +73,7 @@ body:has(.cx-wrap) .page-content-wrapper .container { max-width: 1280px; padding
 .cx-wrap a:where(:not(.cx-btn)) { color: var(--cx-ink); }
 [data-theme="dark"] .cx-wrap { color-scheme: dark; }
 .cx-sub, .cx-muted { color: var(--cx-muted); font-size: 13px; }
+.cx-wrap .cx-muted, .cx-wrap .cx-sub, .cx-table th { color: #436581; }
 .cx-wrap .cx-help { margin: 4px 0 10px; }
 .cx-wrap .cx-sub, .cx-toolbar .cx-muted { margin: 2px 0 0; }
 
@@ -228,6 +236,9 @@ a.cx-tile:hover { background: var(--cx-fill-soft); text-decoration: none; }
 
 @media (max-width: 860px) {
   .cx-wrap input, .cx-wrap select, .cx-wrap textarea { font-size: 16px; }
+  /* The retail menu already has a Menu button. Hide Frappe's second navbar button. */
+  body:has(.cx-wrap):has(.rs-menu) .navbar-toggler,
+  body:has(.cx-wrap):has(.rs-menu) .navbar .navbar-collapse { display: none !important; }
 }
 .cx-wrap .cx-table input[type="checkbox"] { width: 16px; height: 16px; min-width: 0; padding: 0; margin: 0; vertical-align: middle; }
 .cx-wrap #product-import-skipped { margin-top: 12px; }
@@ -245,7 +256,7 @@ a.cx-tile:hover { background: var(--cx-fill-soft); text-decoration: none; }
   .cx-wrap {
     --cx-ink: #171717;
     --cx-text: #383838;
-    --cx-muted: #6b6b6b;
+    --cx-muted: #436581;
     --cx-line: #e2e2e2;
     --cx-line-soft: #ededed;
     --cx-fill: #f3f3f3;

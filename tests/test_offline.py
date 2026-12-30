@@ -90,6 +90,10 @@ def matches(actual, expected):
 			return actual is not None and actual > value
 		if op == "<":
 			return actual is not None and actual < value
+		if op == "<=":
+			return actual is not None and actual <= value
+		if op == ">=":
+			return actual is not None and actual >= value
 		raise AssertionError(f"Unsupported operator {op}")
 	return actual == expected
 
@@ -2827,10 +2831,129 @@ class LedgerTests(OfflineTest):
 		ledger = importlib.import_module(
 			"retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry"
 		)
+		self.s.add("Consignor Product", name="SKU-A", email_id="a", has_variants=0, qty_on_hand=7)
 		self.s.add("Consignor Ledger Entry", name="B", consignor="a", posting_date="2027-01-01", qty=10)
 		self.s.add("Consignor Ledger Entry", name="A", consignor="a", posting_date="2027-01-05", qty=-3, qty_holding=-3)
 		self.assertEqual(ledger.recalculate_holdings("a"), {"B": 10, "A": 7})
 		self.assertEqual([e.qty_holding for e in self.s.find("Consignor Ledger Entry")], [10, 7])
+
+	def test_opening_stock_is_included_in_ledger_holding(self):
+		# Migrated stock never wrote a ledger row. Alijuna-style: 144 on hand, ledger movements -23.
+		ledger = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry"
+		)
+		self.s.add("Consignor Product", name="ALI-1", email_id="alijuna", has_variants=0, qty_on_hand=144)
+		self.s.add("Consignor Ledger Entry", name="SALE", consignor="alijuna", posting_date="2026-12-10", qty=-23, qty_holding=-23)
+		self.assertEqual(ledger.get_opening_holding("alijuna"), 167)
+		self.assertEqual(ledger.recalculate_holdings("alijuna"), {"SALE": 144})
+		self.assertEqual(self.s.find("Consignor Ledger Entry", "SALE")[0].qty_holding, 144)
+
+	def test_portal_stock_follows_warehouse_bins(self):
+		outlets = importlib.import_module("retail_consignor_management.outlets")
+		wh = self.consignment(stock=0)
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 1
+		examples = (
+			("ALI-SurrealB-B", -3, 0),
+			("AJFM-WPS", 3, 7),
+			("AJFM-GC-44", 0, 2),
+		)
+		for sku, portal_qty, warehouse_qty in examples:
+			self.s.add("Item", name=sku)
+			self.s.add(
+				"Consignor Product", name=sku, item=sku, email_id="artist@example.com",
+				has_variants=0, qty_on_hand=portal_qty, product_sell_price=10,
+			)
+			if warehouse_qty:
+				self.s.move_stock(sku, wh, warehouse_qty)
+			row = D(name=sku, item=sku, qty_on_hand=portal_qty)
+			outlets.apply_warehouse_stock([row])
+			self.assertEqual(row.qty_on_hand, warehouse_qty, sku)
+			self.assertEqual(outlets.get_product_holding(sku), warehouse_qty, sku)
+
+	def test_same_day_ledger_rows_sort_by_time_then_creation(self):
+		ledger = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry"
+		)
+		rows = [
+			D(name="late", posting_date="2026-12-10", posting_time="15:00:00", creation="2026-12-10 15:00:01"),
+			D(name="early", posting_date="2026-12-10", posting_time="09:00:00", creation="2026-12-10 16:00:00"),
+			D(name="tie-b", posting_date="2026-12-10", posting_time="09:00:00", creation="2026-12-10 09:00:02"),
+			D(name="tie-a", posting_date="2026-12-10", posting_time="09:00:00", creation="2026-12-10 09:00:01"),
+		]
+		self.assertEqual(
+			[row.name for row in ledger.sort_ledger_entries(rows)],
+			["tie-a", "tie-b", "early", "late"],
+		)
+		self.assertEqual(
+			[row.name for row in ledger.sort_ledger_entries(rows, reverse=True)],
+			["late", "early", "tie-b", "tie-a"],
+		)
+
+
+class SalesDisplayTests(OfflineTest):
+	def test_outlet_label_prefers_the_readable_name(self):
+		outlets = importlib.import_module("retail_consignor_management.outlets")
+		self.s.add("Warehouse", name="CFM West - CGS", warehouse_name="CFM West")
+		self.s.add("Consignor Product Sale", name="SALE-1", outlet_external_id="OUTLET-998877", outlet_name="CFM South")
+		self.assertEqual(outlets.get_sale_outlet_label("CFM West - CGS"), "CFM West")
+		self.assertEqual(outlets.get_sale_outlet_label("OUTLET-998877", "CFM South"), "CFM South")
+		self.assertEqual(outlets.get_sale_outlet_label("OUTLET-998877"), "CFM South")
+
+	def test_sales_page_shows_store_share_and_home_shows_product_name(self):
+		sales = (ROOT / "retail_consignor_management/www/consignor_sales.html").read_text(encoding="utf-8")
+		home = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text(encoding="utf-8")
+		self.assertIn("Store share", sales)
+		self.assertIn("product_label", home)
+		report = importlib.import_module(
+			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales"
+		)
+		totals = report.get_totals([D(quantity=1, retail_amount=40, consignor_share=20)])
+		self.assertEqual(totals["store_share"], 20)
+
+	def test_recent_sale_label_includes_the_product_name(self):
+		home = importlib.import_module("retail_consignor_management.www.consignor.home")
+		self.s.add("Consignor Product", name="ALI-SurrealB-B", product_name="Surreal Bowl", product_sku="ALI-SurrealB-B")
+		label = home.get_recent_sale_label(D(remarks="Sale of ALI-SurrealB-B x 1", reference_doctype="POS Invoice", reference_name="POS-1"))
+		self.assertEqual(label, "Surreal Bowl (ALI-SurrealB-B)")
+
+
+class BrandingTests(OfflineTest):
+	def test_portal_uses_crafted_goods_brand_and_readable_muted_text(self):
+		css = (ROOT / "retail_consignor_management/public/css/consignor_portal.css").read_text(encoding="utf-8")
+		js = (ROOT / "retail_consignor_management/public/js/consignor_portal.js").read_text(encoding="utf-8")
+		portal = (ROOT / "retail_consignor_management/portal.py").read_text(encoding="utf-8")
+		self.assertIn("Crafted Goods", portal)
+		self.assertIn("crafted_logo_full.svg", js)
+		self.assertIn("#436581", css)
+		self.assertIn("--cx-muted: #436581", css)
+		self.assertNotIn("--cx-muted: var(--text-muted)", css)
+		self.assertIn("navbar-toggler", css)
+		self.assertIn('"Products"', js)
+		self.assertIn('"Ledger"', js)
+		self.assertTrue((ROOT / "retail_consignor_management/public/images/crafted_logo_full.svg").is_file())
+		self.assertTrue((ROOT / "retail_consignor_management/public/fonts/Syne-700.ttf").is_file())
+		self.assertTrue((ROOT / "retail_consignor_management/public/fonts/DMSans-400.ttf").is_file())
+
+
+class PayoutClaimTests(OfflineTest):
+	def test_home_does_not_advertise_a_store_credit_bonus_without_a_request_form(self):
+		home = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text(encoding="utf-8")
+		payout = (ROOT / "retail_consignor_management/www/consignor_payout.html").read_text(encoding="utf-8")
+		self.assertNotIn("bonus", home.lower())
+		self.assertNotIn("store_credit_bonus", home)
+		self.assertNotIn("request", payout.lower())
+		self.assertNotIn("<form", payout.lower())
+
+
+class TerminatedHomeTests(OfflineTest):
+	def test_terminated_home_shows_terminated_state(self):
+		home = (ROOT / "retail_consignor_management/www/consignor/home.html").read_text(encoding="utf-8")
+		source = (ROOT / "retail_consignor_management/www/consignor/home.py").read_text(encoding="utf-8")
+		self.assertIn("is_terminated", source)
+		self.assertIn("Terminated", home)
+		self.assertIn("active items", home)
+		self.assertIn("{% if consignor_name and is_terminated %}", home)
+		self.assertNotIn("157 active items", home)
 
 
 class LandingPageTests(OfflineTest):
@@ -4367,7 +4490,7 @@ class IssueRegressionTests(OfflineTest):
 		self.assertNotIn("credit", fields)
 		self.assertNotIn("description", fields)
 		self.assertIn('fields=["amount"]', home_py)
-		self.assertIn('fields=["posting_date", "remarks", "amount"]', home_py)
+		self.assertIn('fields=["posting_date", "remarks", "amount", "reference_doctype", "reference_name"]', home_py)
 		self.assertNotRegex(home_py, r'fields=\[[^\]]*"credit"')
 		self.assertNotRegex(home_py, r'fields=\[[^\]]*"description"')
 		self.assertIn("sale.amount", home_html)
@@ -4918,13 +5041,47 @@ class NegativeBalanceTests(OfflineTest):
 		self.rent.set_report_fees(report, [{"amount": 30}], carried=0)
 		self.assertEqual((report.total_after_fees, report.carried_forward), (0, 20))
 
-	def test_negative_closing_balance_is_in_the_csv_only_when_negative(self):
+	def test_closing_balance_is_always_in_the_csv(self):
 		downloads = importlib.import_module("retail_consignor_management.downloads")
 		report = Doc(self.s, consignor_name="One", month_of_sales="2026-12", total_month_sales=0,
 		             total_payment_to_consignor=0, closing_balance=-19.20, summary_of_consignor_sales=[])
 		self.assertIn(["Closing balance", -19.20], downloads.get_report_rows(report))
 		report.closing_balance = 12
-		self.assertNotIn("Closing balance", [row[0] for row in downloads.get_report_rows(report) if row])
+		self.assertIn(["Closing balance", 12], downloads.get_report_rows(report))
+
+	def test_december_closing_balance_matches_ledger_when_account_was_left_at_zero(self):
+		# Stored CSRs showed $0.00 while Alijuna and artbyJFM were owed $412.50 and $285.87.
+		self.consignor("alijuna", account_balance=0)
+		self.ledger("alijuna", "2026-12-05", "Sale", 412.50)
+		self.assertEqual(self.rent.get_closing_balance("alijuna", "2026-12-31"), 412.50)
+		self.consignor("artbyjfm", account_balance=0)
+		self.ledger("artbyjfm", "2026-12-08", "Sale", 285.87)
+		self.assertEqual(self.rent.get_closing_balance("artbyjfm", "2026-12-31"), 285.87)
+
+	def test_gst_registered_consignor_is_charged_gst_on_their_share(self):
+		reports = importlib.import_module("retail_consignor_management.monthly_reports")
+		self.s.add("Store Consignor", name="alijuna", brand_name="Alijuna", gst="yes", consignor_rate=50, payment_method="e-transfer")
+		self.s.add("Store Consignor", name="nongst", brand_name="No GST", gst="no", consignor_rate=50, payment_method="e-transfer")
+		self.assertEqual(reports.get_report_gst("alijuna", 412.50), 20.63)
+		self.assertEqual(reports.get_report_gst("nongst", 412.50), 0)
+		self.s.add(
+			"Consignor Sales Report", name="CSR-GST", email_id="alijuna", month_of_sales="2026-12",
+			total_payment_to_consignor=412.50, total_gst=0, closing_balance=0,
+		)
+		reports.recompute_monthly_report_balances(name="CSR-GST")
+		self.assertEqual(self.s.find("Consignor Sales Report", "CSR-GST")[0].total_gst, 20.63)
+
+	def test_staff_can_recompute_stored_closing_balances(self):
+		reports = importlib.import_module("retail_consignor_management.monthly_reports")
+		self.consignor("alijuna", account_balance=0)
+		self.ledger("alijuna", "2026-12-05", "Sale", 412.50)
+		self.s.add(
+			"Consignor Sales Report", name="CSR-2026-12-01", email_id="alijuna",
+			month_of_sales="2026-12", closing_balance=0, report_status="Sent", report_sent=1,
+		)
+		result = reports.recompute_monthly_report_balances(month="2026-12")
+		self.assertEqual(result["updated"], 1)
+		self.assertEqual(self.s.find("Consignor Sales Report", "CSR-2026-12-01")[0].closing_balance, 412.50)
 
 	def test_negative_balances_report_is_a_standard_report_builder_report(self):
 		path = ROOT / "retail_consignor_management/retail_consignor_management/report/consignor_negative_balances/consignor_negative_balances.json"

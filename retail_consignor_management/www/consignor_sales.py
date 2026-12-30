@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 import frappe
 from frappe.utils import get_first_day, today
 
-from retail_consignor_management.outlets import get_label
+from retail_consignor_management.outlets import get_sale_outlet_label
 from retail_consignor_management.portal import apply_portal_context, require_consignor_user
 from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import execute, get_allowed_consignor, get_totals
 from retail_consignor_management.sku import find_consignor, get_display_names, get_link_codes
@@ -69,7 +69,14 @@ def get_context(context):
 	context.consignor = consignor
 	context.chart = chart
 	context.stores = get_stores(filters, data)
-	context.store_labels = {store: get_label(store) for store in context.stores}
+	names = {}
+	for row in data:
+		if row.outlet:
+			names[row.outlet] = get_sale_outlet_label(row.outlet, row.get("outlet_name"))
+			row.outlet_label = names[row.outlet]
+		else:
+			row.outlet_label = ""
+	context.store_labels = {store: names.get(store) or get_sale_outlet_label(store) for store in context.stores}
 	context.title = "Sales"
 
 
