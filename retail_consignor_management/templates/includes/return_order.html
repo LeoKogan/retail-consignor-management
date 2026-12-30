@@ -12,16 +12,17 @@
   </summary>
   <div class="cx-order-body">
     <div class="cx-table-wrap"><table class="cx-table">
-      <thead><tr><th>Product</th><th class="cx-num">Qty</th><th>Reason</th></tr></thead>
+      <thead><tr><th>SKU</th><th>Product</th><th class="cx-num">Qty</th><th>Reason</th></tr></thead>
       <tbody>
       {% for it in r.line_items %}
         <tr>
+          <td>{{ (it.product or "") | upper | e }}</td>
           <td>{{ (it.product_name or it.product) | e }}</td>
           <td class="cx-num">{{ it.qty }}</td>
           <td>{{ (it.reason or "") | e }}</td>
         </tr>
       {% else %}
-        <tr><td colspan="3" class="cx-muted">No lines</td></tr>
+        <tr><td colspan="4" class="cx-muted">No lines</td></tr>
       {% endfor %}
       </tbody>
     </table></div>

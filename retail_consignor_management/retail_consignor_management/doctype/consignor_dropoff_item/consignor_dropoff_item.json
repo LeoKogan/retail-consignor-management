@@ -16,7 +16,7 @@
    "fieldname": "product",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Product",
+   "label": "SKU",
    "options": "Consignor Product"
   },
   {
