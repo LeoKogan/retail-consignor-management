@@ -28,7 +28,7 @@ def get_context(context):
         "Consignor Dropoff",
         filters=filters,
         fields=["name", "docstatus", "dropoff_date", "delivery_date", "status", "total_items", "estimated_value", "notes", "modified", "custom_target_warehouse"],
-        order_by="modified desc",
+        order_by="delivery_date desc, dropoff_date desc, modified desc",
         limit_page_length=1 if context.detail_mode else 100,
     )
     for d in context.dropoffs:

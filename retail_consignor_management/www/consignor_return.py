@@ -47,7 +47,7 @@ def get_returns(consignor, name=None):
         "Consignor Return",
         filters=filters,
         fields=["name", "return_date", "status", "remarks", "modified", "return_warehouse"],
-        order_by="modified desc",
+        order_by="return_date desc, modified desc",
         limit_page_length=100,
     )
     for r in returns:
@@ -63,7 +63,7 @@ def get_returns(consignor, name=None):
         filters={**filters, "consignor_return": ["is", "not set"]},
         fields=["name", "date", "status", "comments", "modified", "custom_source_warehouse",
                     "responsibility", "consignor_amount", "legacy_stock_return"],
-        order_by="modified desc",
+        order_by="date desc, modified desc",
         limit_page_length=100,
     )
     for r in adjustments:
@@ -87,4 +87,5 @@ def get_returns(consignor, name=None):
         for line in r["line_items"]:
             line["product"], line["qty"] = line["product_name"], line["quantity"]  # links to the product
             line["product_name"] = frappe.db.get_value("Consignor Product", line["product"], "product_name")
-    return sorted(returns + adjustments, key=lambda r: str(r.modified), reverse=True)[:100]
+    # Most recent consignor stock return date first; last change breaks ties.
+    return sorted(returns + adjustments, key=lambda r: (str(r.return_date or ""), str(r.modified)), reverse=True)[:100]
