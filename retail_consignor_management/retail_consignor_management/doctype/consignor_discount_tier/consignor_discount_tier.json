@@ -1,0 +1,50 @@
+{
+ "actions": [],
+ "creation": "2026-12-28 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "days_on_floor",
+  "discount_percent",
+  "apply_automatically"
+ ],
+ "fields": [
+  {
+   "fieldname": "days_on_floor",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Days on Floor",
+   "reqd": 1,
+   "description": "Apply this discount after item has been on floor for this many days"
+  },
+  {
+   "fieldname": "discount_percent",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "Discount %",
+   "reqd": 1,
+   "description": "Percentage off the original price"
+  },
+  {
+   "fieldname": "apply_automatically",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Auto Apply",
+   "default": "1",
+   "description": "If checked, discount is applied automatically by scheduled job"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-28 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Consignor Management",
+ "name": "Consignor Discount Tier",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "days_on_floor",
+ "sort_order": "ASC",
+ "states": []
+}

@@ -1,0 +1,164 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<div class="cx-wrap">
+{% include "templates/includes/consignor_picker.html" %}
+
+  {% if detail_mode %}
+  <div class="cx-toolbar">
+    <div>
+      <h2>Stock drop-off</h2>
+      <p class="cx-muted">Viewing a single order. <a href="/consignor-dropoff">All stock drop-offs</a> · <a href="/consignor-ledger">Back to ledger</a></p>
+    </div>
+  </div>
+  {% if not dropoffs %}
+    <div class="cx-empty">Stock drop-off <strong>{{ focus_name }}</strong> was not found for this consignor.</div>
+  {% endif %}
+  {% for d in dropoffs %}
+  {% include "templates/includes/dropoff_order.html" %}
+  {% endfor %}
+
+  {% else %}
+  <div class="cx-toolbar">
+    <div>
+      <h2>Stock drop-offs</h2>
+      <p class="cx-muted">Tell us which products you are bringing in and how many. One drop-off can hold several products.</p>
+    </div>
+    {% if consignor_name and not has_pending_returns %}<button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import from a file</button>{% endif %}
+  </div>
+  {% if has_pending_returns %}
+    <div class="cx-alert">
+      <strong>There is a stock return in review</strong>
+      <p class="cx-muted">New stock drop-offs can be added once the stock return is settled.</p>
+    </div>
+  {% endif %}
+  {% if consignor_name and not has_pending_returns %}
+  <details class="cx-order cx-order-new">
+  <summary><strong>+ New stock drop-off</strong></summary>
+  <form id="new-dropoff" class="cx-order-body">
+    <p class="cx-muted">Add the products you are bringing in. Only approved products can be dropped off.</p>
+    {% set outlet_label = "Store that receives the products" %}
+    {% set outlet_help = "The store you are bringing the products to." %}
+    {% include "templates/includes/outlet_select.html" %}
+    {% set import_type = "Dropoff" %}
+    {% include "templates/includes/order_import.html" %}
+    <h4>Products to drop off</h4>
+    <p class="cx-muted cx-help">Choose each product and enter how many pieces you are bringing. The retail price is what customers pay for one piece.</p>
+    <div class="cx-table-wrap"><table class="cx-table" id="dropoff-lines">
+      <thead><tr><th>Product</th><th style="width:120px">Retail price</th><th style="width:110px">Qty</th><th style="width:70px"></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p>
+      <button type="button" class="cx-btn cx-btn-secondary" id="add-dropoff-line">+ Add product</button>
+    </p>
+    <label for="dropoff-notes">Notes</label>
+    <p class="cx-muted cx-help">Optional. Anything our staff should know about these products.</p>
+    <textarea id="dropoff-notes" name="notes" rows="2"></textarea>
+    <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit stock drop-off</button></p>
+  </form>
+  </details>
+  <script type="application/json" id="approved-products-json">{{ approved_products_json }}</script>
+  {% endif %}
+
+  {% for d in dropoffs %}
+  {% include "templates/includes/dropoff_order.html" %}
+  {% else %}
+  <div class="cx-empty">No orders yet.</div>
+  {% endfor %}
+  {% endif %}
+</div>
+<script>
+(function(){
+  function esc(value){
+    return String(value===null || value===undefined ? "" : value).replace(/[&<>"']/g, function(c){ return "&#"+c.charCodeAt(0)+";"; });
+  }
+  function products(){
+    var el=document.getElementById("approved-products-json");
+    if(!el) return [];
+    try { return JSON.parse(el.textContent||"[]"); } catch(e) { return []; }
+  }
+  function retailFor(name){
+    var p=products().find(function(x){ return x.name===name; });
+    if(!p) return null;
+    var v=p.product_sell_price;
+    if(v===null || v===undefined || v==="") v=p.sale_price;
+    return v;
+  }
+  function productOptionsHtml(){
+    var opts='<option value="">— select product —</option>';
+    products().forEach(function(p){
+      var retail=p.product_sell_price;
+      if(retail===null || retail===undefined || retail==="") retail=p.sale_price;
+      var priceTxt=(retail!==null && retail!==undefined && retail!=="") ? (" · $"+Number(retail).toFixed(2)) : "";
+      var label=(p.product_sku||"")+" — "+(p.product_name||p.name)+priceTxt;
+      opts+='<option value="'+esc(p.name)+'">'+esc(label)+'</option>';
+    });
+    return opts;
+  }
+  function formatMoney(v){
+    if(v===null || v===undefined || v==="") return "—";
+    return "$"+Number(v).toFixed(2);
+  }
+  function addLine(item){
+    var tbody=document.querySelector("#dropoff-lines tbody");
+    if(!tbody) return;
+    var tr=document.createElement("tr");
+    tr.innerHTML=
+      '<td><select class="line-product" required>'+productOptionsHtml()+'</select></td>'+
+      '<td class="line-retail cx-muted">—</td>'+
+      '<td><input class="line-qty" type="number" min="1" value="1" required></td>'+
+      '<td><button type="button" class="cx-btn cx-btn-secondary line-remove">Remove</button></td>';
+    tbody.appendChild(tr);
+    var sel=tr.querySelector(".line-product");
+    var retailCell=tr.querySelector(".line-retail");
+    function syncRetail(){
+      retailCell.textContent=formatMoney(retailFor(sel.value));
+    }
+    sel.addEventListener("change", syncRetail);
+    if(item){
+      tr.querySelector(".line-product").value=item.product;
+      tr.querySelector(".line-qty").value=item.qty;
+      syncRetail();
+    }
+    tr.querySelector(".line-remove").addEventListener("click", function(){
+      if(tbody.querySelectorAll("tr").length>1) tr.remove();
+    });
+  }
+  frappe.ready(function(){
+    var addBtn=document.getElementById("add-dropoff-line");
+    if(addBtn){
+      addBtn.addEventListener("click", function(){ addLine(); });
+      addLine();
+      cxSetupImport(function(items){
+        document.querySelector("#dropoff-lines tbody").innerHTML="";
+        items.forEach(addLine);
+      });
+    }
+    var form=document.getElementById("new-dropoff");
+    if(form){
+      form.addEventListener("submit", function(e){
+        e.preventDefault();
+        var items=[];
+        form.querySelectorAll("#dropoff-lines tbody tr").forEach(function(tr){
+          var product=tr.querySelector(".line-product").value;
+          var quantity=tr.querySelector(".line-qty").value;
+          if(product) items.push({product:product, quantity:quantity});
+        });
+        if(!items.length){
+          frappe.msgprint("Add at least one product to the stock drop-off.");
+          return;
+        }
+        frappe.call({
+          method:"retail_consignor_management.portal.create_dropoff",
+          args:{ items:items, notes:form.notes.value, outlet:cxOutlet() },
+          callback:function(){ location.reload(); }
+        });
+      });
+    }
+  });
+})();
+function approveDrop(name){
+  frappe.call({method:"retail_consignor_management.portal.approve_dropoff", args:{dropoff:name, status:"Accepted"},
+    callback:function(){ location.reload(); }});
+}
+</script>
+{% endblock %}

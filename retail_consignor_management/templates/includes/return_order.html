@@ -1,0 +1,36 @@
+{# One order as an expandable row. Expects `r` and `detail_mode`. #}
+{% from "templates/includes/status.html" import badge %}
+<details class="cx-order"{% if detail_mode %} open{% endif %}>
+  <summary>
+    <strong>{{ r.name }}</strong>
+    <span class="cx-muted">{{ r.return_date }}{% if r.outlet %} · {{ r.outlet | e }}{% endif %}</span>
+    {{ badge(r.status) }}
+    {% if r.get("damage_summary") %}
+      <span class="cx-muted">{{ r.damage_summary | e }} · {{ _("Responsibility") }}: {{ _(r.responsibility) | e }} · {{ _("Amount to Consignor") }}: &#36;{{ "{:,.2f}".format(r.consignor_amount or 0) }}</span>
+    {% endif %}
+    <span class="cx-muted cx-order-count">{{ r.line_items|length }} product{% if r.line_items|length != 1 %}s{% endif %}</span>
+  </summary>
+  <div class="cx-order-body">
+    <div class="cx-table-wrap"><table class="cx-table">
+      <thead><tr><th>Product</th><th class="cx-num">Qty</th><th>Reason</th></tr></thead>
+      <tbody>
+      {% for it in r.line_items %}
+        <tr>
+          <td>{{ (it.product_name or it.product) | e }}</td>
+          <td class="cx-num">{{ it.qty }}</td>
+          <td>{{ (it.reason or "") | e }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="3" class="cx-muted">No lines</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if r.remarks %}<p class="cx-muted">{{ r.remarks | e }}</p>{% endif %}
+    {% if can_create_return and r.status == "Pending Approval" %}
+    <div class="cx-actions">
+      <button class="cx-btn" onclick="respondReturn('{{ r.name }}','approve')">Approve order</button>
+      <button class="cx-btn cx-btn-secondary" onclick="respondReturn('{{ r.name }}','reject')">Don't accept</button>
+    </div>
+    {% endif %}
+  </div>
+</details>

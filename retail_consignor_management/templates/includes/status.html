@@ -1,0 +1,7 @@
+{# How a status reads on the portal. The stored status stays the same. #}
+{% macro label(status) -%}
+{{ {"Pending Manager Approval": "In review", "Pending Approval": "In review", "Pending": "In review", "Rejected": "Not accepted"}.get(status or "Pending", status) | e }}
+{%- endmacro %}
+{% macro badge(status) -%}
+<span class="cx-badge {% if status in ('Approved', 'Accepted', 'Completed') %}cx-badge-approved{% elif status in ('Rejected', 'Cancelled') %}cx-badge-rejected{% else %}cx-badge-pending{% endif %}">{{ label(status) }}</span>
+{%- endmacro %}

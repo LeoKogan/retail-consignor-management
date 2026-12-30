@@ -1,0 +1,546 @@
+{
+ "actions": [],
+ "allow_copy": 1,
+ "allow_import": 1,
+ "allow_rename": 1,
+ "autoname": "field:email_id",
+ "creation": "2025-12-26 00:00:00.000000",
+ "default_print_format": "Consignor Applicant Contract",
+ "default_view": "List",
+ "description": "Applicant to be a Consignor",
+ "doctype": "DocType",
+ "document_type": "Document",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "applicant_information_section",
+  "first_name",
+  "last_name",
+  "phone_number",
+  "email_id",
+  "brand_name",
+  "consignor_category",
+  "brand_description",
+  "location_choices",
+  "locations",
+  "column_break_3",
+  "instagram",
+  "website",
+  "application_status",
+  "amended_from",
+  "consignor_id",
+  "signed_contract",
+  "product_image",
+  "attach_product_image",
+  "address",
+  "city",
+  "province",
+  "postal_code",
+  "product_photos_section",
+  "product_photos_view",
+  "product_photos",
+  "tab_break_payment",
+  "payment_information_section",
+  "company_name",
+  "gst_number",
+  "gst",
+  "column_break_payment",
+  "payment_method",
+  "bank_institution_number",
+  "bank_transit_number",
+  "bank_account_number",
+  "e_transfer_email",
+  "consignor_evaluation_tab",
+  "consignor_evaluation_section",
+  "consignor_rate",
+  "consignor_fees",
+  "applicant_rating",
+  "terms_shared_on",
+  "terms_email_sent_on",
+  "notes",
+  "notification_email_available",
+  "contract_signing_tab",
+  "contract_link_sent_on",
+  "contract_signing_expires_on",
+  "column_break_signing",
+  "contract_signed_name",
+  "contract_signed_on",
+  "contract_signed_ip",
+  "contract_signed_user_agent",
+  "contract_signature",
+  "contract_document_hash",
+  "contract_has_old_rent",
+  "contract_rent_per_location",
+  "contract_signing_token",
+  "contract_signing_token_hash"
+ ],
+ "fields": [
+  {
+   "fieldname": "applicant_information_section",
+   "fieldtype": "Section Break",
+   "label": "Applicant Information"
+  },
+  {
+   "fieldname": "first_name",
+   "fieldtype": "Data",
+   "label": "First Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "last_name",
+   "fieldtype": "Data",
+   "label": "Last name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "phone_number",
+   "fieldtype": "Data",
+   "label": "Phone Number",
+   "options": "Phone",
+   "reqd": 1
+  },
+  {
+   "bold": 1,
+   "fieldname": "email_id",
+   "fieldtype": "Data",
+   "in_filter": 1,
+   "in_global_search": 1,
+   "in_list_view": 1,
+   "in_preview": 1,
+   "in_standard_filter": 1,
+   "label": "Email Address",
+   "options": "Email",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "brand_name",
+   "fieldtype": "Data",
+   "label": "Brand Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "consignor_category",
+   "fieldtype": "Link",
+   "label": "Consignor Category",
+   "options": "Consignor Category",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "brand_description",
+   "fieldtype": "Long Text",
+   "label": "Products / Brand description",
+   "reqd": 1
+  },
+  {
+   "fieldname": "location_choices",
+   "fieldtype": "Small Text",
+   "label": "Locations Chosen by the Applicant",
+   "read_only": 1,
+   "depends_on": "eval:doc.location_choices",
+   "description": "As sent with the application."
+  },
+  {
+   "fieldname": "locations",
+   "fieldtype": "Table MultiSelect",
+   "label": "Locations",
+   "options": "Consignor Location",
+   "description": "The stores where this consignor wants to sell. The contract lists them, with the rent for each. Needed before you send the contract."
+  },
+  {
+   "fieldname": "column_break_3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "instagram",
+   "fieldtype": "Data",
+   "label": "Instagram"
+  },
+  {
+   "fieldname": "website",
+   "fieldtype": "Data",
+   "label": "Web"
+  },
+  {
+   "default": "Received",
+   "fieldname": "application_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Application Status",
+   "options": "Received\nTerms Shared\nRejected\nHold\nAccepted\nContract Sent\nContract Signed\nContract Received\nDeclined Terms\nConsignor Created"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Consignor Applicant",
+   "print_hide": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "consignor_id",
+   "fieldtype": "Data",
+   "label": "Consignor Id"
+  },
+  {
+   "description": "The signed contract. Filled automatically when the applicant signs online, or upload the signed copy before setting the status to Contract Signed or Consignor Created.",
+   "fieldname": "signed_contract",
+   "fieldtype": "Attach",
+   "label": "Signed Contract",
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "product_image",
+   "fieldtype": "Image",
+   "label": "Product Image",
+   "depends_on": "eval:doc.attach_product_image"
+  },
+  {
+   "fieldname": "attach_product_image",
+   "fieldtype": "Attach Image",
+   "label": "Attach Product Image",
+   "depends_on": "eval:doc.attach_product_image"
+  },
+  {
+   "fieldname": "address",
+   "fieldtype": "Data",
+   "label": " Address",
+   "reqd": 1
+  },
+  {
+   "fieldname": "city",
+   "fieldtype": "Data",
+   "label": "City/Town",
+   "reqd": 1
+  },
+  {
+   "fieldname": "province",
+   "fieldtype": "Select",
+   "label": "State/Province",
+   "reqd": 1,
+   "options": "\nAlberta\nBritish Columbia\nManitoba\nNew Brunswick\nNewfoundland and Labrador\nNorthwest Territories\nNova Scotia\nNunavut\nOntario\nPrince Edward Island\nQuebec\nSaskatchewan\nYukon"
+  },
+  {
+   "fieldname": "postal_code",
+   "fieldtype": "Data",
+   "label": "Postal Code",
+   "reqd": 1
+  },
+  {
+   "fieldname": "product_photos_section",
+   "fieldtype": "Section Break",
+   "label": "Product Photos"
+  },
+  {
+   "fieldname": "product_photos_view",
+   "fieldtype": "HTML",
+   "label": "Product Photos"
+  },
+  {
+   "fieldname": "product_photos",
+   "fieldtype": "Table",
+   "label": "Photos",
+   "options": "Consignor Applicant Photo",
+   "no_copy": 1,
+   "print_hide": 1,
+   "description": "Up to 10. Only Consignor Managers can open them."
+  },
+  {
+   "fieldname": "tab_break_payment",
+   "fieldtype": "Tab Break",
+   "label": "Payment Information"
+  },
+  {
+   "fieldname": "payment_information_section",
+   "fieldtype": "Section Break",
+   "label": "Payment information"
+  },
+  {
+   "fieldname": "company_name",
+   "fieldtype": "Data",
+   "label": "Company Name",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.gst == 'yes';",
+   "fieldname": "gst_number",
+   "fieldtype": "Data",
+   "label": "GST Number",
+   "mandatory_depends_on": "eval:doc.gst == 'yes'"
+  },
+  {
+   "default": "no",
+   "fieldname": "gst",
+   "fieldtype": "Select",
+   "label": "Collect GST",
+   "options": "yes\nno",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_payment",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "e-transfer",
+   "fieldname": "payment_method",
+   "fieldtype": "Select",
+   "label": "Payment method",
+   "options": "e-transfer\nEFT\nCash\nStore Credit\nCredit Card",
+   "reqd": 1,
+   "sort_options": 1
+  },
+  {
+   "depends_on": "eval:doc.payment_method == 'EFT';",
+   "fieldname": "bank_institution_number",
+   "fieldtype": "Data",
+   "label": "Bank Institution Number",
+   "mandatory_depends_on": "eval:doc.payment_method == 'EFT';"
+  },
+  {
+   "depends_on": "eval:doc.payment_method == 'EFT';",
+   "fieldname": "bank_transit_number",
+   "fieldtype": "Data",
+   "label": "Bank Transit Number",
+   "mandatory_depends_on": "eval:doc.payment_method == 'EFT';"
+  },
+  {
+   "depends_on": "eval:doc.payment_method == 'EFT';",
+   "fieldname": "bank_account_number",
+   "fieldtype": "Data",
+   "label": "Bank Account Number",
+   "mandatory_depends_on": "eval:doc.payment_method == 'EFT';"
+  },
+  {
+   "depends_on": "eval:doc.payment_method == 'e-transfer';",
+   "fieldname": "e_transfer_email",
+   "fieldtype": "Data",
+   "label": "E-transfer Email",
+   "mandatory_depends_on": "eval:doc.payment_method == 'e-transfer';"
+  },
+  {
+   "fieldname": "consignor_evaluation_tab",
+   "fieldtype": "Tab Break",
+   "label": "Consignor Evaluation"
+  },
+  {
+   "fieldname": "consignor_evaluation_section",
+   "fieldtype": "Section Break",
+   "label": "Consignor Conditions"
+  },
+  {
+   "default": "50",
+   "fieldname": "consignor_rate",
+   "fieldtype": "Percent",
+   "label": "Consignor Rate",
+   "non_negative": 1,
+   "options": "1-100",
+   "precision": "0"
+  },
+  {
+   "fetch_if_empty": 1,
+   "fieldname": "consignor_fees",
+   "fieldtype": "Text",
+   "label": "Consignor Fees",
+   "description": "Optional fees agreed with this consignor."
+  },
+  {
+   "fieldname": "applicant_rating",
+   "fieldtype": "Rating",
+   "in_list_view": 1,
+   "label": "Consignor Rating"
+  },
+  {
+   "fieldname": "terms_shared_on",
+   "fieldtype": "Datetime",
+   "label": "Terms Shared On",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "description": "When the application first reached Terms Shared."
+  },
+  {
+   "fieldname": "terms_email_sent_on",
+   "fieldtype": "Datetime",
+   "label": "Terms Email Sent On",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Long Text",
+   "label": "Notes",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notification_email_available",
+   "fieldtype": "Check",
+   "label": "Notification Email Available",
+   "hidden": 1,
+   "read_only": 1,
+   "default": "0",
+   "no_copy": 1,
+   "print_hide": 1,
+   "report_hide": 1
+  },
+  {
+   "fieldname": "contract_signing_tab",
+   "fieldtype": "Tab Break",
+   "label": "Contract Signing"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_link_sent_on",
+   "fieldtype": "Datetime",
+   "label": "Contract Link Sent On"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signing_expires_on",
+   "fieldtype": "Datetime",
+   "label": "Signing Link Expires On"
+  },
+  {
+   "fieldname": "column_break_signing",
+   "fieldtype": "Column Break"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signed_name",
+   "fieldtype": "Data",
+   "label": "Signed Name"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signed_on",
+   "fieldtype": "Datetime",
+   "label": "Signed On"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signed_ip",
+   "fieldtype": "Data",
+   "label": "Signed From IP Address"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signed_user_agent",
+   "fieldtype": "Small Text",
+   "label": "Signed With Browser"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signature",
+   "fieldtype": "Signature",
+   "label": "Signature"
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_document_hash",
+   "fieldtype": "Data",
+   "label": "Signed Contract SHA-256"
+  },
+  {
+   "fieldname": "contract_has_old_rent",
+   "fieldtype": "Check",
+   "label": "Contract Has the Earlier Rent Terms",
+   "default": "0",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "contract_rent_per_location",
+   "fieldtype": "Currency",
+   "label": "Rent per Location in the Contract",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signing_token",
+   "fieldtype": "Data",
+   "label": "Signing Token",
+   "hidden": 1
+  },
+  {
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "fieldname": "contract_signing_token_hash",
+   "fieldtype": "Data",
+   "label": "Signing Token Hash",
+   "hidden": 1,
+   "search_index": 1
+  }
+ ],
+ "icon": "fa fa-user-plus",
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-29 23:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Consignor Management",
+ "name": "Consignor Applicant",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "select": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Consignor Manager",
+   "select": 1,
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "first_name,last_name,email_id,brand_name,phone_number",
+ "sender_field": "email_id",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "subject_field": "notes",
+ "title_field": "brand_name",
+ "track_changes": 1
+}

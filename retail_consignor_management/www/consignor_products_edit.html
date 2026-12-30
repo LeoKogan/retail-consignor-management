@@ -1,0 +1,168 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<div class="cx-wrap">
+{% include "templates/includes/consignor_picker.html" %}
+
+  {% if not product %}
+  <div class="cx-toolbar"><h2>Edit product</h2></div>
+  <div class="cx-empty">We couldn't find this product in your list.</div>
+  {% else %}
+<div class="cx-toolbar">
+    <div>
+      <h2>Edit {{ product.product_name | e }}</h2>
+      <p class="cx-muted">{% if is_staff %}The product goes back to review after a change.{% else %}Our staff will review your changes. The product shows as in review until then.{% endif %}</p>
+    </div>
+  </div>
+
+  <form id="edit-product" class="cx-card">
+    <input type="hidden" name="product_name_original" value="{{ product.name }}">
+    <label>Name</label><input name="product_name" value="{{ (product.product_name or '') | e }}" required>
+    <label>SKU</label><input name="product_sku" value="{{ (product.product_sku or '') | e }}" disabled>
+    <p class="cx-muted">The SKU can't be changed.</p>
+    <label>{{ "Starting price for new variants" if product.has_variants else "Retail price" }}</label><input name="retail_price" type="number" step="0.01" min="0" value="{{ product.sale_price or product.product_sell_price or 0 }}" required>
+    <label>Description</label><textarea name="description" rows="4" required>{{ (product.description or product.product_description or '') | e }}</textarea>
+
+    {% if photos %}
+    <label>Current pictures</label>
+    <div class="cx-grid">
+      {% for ph in photos %}
+      <div class="cx-tile">
+        <img src="{{ ph.image }}" alt="">
+        <span class="cx-muted">{% if ph.is_main %}Main{% else %}Photo{% endif %}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <label>Add pictures</label>
+    <input id="product-photos" name="photos" type="file" accept="image/*" multiple>
+    <p class="cx-muted">New pictures will be added to existing ones.</p>
+    <div id="photo-preview" class="cx-grid"></div>
+    <p id="upload-status" class="cx-muted" style="display:none"></p>
+    <p class="cx-form-actions">
+      <button class="cx-btn" type="submit" id="save-product">Save changes</button>
+      <a href="/consignor-products?name={{ product.name }}" class="cx-btn cx-btn-secondary">Cancel</a>
+    </p>
+  </form>
+{% endif %}
+</div>
+{% if product %}
+<script>
+(function(){
+  var input=document.getElementById("product-photos");
+  var preview=document.getElementById("photo-preview");
+  var chosen=[];
+
+  function refreshPreview(){
+    preview.innerHTML="";
+    chosen.forEach(function(file, idx){
+      var url=URL.createObjectURL(file);
+      var card=document.createElement("div");
+      card.className="cx-tile";
+      card.innerHTML='<img alt=""><span class="cx-muted"></span>'+
+        '<button type="button" class="cx-btn cx-btn-secondary" data-idx="'+idx+'">Remove</button>';
+      card.querySelector("img").src=url;
+      card.querySelector("span").textContent=file.name;
+      preview.appendChild(card);
+    });
+    preview.querySelectorAll("button[data-idx]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        chosen.splice(Number(btn.getAttribute("data-idx")), 1);
+        refreshPreview();
+      });
+    });
+  }
+
+  input.addEventListener("change", function(){
+    Array.prototype.forEach.call(input.files||[], function(f){ chosen.push(f); });
+    input.value="";
+    refreshPreview();
+  });
+
+  function uploadFile(file, doctype, docname){
+    return new Promise(function(resolve, reject){
+      var fd=new FormData();
+      fd.append("file", file, file.name);
+      fd.append("is_private", "0");
+      fd.append("doctype", doctype);
+      fd.append("docname", docname);
+      fd.append("folder", "Home");
+      var xhr=new XMLHttpRequest();
+      xhr.open("POST", "/api/method/upload_file");
+      xhr.setRequestHeader("X-Frappe-CSRF-Token", frappe.csrf_token);
+      xhr.onload=function(){
+        try{
+          var r=JSON.parse(xhr.responseText);
+          if(xhr.status>=200 && xhr.status<300 && r.message){ resolve(r.message); }
+          else { reject((r && (r._error_message||r.message)) || xhr.responseText); }
+        }catch(err){ reject(err); }
+      };
+      xhr.onerror=function(){ reject("Upload failed"); };
+      xhr.send(fd);
+    });
+  }
+
+  function attachPhoto(product, fileUrl){
+    return new Promise(function(resolve, reject){
+      frappe.call({
+        method:"retail_consignor_management.portal.attach_product_photo",
+        args:{ product:product, file_url:fileUrl, as_main: 0 },
+        callback:function(r){ resolve(r && r.message); },
+        error:function(err){ reject(err); }
+      });
+    });
+  }
+
+  frappe.ready(function(){
+    var form=document.getElementById("edit-product");
+    var statusEl=document.getElementById("upload-status");
+    var btn=document.getElementById("save-product");
+    form.addEventListener("submit", function(e){
+      e.preventDefault();
+      btn.disabled=true;
+      statusEl.style.display="block";
+      statusEl.textContent="Saving changes…";
+      frappe.call({
+        method:"retail_consignor_management.portal.update_product",
+        args:{
+          product: form.product_name_original.value,
+          product_name: form.product_name.value,
+          retail_price: form.retail_price.value,
+          description: form.description.value
+        },
+        callback:function(r){
+          if(!(r.message && r.message.name)){
+            btn.disabled=false;
+            statusEl.textContent="Could not save changes.";
+            return;
+          }
+          var name=r.message.name;
+          var chain=Promise.resolve();
+          chosen.forEach(function(file, idx){
+            chain=chain.then(function(){
+              statusEl.textContent="Uploading picture "+(idx+1)+" of "+chosen.length+"…";
+              return uploadFile(file, "Consignor Product", name).then(function(fileDoc){
+                var url=(fileDoc && (fileDoc.file_url||fileDoc)) || "";
+                return attachPhoto(name, url);
+              });
+            });
+          });
+          chain.then(function(){
+            window.location="/consignor-products?name="+encodeURIComponent(name);
+          }).catch(function(err){
+            console.error(err);
+            frappe.msgprint("Changes saved, but a picture upload failed.");
+            window.location="/consignor-products?name="+encodeURIComponent(name);
+          });
+        },
+        error:function(){
+          btn.disabled=false;
+          statusEl.style.display="none";
+        }
+      });
+    });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

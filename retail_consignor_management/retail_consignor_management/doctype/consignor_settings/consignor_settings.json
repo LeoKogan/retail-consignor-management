@@ -1,0 +1,416 @@
+{
+ "actions": [],
+ "creation": "2026-12-27 20:40:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "description": "Leave empty to use the default company, or the only company on the site."
+  },
+  {
+   "fieldname": "enable_stock_posting",
+   "label": "Post ERPNext Stock Entries",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "When enabled, approved stock drop-offs create Material Receipts and approved stock returns create Material Issues."
+  },
+  {
+   "fieldname": "default_warehouse",
+   "label": "Default Outlet",
+   "fieldtype": "Link",
+   "options": "Warehouse"
+  },
+  {
+   "fieldname": "clearing_account",
+   "label": "Consignment Stock Clearing Account",
+   "fieldtype": "Link",
+   "options": "Account",
+   "description": "Liability account. Leave empty to use or create Consignment Stock Clearing for the selected company."
+  },
+  {
+   "fieldname": "outlet_warehouse_group",
+   "label": "Outlet Warehouse Group",
+   "fieldtype": "Link",
+   "options": "Warehouse",
+   "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",1]]",
+   "description": "Every enabled warehouse under this group is an outlet, so a new store only has to be added to the group."
+  },
+  {
+   "fieldname": "allowed_warehouses",
+   "label": "Outlets",
+   "fieldtype": "Table",
+   "options": "Consignor Settings Warehouse",
+   "description": "Used when there is no Outlet Warehouse Group. The stores that hold consignment products. If both are empty, the warehouses under the group named Retail are the outlets.",
+   "depends_on": "eval:!doc.outlet_warehouse_group"
+  },
+  {
+   "fieldname": "pricing_section",
+   "fieldtype": "Section Break",
+   "label": "Pricing & Discounts"
+  },
+  {
+   "fieldname": "enable_tiered_discounts",
+   "label": "Enable Tiered Discounts",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Automatically reduce prices based on days on floor"
+  },
+  {
+   "fieldname": "discount_tiers",
+   "label": "Discount Tiers",
+   "fieldtype": "Table",
+   "options": "Consignor Discount Tier",
+   "depends_on": "eval:doc.enable_tiered_discounts",
+   "description": "Define discount percentages based on days on floor. Example: 30 days = 10% off, 60 days = 25% off"
+  },
+  {
+   "fieldname": "column_break_pricing",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "discount_notification",
+   "label": "Notify Consignor of Price Changes",
+   "fieldtype": "Check",
+   "default": "1",
+   "depends_on": "eval:doc.enable_tiered_discounts",
+   "description": "Send email to consignor when automatic discount is applied"
+  },
+  {
+   "fieldname": "expiry_section",
+   "fieldtype": "Section Break",
+   "label": "Consignment Period & Expiry"
+  },
+  {
+   "fieldname": "default_consignment_days",
+   "label": "Default Consignment Period (Days)",
+   "fieldtype": "Int",
+   "default": "90",
+   "description": "Number of days items can remain on consignment before expiry"
+  },
+  {
+   "fieldname": "expiry_warning_days",
+   "label": "Expiry Warning (Days Before)",
+   "fieldtype": "Int",
+   "default": "14",
+   "description": "Send warning notification this many days before expiry"
+  },
+  {
+   "fieldname": "column_break_expiry",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "expiry_action",
+   "label": "On Expiry",
+   "fieldtype": "Select",
+   "options": "\nNotify Only\nAuto Return\nAuto Donate\nAuto Discount",
+   "default": "Notify Only",
+   "description": "Action to take when consignment period expires"
+  },
+  {
+   "fieldname": "donation_discount_percent",
+   "label": "Final Discount Before Donation (%)",
+   "fieldtype": "Percent",
+   "default": "50",
+   "depends_on": "eval:doc.expiry_action=='Auto Donate'",
+   "description": "Apply this final discount before converting to donation"
+  },
+  {
+   "fieldname": "payout_section",
+   "fieldtype": "Section Break",
+   "label": "Payout Settings"
+  },
+  {
+   "fieldname": "enable_store_credit",
+   "label": "Enable Store Credit Payouts",
+   "fieldtype": "Check",
+   "default": "1",
+   "description": "Allow consignors to receive payouts as store credit"
+  },
+  {
+   "fieldname": "store_credit_bonus_percent",
+   "label": "Store Credit Bonus (%)",
+   "fieldtype": "Percent",
+   "default": "10",
+   "depends_on": "eval:doc.enable_store_credit",
+   "description": "Extra for the part of a payout taken as store credit. The part paid in money gets no bonus."
+  },
+  {
+   "fieldname": "column_break_payout",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "minimum_payout_amount",
+   "label": "Minimum Payout Amount",
+   "fieldtype": "Currency",
+   "default": "0",
+   "description": "Shown to consignors, and where a new batch payout starts. Zero means no minimum."
+  },
+  {
+   "fieldname": "auto_payout_threshold",
+   "label": "Auto-Payout Threshold",
+   "fieldtype": "Currency",
+   "default": "0",
+   "description": "Automatically create payout when balance exceeds this amount (0 = disabled)"
+  },
+  {
+   "fieldname": "rent_section",
+   "fieldtype": "Section Break",
+   "label": "Rent",
+   "description": "The contract uses the rent per location below. Its text always says 90 days and every month, so change that text too if you change those."
+  },
+  {
+   "fieldname": "charge_rent",
+   "fieldtype": "Check",
+   "label": "Charge Rent Automatically",
+   "default": "0",
+   "description": "Off: nothing is charged. On: rent is deducted from what each consignor earns, on the first day of their rent period. Periods that already started are never charged. Save, then use Preview Rent to see who pays what."
+  },
+  {
+   "fieldname": "rent_per_location",
+   "fieldtype": "Currency",
+   "label": "Rent per Location per Month",
+   "default": "25",
+   "non_negative": 1,
+   "description": "Charged for each location on the consignor. A consignor can have their own amount, or no rent, on their record."
+  },
+  {
+   "fieldname": "column_break_rent",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "rent_trial_days",
+   "fieldtype": "Int",
+   "label": "Days before Rent Starts",
+   "default": "90",
+   "non_negative": 1,
+   "description": "Counted from the contract start date, or from the day the consignor was added. For consignors without a Next Rent Date."
+  },
+  {
+   "fieldname": "rent_period_months",
+   "fieldtype": "Int",
+   "label": "Months per Rent Charge",
+   "default": "1",
+   "non_negative": 1,
+   "description": "How many months of rent are deducted at once: 1 for every month, 3 for every three months."
+  },
+  {
+   "fieldname": "rent_gst_percent",
+   "fieldtype": "Percent",
+   "label": "GST on Rent (%)",
+   "default": "0",
+   "non_negative": 1,
+   "description": "0 means no GST is added."
+  },
+  {
+   "fieldname": "accounts_section",
+   "fieldtype": "Section Break",
+   "label": "Accounts",
+   "description": "Rent is not income. It lowers the store's cost, because the consignor is paid less."
+  },
+  {
+   "fieldname": "record_in_accounts",
+   "fieldtype": "Check",
+   "label": "Record Payouts and Rent in the Accounts",
+   "default": "1",
+   "description": "Every payout and rent deduction gets a Journal Entry. Cancelling it cancels the entry."
+  },
+  {
+   "fieldname": "consignment_cost_account",
+   "fieldtype": "Link",
+   "label": "Consignment Cost Account",
+   "options": "Account",
+   "depends_on": "eval:doc.record_in_accounts",
+   "description": "The cost of the consignors' goods. Leave empty to use the company's Default Cost of Goods Sold Account."
+  },
+  {
+   "fieldname": "column_break_accounts",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "payout_bank_account",
+   "fieldtype": "Link",
+   "label": "Bank Account for Payouts",
+   "options": "Account",
+   "depends_on": "eval:doc.record_in_accounts",
+   "description": "Payouts by e-Transfer, deposit, cheque and card are paid from here. Leave empty to use the company's Default Bank Account."
+  },
+  {
+   "fieldname": "payout_cash_account",
+   "fieldtype": "Link",
+   "label": "Cash Account for Payouts",
+   "options": "Account",
+   "depends_on": "eval:doc.record_in_accounts",
+   "description": "Cash payouts are paid from here. Leave empty to use the company's Default Cash Account."
+  },
+  {
+   "fieldname": "monthly_report_section",
+   "fieldtype": "Section Break",
+   "label": "Monthly Report Emails"
+  },
+  {
+   "fieldname": "report_email_message",
+   "fieldtype": "Small Text",
+   "label": "Message in the Email",
+   "description": "Optional. Shown above the figures in every monthly report email, such as when payments go out."
+  },
+  {
+   "fieldname": "column_break_monthly_report",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "auto_send_reports",
+   "fieldtype": "Check",
+   "default": "0",
+   "label": "Send Monthly Reports Automatically",
+   "description": "Creates last month's reports and emails them without a review. When this is off, a manager sends them from the Send Reports page."
+  },
+  {
+   "fieldname": "auto_send_day",
+   "fieldtype": "Int",
+   "default": "5",
+   "non_negative": 1,
+   "label": "Day of the Month to Send",
+   "depends_on": "auto_send_reports",
+   "description": "From 1 to 28. If you turn this on after that day, the first reports go out next month."
+  },
+  {
+   "fieldname": "auto_sent_month",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "label": "Last Month Sent Automatically"
+  },
+  {
+   "fieldname": "applicant_notifications_section",
+   "label": "Applicant Notifications",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "applicant_notification_email",
+   "label": "Applicant Notification Email",
+   "fieldtype": "Data",
+   "options": "Email",
+   "description": "Recipient of new Consignor Applicant notifications. Separate multiple addresses with commas. If empty, no notification is sent."
+  },
+  {
+   "fieldname": "contract_link_expiry_days",
+   "fieldtype": "Int",
+   "label": "Contract Signing Link Expiry (Days)",
+   "default": "30",
+   "non_negative": 1,
+   "description": "How many days the private signing link in the contract email stays valid. Empty or 0 means 30 days."
+  },
+  {
+   "fieldname": "terms_email_section",
+   "fieldtype": "Section Break",
+   "label": "Terms Email",
+   "description": "Emailed to an applicant the first time you set the application to Terms Shared."
+  },
+  {
+   "fieldname": "terms_email_enabled",
+   "fieldtype": "Check",
+   "label": "Send the Terms Email",
+   "default": "0",
+   "description": "Off until you turn it on. Read the subject and text below first, and change what is not right."
+  },
+  {
+   "fieldname": "terms_email_subject",
+   "fieldtype": "Data",
+   "label": "Terms Email Subject"
+  },
+  {
+   "fieldname": "terms_email_message",
+   "fieldtype": "Text Editor",
+   "label": "Terms Email Text",
+   "description": "You can use {{ first_name }}, {{ last_name }} and {{ brand_name }}."
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified_by": "Administrator",
+ "module": "Retail Consignor Management",
+ "name": "Consignor Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "select": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "share": 1
+  },
+  {
+   "role": "Consignor Manager",
+   "read": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "issingle": 1,
+ "field_order": [
+  "company",
+  "enable_stock_posting",
+  "default_warehouse",
+  "clearing_account",
+  "outlet_warehouse_group",
+  "allowed_warehouses",
+  "pricing_section",
+  "enable_tiered_discounts",
+  "discount_tiers",
+  "column_break_pricing",
+  "discount_notification",
+  "expiry_section",
+  "default_consignment_days",
+  "expiry_warning_days",
+  "column_break_expiry",
+  "expiry_action",
+  "donation_discount_percent",
+  "payout_section",
+  "enable_store_credit",
+  "store_credit_bonus_percent",
+  "column_break_payout",
+  "minimum_payout_amount",
+  "auto_payout_threshold",
+  "rent_section",
+  "charge_rent",
+  "rent_per_location",
+  "column_break_rent",
+  "rent_trial_days",
+  "rent_period_months",
+  "rent_gst_percent",
+  "accounts_section",
+  "record_in_accounts",
+  "consignment_cost_account",
+  "column_break_accounts",
+  "payout_bank_account",
+  "payout_cash_account",
+  "monthly_report_section",
+  "report_email_message",
+  "column_break_monthly_report",
+  "auto_send_reports",
+  "auto_send_day",
+  "auto_sent_month",
+  "applicant_notifications_section",
+  "applicant_notification_email",
+  "contract_link_expiry_days",
+  "terms_email_section",
+  "terms_email_enabled",
+  "terms_email_subject",
+  "terms_email_message"
+ ],
+ "modified": "2026-12-30 10:00:00.000000",
+ "icon": "fa fa-cog"
+}

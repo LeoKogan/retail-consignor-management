@@ -1,0 +1,4 @@
+First Name,Last name,Phone Number,Email Address,Brand Name,Consignor Category,Products / Brand description,Web,Application Status,Address,City/Town,State/Province,Postal Code,Company Name,Collect GST,Payment method,E-transfer Email,Consignor Rate,Location (Locations)
+Test,Applicant,+1-403-555-0103,applicant1@example.com,Test Applicant Ceramics,Ceramics,"Synthetic application for Test Applicant Ceramics, a small handmade goods business.",https://example.com/applicant-1,Received,111 Test Street,Calgary,Alberta,T2X 0X0,Test Applicant Ceramics,no,e-transfer,applicant1@example.com,50,CFM West - CGS
+Test,Applicant Two,+1-403-555-0104,applicant2@example.com,Test Meadow Textiles,Textiles,"Synthetic application for Test Meadow Textiles, a small handmade goods business.",https://example.com/applicant-2,Terms Shared,112 Test Street,Calgary,Alberta,T2X 0X0,Test Meadow Textiles,no,e-transfer,applicant2@example.com,60,CFM West - CGS
+,,,,,,,,,,,,,,,,,,CFM South - CGS

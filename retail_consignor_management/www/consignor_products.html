@@ -1,0 +1,122 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+{% from "templates/includes/status.html" import badge %}
+<div class="cx-wrap">
+{% include "templates/includes/consignor_picker.html" %}
+
+  {% if view %}
+    <div class="cx-toolbar">
+      <div>
+        <h2>{{ (view.product_name or view.name) | e }}</h2>
+        <p class="cx-muted"><a href="/consignor-products">All products</a>{% if view.variant_of %} · Variant of <a href="/consignor-products?name={{ view.variant_of | urlencode }}">{{ (main_name or view.variant_of) | e }}</a>{% endif %}</p>
+      </div>
+      {% set st = view.approval_status or "Pending Manager Approval" %}
+      {{ badge(st) }}
+    </div>
+
+    {% if photos %}
+    <div class="cx-card">
+      <h4>Pictures</h4>
+      <div class="cx-grid">
+        {% for ph in photos %}
+          <a class="cx-tile" href="{{ ph.image }}" target="_blank" rel="noopener">
+            <img src="{{ ph.image }}" alt="{{ (ph.caption or view.product_name) | e }}">
+            <span class="cx-muted">{% if ph.is_main %}Main{% elif ph.caption %}{{ ph.caption | e }}{% else %}Photo{% endif %}</span>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+    {% else %}
+    <div class="cx-empty">No pictures on this product yet.</div>
+    {% endif %}
+
+    <div class="cx-card">
+      <p>SKU: <strong>{{ (view.product_sku) | e }}</strong></p>
+      {% if view.variant_of %}<p>{% for o in view.variant_options %}{{ o.option_name | e }}: <strong>{{ o.option_value | e }}</strong>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+      {% if not view.has_variants %}
+      <p>Retail price: <strong class="cx-price">${{ "%.2f"|format(view.product_sell_price or view.sale_price or 0) }}</strong>
+        {% if view.discount_percent %}<s class="cx-muted">${{ "%.2f" | format(full_price) }}</s> <span class="cx-badge cx-badge-other">{{ "%g" | format(view.discount_percent) }}% off</span>{% endif %}
+      </p>
+      {% endif %}
+      <p>Consignor rate: <strong>{{ "%g" | format(rate) }}%</strong>{% if view.consignor_rate %} <span class="cx-muted">set for this {{ "variant" if view.variant_of else "product" }} (otherwise {{ "%g" | format(overall_rate) }}%)</span>{% endif %}</p>
+      <p>Holding: <strong>{{ holding | int }}</strong>{% for line in outlet_lines %}{{ " · " }}{{ line.label | e }}: {{ line.qty }}{% endfor %}</p>
+      {% if view.expiry_date %}<p>Expiry: {{ frappe.utils.formatdate(view.expiry_date, "medium") }}{% if view.expiry_status %} <span class="cx-badge cx-badge-pending">{{ view.expiry_status }}</span>{% endif %}</p>{% endif %}
+      <div>{{ view.description or view.product_description or "" }}</div>
+    </div>
+    {% if view.has_variants %}{% include "templates/includes/product_variants.html" %}{% endif %}
+    {% include "templates/includes/product_online.html" %}
+    {% include "templates/includes/product_pricing.html" %}
+    <div class="cx-actions">
+      {% if can_create_product %}<a href="/consignor-products-edit?name={{ view.name | urlencode }}" class="cx-btn cx-btn-secondary">Edit product</a>{% endif %}
+      {% if can_approve and (view.approval_status or "") != "Approved" %}
+      <button class="cx-btn" onclick="approveProd('Approved')">Approve</button>
+      <button class="cx-btn cx-btn-secondary" onclick="approveProd('Rejected')">Don't accept</button>
+      {% endif %}
+    </div>
+    {% if can_approve %}
+    <script>
+    function approveProd(st){
+      frappe.call({method:"retail_consignor_management.portal.approve_product", args:{product:"{{ view.name }}", approval_status:st},
+        callback:function(){ location.reload(); }});
+    }
+    </script>
+    {% endif %}
+  {% else %}
+    <div class="cx-toolbar">
+      <div>
+        <h2>Products</h2>
+        {% if can_create_product and consignor_name and not is_staff %}<p class="cx-muted">Create your products and our staff will review and approve them. Approved products sell in our stores, and on our website if you choose.</p>{% endif %}
+      </div>
+      {% if can_create_product and consignor_name %}
+      <div class="cx-actions">
+        <button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import products</button>
+        <a class="cx-btn" href="/consignor-products-create">Create product</a>
+      </div>
+      {% endif %}
+    </div>
+    {% if not consignor_name %}<div class="cx-empty">Pick a consignor above to see, create or import products.</div>
+    {% elif can_create_product %}{% include "templates/includes/product_import.html" %}{% endif %}
+    {% if consignor_name and (search_text or page_count > 1) %}
+    <form method="get" class="cx-filters">
+      <label>Find a product <input type="search" name="search" value="{{ search_text | e }}" placeholder="Name or SKU"></label>
+      <button class="cx-btn" type="submit">Search</button>
+      {% if search_text %}<a class="cx-btn cx-btn-secondary" href="/consignor-products">Show all</a>{% endif %}
+    </form>
+    {% endif %}
+    <div class="cx-table-wrap"><table class="cx-table">
+      <thead><tr><th style="width:64px"></th><th>SKU</th><th>Name</th><th class="cx-num">Retail price</th><th class="cx-num">Rate</th><th class="cx-num">Holding</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for p in products %}
+        {% set st = p.approval_status or "Pending Manager Approval" %}
+        {% set retail = p.product_sell_price if p.product_sell_price is not none else p.sale_price %}
+        <tr>
+          <td>
+            {% if p.product_image %}
+              <a href="/consignor-products?name={{ p.name | urlencode }}"><img src="{{ p.product_image }}" alt="" class="cx-thumb"></a>
+            {% else %}
+              <div class="cx-thumb"></div>
+            {% endif %}
+          </td>
+          <td><a href="/consignor-products?name={{ p.name | urlencode }}">{{ (p.product_sku or p.name) | e }}</a></td>
+          <td>{{ (p.product_name) | e }}{% if p.has_variants %}<br><span class="cx-muted">{{ p.variant_count }} variant{% if p.variant_count != 1 %}s{% endif %}</span>{% endif %}</td>
+          <td class="cx-num">{% if p.has_variants %}{% if p.variant_count %}${{ "%.2f"|format(p.lowest) }}{% if p.highest != p.lowest %} – ${{ "%.2f"|format(p.highest) }}{% endif %}{% else %}—{% endif %}{% else %}{% if p.discount_percent and p.original_price %}<s class="cx-muted">${{ "%.2f"|format(p.original_price) }}</s> {% endif %}${{ "%.2f"|format(retail or 0) }}{% endif %}</td>
+          <td class="cx-num">{% if p.variant_count and p.lowest_rate != p.highest_rate %}{{ "%g" | format(p.lowest_rate) }}–{{ "%g" | format(p.highest_rate) }}%{% elif p.variant_count %}{{ "%g" | format(p.lowest_rate) }}%{% else %}{{ "%g" | format(p.rate) }}%{% endif %}</td>
+          <td class="cx-num">{{ (p.qty_on_hand or 0) | int }}{% for line in p.outlet_lines or [] %}<br><span class="cx-muted cx-nowrap">{{ line.label | e }}: {{ line.qty }}</span>{% endfor %}</td>
+          <td>{{ badge(st) }}{% if is_staff and (p.needs_count or (p.qty_on_hand or 0) < 0) %} <span class="cx-badge cx-badge-pending">Needs a count</span>{% endif %}{% if p.online_url and p.can_be_sold_online %} <span class="cx-badge cx-badge-approved">Online</span>{% elif p.online_url %} <span class="cx-badge cx-badge-pending">To take offline</span>{% elif p.can_be_sold_online and st == "Approved" %} <span class="cx-badge cx-badge-other">To put online</span>{% endif %}{% if p.discount_request %} <span class="cx-badge cx-badge-pending">{{ "%g" | format(p.discount_request) }}% discount requested</span>{% endif %}{% if p.variants_waiting and st == "Approved" %} <span class="cx-badge cx-badge-pending">{{ p.variants_waiting }} variant{% if p.variants_waiting != 1 %}s{% endif %} in review</span>{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="cx-muted">{% if search_text %}No products match "{{ search_text | e }}".{% else %}No products yet. Create your first one, or import them from a file.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if page_count > 1 %}
+    {% set query = "&search=" ~ (search_text | urlencode) if search_text else "" %}
+    <div class="cx-actions">
+      {% if page_no > 1 %}<a class="cx-btn cx-btn-secondary" href="/consignor-products?page={{ page_no - 1 }}{{ query }}">Previous</a>{% endif %}
+      <span class="cx-muted">Page {{ page_no }} of {{ page_count }} ({{ total }} products)</span>
+      {% if page_no < page_count %}<a class="cx-btn cx-btn-secondary" href="/consignor-products?page={{ page_no + 1 }}{{ query }}">Next</a>{% endif %}
+    </div>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

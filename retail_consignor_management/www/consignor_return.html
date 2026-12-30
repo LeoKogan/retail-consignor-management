@@ -1,0 +1,140 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<div class="cx-wrap">
+{% include "templates/includes/consignor_picker.html" %}
+
+  {% if detail_mode %}
+  <div class="cx-toolbar">
+    <div>
+      <h2>Stock return</h2>
+      <p class="cx-muted">Viewing a single order. <a href="/consignor-return">All stock returns</a> · <a href="/consignor-ledger">Back to ledger</a></p>
+    </div>
+  </div>
+  {% if not returns %}
+    <div class="cx-empty">Stock return <strong>{{ focus_name | e }}</strong> was not found for this consignor.</div>
+  {% endif %}
+  {% for r in returns %}
+  {% include "templates/includes/return_order.html" %}
+  {% endfor %}
+
+  {% else %}
+  <div class="cx-toolbar">
+    <div>
+      <h2>Stock returns</h2>
+      <p class="cx-muted">Products that go back to the consignor. One return can hold several products. Only consignor managers create and approve stock returns. Stock goes down when the return is approved.</p>
+    </div>
+    {% if can_create_return and consignor_name %}<button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import from a file</button>{% endif %}
+  </div>
+  {% if can_create_return and consignor_name %}
+  <details class="cx-order cx-order-new">
+  <summary><strong>+ New stock return</strong></summary>
+  <form id="new-return" class="cx-order-body">
+    <p class="cx-muted">Add one or more products, then submit the order for approval.</p>
+    {% set outlet_label = "Store we take the products from" %}
+    {% set outlet_help = "This store's stock goes down when the return is approved. Only products it has in stock are listed." %}
+    {% include "templates/includes/outlet_select.html" %}
+    {% set import_type = "Return" %}
+    {% include "templates/includes/order_import.html" %}
+    <h4>Products to be returned</h4>
+    <p class="cx-muted cx-help">Choose each product and enter how many pieces go back to the consignor. The reason is optional, for example unsold or damaged.</p>
+    <div class="cx-table-wrap"><table class="cx-table" id="return-lines">
+      <thead><tr><th>Product</th><th style="width:110px">Qty</th><th>Reason</th><th style="width:70px"></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p>
+      <button type="button" class="cx-btn cx-btn-secondary" id="add-return-line">+ Add product</button>
+    </p>
+    <label for="return-remarks">Notes</label>
+    <p class="cx-muted cx-help">Optional. The consignor sees these notes with the return.</p>
+    <textarea id="return-remarks" name="remarks" rows="2"></textarea>
+    <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit stock return for approval</button></p>
+  </form>
+  </details>
+  <script type="application/json" id="return-products-json">{{ products_json }}</script>
+  {% endif %}
+
+  {% for r in returns %}
+  {% include "templates/includes/return_order.html" %}
+  {% else %}
+  <div class="cx-empty">No orders yet.</div>
+  {% endfor %}
+  {% endif %}
+</div>
+<script>
+(function(){
+  function esc(value){
+    return String(value===null || value===undefined ? "" : value).replace(/[&<>"']/g, function(c){ return "&#"+c.charCodeAt(0)+";"; });
+  }
+  function productOptionsHtml(){
+    var el=document.getElementById("return-products-json");
+    if(!el) return '<option value="">— none —</option>';
+    var products=[];
+    try { products=JSON.parse(el.textContent||"[]"); } catch(e) { products=[]; }
+    products=products.filter(cxInStock);
+    var opts='<option value="">'+cxFirstOption(products)+'</option>';
+    products.forEach(function(p){
+      var hold=cxHeld(p);
+      var label=(p.product_sku||"")+" — "+(p.product_name||p.name)+" (hold "+hold+")";
+      opts+='<option value="'+esc(p.name)+'">'+esc(label)+'</option>';
+    });
+    return opts;
+  }
+  function addLine(item){
+    var tbody=document.querySelector("#return-lines tbody");
+    if(!tbody) return;
+    var tr=document.createElement("tr");
+    tr.innerHTML=
+      '<td><select class="line-product" required>'+productOptionsHtml()+'</select></td>'+
+      '<td><input class="line-qty" type="number" min="1" value="1" required></td>'+
+      '<td><input class="line-reason" placeholder="Optional"></td>'+
+      '<td><button type="button" class="cx-btn cx-btn-secondary line-remove">Remove</button></td>';
+    tbody.appendChild(tr);
+    if(item){
+      tr.querySelector(".line-product").value=item.product;
+      tr.querySelector(".line-qty").value=item.qty;
+    }
+    tr.querySelector(".line-remove").addEventListener("click", function(){
+      if(tbody.querySelectorAll("tr").length>1) tr.remove();
+    });
+  }
+  frappe.ready(function(){
+    var addBtn=document.getElementById("add-return-line");
+    if(addBtn){
+      addBtn.addEventListener("click", function(){ addLine(); });
+      addLine();
+      cxRefreshOnOutlet("#return-lines", productOptionsHtml);
+      cxSetupImport(function(items){
+        document.querySelector("#return-lines tbody").innerHTML="";
+        items.forEach(addLine);
+      });
+    }
+    var form=document.getElementById("new-return");
+    if(form){
+      form.addEventListener("submit", function(e){
+        e.preventDefault();
+        var items=[];
+        form.querySelectorAll("#return-lines tbody tr").forEach(function(tr){
+          var product=tr.querySelector(".line-product").value;
+          var qty=tr.querySelector(".line-qty").value;
+          var reason=tr.querySelector(".line-reason").value;
+          if(product) items.push({product:product, qty:qty, reason:reason});
+        });
+        if(!items.length){
+          frappe.msgprint("Add at least one product to the return order.");
+          return;
+        }
+        frappe.call({
+          method:"retail_consignor_management.portal.create_return",
+          args:{ items:items, remarks:form.remarks.value, outlet:cxOutlet() },
+          callback:function(){ location.reload(); }
+        });
+      });
+    }
+  });
+})();
+function respondReturn(name, action){
+  frappe.call({method:"retail_consignor_management.portal.respond_to_return", args:{return_name:name, action:action},
+    callback:function(){ location.reload(); }});
+}
+</script>
+{% endblock %}

@@ -1,0 +1,9 @@
+ID,Series,Consignor,Dropoff Date,Status,Receiving Store,Location Name,Estimated Value,Notes,Product (Items),Item Description (Items),Quantity (Items),Estimated Value (Items),Condition (Items)
+DROP-2026-00001,DROP-.YYYY.-,consignor@craftedgoods.ca,2026-12-21 11:00:00,Received,CFM West - CGS,CFM West,904.00,[TEST-SEED] dropoff_west,TESTC-001,Test Lavender Soy Candle,10,320.00,New
+,,,,,,,,,TESTC-002,Test Speckled Ceramic Mug,8,200.00,New
+,,,,,,,,,TESTC-003,Test Bee Necklace,6,234.00,New
+,,,,,,,,,TESTC-004,Test Get Well Card,25,150.00,New
+DROP-2026-00002,DROP-.YYYY.-,consignor@craftedgoods.ca,2026-12-24 11:00:00,Received,CFM South - CGS,CFM South,260.00,[TEST-SEED] dropoff_south,TESTC-001,Test Lavender Soy Candle,5,160.00,New
+,,,,,,,,,TESTC-002,Test Speckled Ceramic Mug,4,100.00,New
+DROP-2026-00003,DROP-.YYYY.-,consignor@craftedgoods.ca,2026-12-28 11:00:00,Pending,Lake Bonavista - CGS,Lake Bonavista,177.00,[TEST-SEED] dropoff_pending,TESTC-003,Test Bee Necklace,3,117.00,New
+,,,,,,,,,TESTC-004,Test Get Well Card,10,60.00,New

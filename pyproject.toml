@@ -3,9 +3,9 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "consignor"
+name = "retail_consignor_management"
 version = "0.0.1"
-description = "Consignor Management System for ERPNext"
+description = "Retail Consignor Management System for ERPNext"
 readme = "README.md"
 license = {text = "MIT"}
 authors = [
@@ -38,7 +38,7 @@ include-package-data = true
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["consignor*"]
+include = ["retail_consignor_management*"]
 
 [tool.setuptools.package-data]
 "*" = [

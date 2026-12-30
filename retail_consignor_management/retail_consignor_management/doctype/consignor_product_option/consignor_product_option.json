@@ -1,0 +1,38 @@
+{
+ "actions": [],
+ "creation": "2026-12-28 22:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "option_name",
+  "option_value"
+ ],
+ "fields": [
+  {
+   "fieldname": "option_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Option",
+   "reqd": 1,
+   "description": "From the list in Consignor Variant Option, for example Size or Color"
+  },
+  {
+   "fieldname": "option_value",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Value",
+   "description": "On a variant only, for example Small"
+  }
+ ],
+ "istable": 1,
+ "modified": "2026-12-28 22:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Consignor Management",
+ "name": "Consignor Product Option",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

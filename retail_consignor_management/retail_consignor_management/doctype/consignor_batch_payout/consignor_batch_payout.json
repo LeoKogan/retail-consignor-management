@@ -1,0 +1,187 @@
+{
+ "actions": [],
+ "autoname": "format:BATCH-PAY-{####}",
+ "creation": "2026-12-28 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "is_submittable": 1,
+ "field_order": [
+  "batch_info_section",
+  "posting_date",
+  "status",
+  "column_break_batch",
+  "total_payout_amount",
+  "total_consignors",
+  "filters_section",
+  "minimum_balance",
+  "include_store_credit_option",
+  "column_break_filters",
+  "fetch_eligible_consignors",
+  "consignors_section",
+  "consignors",
+  "totals_section",
+  "total_cash_payout",
+  "total_store_credit",
+  "column_break_totals",
+  "total_bonus_amount",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "batch_info_section",
+   "fieldtype": "Section Break",
+   "label": "Batch Information"
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Posting Date",
+   "reqd": 1,
+   "default": "Today"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nPending\nProcessed\nCancelled",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "column_break_batch",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_payout_amount",
+   "fieldtype": "Currency",
+   "label": "Total Payout Amount",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "total_consignors",
+   "fieldtype": "Int",
+   "label": "Total Consignors",
+   "read_only": 1
+  },
+  {
+   "fieldname": "filters_section",
+   "fieldtype": "Section Break",
+   "label": "Filters"
+  },
+  {
+   "fieldname": "minimum_balance",
+   "fieldtype": "Currency",
+   "label": "Minimum Balance",
+   "description": "Leave out consignors with a lower balance. Starts at the minimum in Consignor Settings. Zero includes every balance above zero."
+  },
+  {
+   "fieldname": "include_store_credit_option",
+   "fieldtype": "Check",
+   "label": "Show Store Credit Option",
+   "default": "1",
+   "description": "Allow selecting store credit payout option for each consignor"
+  },
+  {
+   "fieldname": "column_break_filters",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "fetch_eligible_consignors",
+   "fieldtype": "Button",
+   "label": "Fetch Eligible Consignors",
+   "depends_on": "eval:doc.docstatus==0"
+  },
+  {
+   "fieldname": "consignors_section",
+   "fieldtype": "Section Break",
+   "label": "Consignors"
+  },
+  {
+   "fieldname": "consignors",
+   "fieldtype": "Table",
+   "label": "Consignors",
+   "options": "Consignor Batch Payout Item",
+   "reqd": 1
+  },
+  {
+   "fieldname": "totals_section",
+   "fieldtype": "Section Break",
+   "label": "Totals"
+  },
+  {
+   "fieldname": "total_cash_payout",
+   "fieldtype": "Currency",
+   "label": "Total Paid in Money",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_store_credit",
+   "fieldtype": "Currency",
+   "label": "Total Store Credit",
+   "read_only": 1,
+   "description": "Before the bonus."
+  },
+  {
+   "fieldname": "column_break_totals",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_bonus_amount",
+   "fieldtype": "Currency",
+   "label": "Total Bonus Given",
+   "read_only": 1,
+   "description": "Store credit bonus amount"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Consignor Batch Payout",
+   "print_hide": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-30 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Consignor Management",
+ "name": "Consignor Batch Payout",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Consignor Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "icon": "fa fa-users"
+}

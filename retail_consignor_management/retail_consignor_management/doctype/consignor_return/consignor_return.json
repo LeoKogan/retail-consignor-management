@@ -1,0 +1,154 @@
+{
+ "actions": [],
+ "allow_import": 1,
+ "autoname": "naming_series:",
+ "creation": "2026-08-22 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "consignor",
+  "return_date",
+  "return_warehouse",
+  "status",
+  "section_items",
+  "items",
+  "section_notes",
+  "remarks",
+  "consignor_adjustment"
+ ],
+ "fields": [
+  {
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Series",
+   "options": "RET-.YYYY.-",
+   "reqd": 1
+  },
+  {
+   "fieldname": "consignor",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Consignor",
+   "options": "Store Consignor",
+   "reqd": 1,
+   "description": "The person who gets the products back. Choose this first."
+  },
+  {
+   "default": "Today",
+   "fieldname": "return_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Stock Return Date",
+   "reqd": 1,
+   "description": "The day the products go back to the consignor."
+  },
+  {
+   "fieldname": "return_warehouse",
+   "label": "Return From Store",
+   "fieldtype": "Link",
+   "options": "Warehouse",
+   "description": "The store we take the products from. It must have enough of each product in stock."
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Draft\nPending Approval\nApproved\nRejected\nCancelled",
+   "reqd": 1,
+   "description": "Stock goes down when the return is approved."
+  },
+  {
+   "fieldname": "section_items",
+   "fieldtype": "Section Break",
+   "label": "Items"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Items",
+   "options": "Consignor Return Item",
+   "reqd": 1,
+   "description": "The products to be returned, and how many of each. Only this consignor's products are listed."
+  },
+  {
+   "fieldname": "section_notes",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks",
+   "description": "Optional. For example, why the products go back."
+  },
+  {
+   "fieldname": "consignor_adjustment",
+   "label": "Consignor Adjustment",
+   "fieldtype": "Link",
+   "options": "Consignor Adjustment",
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "modified": "2026-12-29 17:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Consignor Management",
+ "name": "Consignor Return",
+ "naming_rule": "By \"Naming Series\" field",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Consignor Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Consignor",
+   "read": 1,
+   "select": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "select": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "Store Associate",
+   "read": 1,
+   "select": 1,
+   "print": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "icon": "fa fa-undo"
+}

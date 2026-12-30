@@ -1,0 +1,70 @@
+[
+  {
+    "doctype": "Notification",
+    "name": "New Consignor Application",
+    "enabled": 1,
+    "channel": "Email",
+    "subject": "{{ doc.brand_name }} has applied to be a Consignor",
+    "event": "New",
+    "document_type": "Consignor Applicant",
+    "send_system_notification": 1,
+    "condition": "doc.notification_email_available and doc.application_status == \"Received\"",
+    "send_to_all_assignees": 0,
+    "message_type": "Markdown",
+    "message": "<b>New Consignor Application Received</b>\n<br>\nYou can review it <a style=\"color: #0001ff\" href=\"/app/consignor-applicant/{{ doc.name | urlencode }}\">here</a>\n<table>\n<tr><th>Details</th></tr>\n<tr><td>Consignor's Brand:</td><td><b>{{ doc.brand_name }}</b></td></tr>\n<tr><td>Contact's Name</td><td><b>{{ doc.first_name }} {{ doc.last_name }}</b></td></tr>\n<tr><td>Instagram:</td><td><b>{{ doc.instagram }}</b></td></tr>\n<tr><td>Web:</td><td><b>{{ doc.website}}</b></td></tr>\n<tr><td>Email Address:</td><td><b>{{ doc.email_id }}</b></td></tr>\n<tr><td>Phone Number:</td><td><b>{{ doc.phone_number }}</b></td></tr>\n<tr><td>Address Details:</td><td><b>{{ doc.address }}, {{ doc.city }}, {{ doc.province }}, {{ doc.postal_code }}.</b></td></tr>\n</table>\n<br><b>Products / Brand description:</b>\n{{ doc.brand_description }}",
+    "attach_print": 0,
+    "recipients": [],
+    "module": "Retail Consignor Management",
+    "condition_type": "Python",
+    "is_standard": 0
+  },
+  {
+    "doctype": "Notification",
+    "name": "Consignment Application Confirmation",
+    "enabled": 1,
+    "channel": "Email",
+    "subject": "{{ doc.brand_name }} Consignment Application Confirmation",
+    "event": "New",
+    "document_type": "Consignor Applicant",
+    "send_system_notification": 0,
+    "condition": "doc.notification_email_available and doc.email_id",
+    "send_to_all_assignees": 0,
+    "message_type": "Markdown",
+    "message": "<p>Hi {{doc.first_name}},</p>\n\n<p>Thank you for your interest in consigning with us!</p>\n<p>This is a confirmation that we have received your application. One of our team members will review it and be in contact with you soon.</p>\n<p>We appreciate your patience during the review process.</p>\n\n<p><em><strong>Thank you for your application!</strong></em></p>",
+    "attach_print": 0,
+    "recipients": [
+      {
+        "doctype": "Notification Recipient",
+        "receiver_by_document_field": "email_id"
+      }
+    ],
+    "module": "Retail Consignor Management",
+    "condition_type": "Python",
+    "is_standard": 0
+  },
+  {
+    "doctype": "Notification",
+    "name": "Consignor Applicant Rejected",
+    "enabled": 1,
+    "channel": "Email",
+    "subject": "{{ doc.brand_name }} Consignor Application Follow-Up",
+    "event": "Value Change",
+    "document_type": "Consignor Applicant",
+    "send_system_notification": 0,
+    "condition": "doc.notification_email_available and doc.application_status == \"Rejected\"",
+    "send_to_all_assignees": 0,
+    "message_type": "Markdown",
+    "message": "<p>Hi {{doc.first_name}},</p>\n\n<p>Thank you for your consignment application, we really appreciate your interest in partnering with our company.</p>\n\n<p>We received a large number of applications, and after carefully reviewing all of them, unfortunately, we have to inform you that at this time we won't be able to invite you to move forward in our selection process. However, we really do appreciate your interest, and we want to thank you for the time and energy invested in applying.</p>\n\n<p>We wish you every personal and professional success in your future endeavours.</p>\n<p>Once again, thank you for your interest in working with us.</p>\n\n<p><em><strong>Thank you for supporting local!!</strong></em></p>",
+    "attach_print": 0,
+    "recipients": [
+      {
+        "doctype": "Notification Recipient",
+        "receiver_by_document_field": "email_id"
+      }
+    ],
+    "module": "Retail Consignor Management",
+    "condition_type": "Python",
+    "is_standard": 0,
+    "value_changed": "application_status"
+  }
+]

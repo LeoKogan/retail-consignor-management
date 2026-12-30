@@ -1,0 +1,4 @@
+ID,Sale Date,Consignor,Consignor Product,SKU,Product Name,Quantity,Unit Price,Unit Cost,Outlet,Outlet Name,Sale Receipt Number,Notes
+TEST-SEED-SALE-001,2026-12-24,consignor@craftedgoods.ca,TESTC-001,TESTC-001,Test Lavender Soy Candle,1,32.00,16.00,TEST-CFMW,CFM West,TEST-SEED-RECEIPT-001,[TEST-SEED] Historical sample sale
+TEST-SEED-SALE-002,2026-12-24,consignor@craftedgoods.ca,TESTC-002,TESTC-002,Test Speckled Ceramic Mug,2,25.00,12.50,TEST-CFMW,CFM West,TEST-SEED-RECEIPT-002,[TEST-SEED] Historical sample sale
+TEST-SEED-SALE-003,2026-12-24,consignor@craftedgoods.ca,TESTC-004,TESTC-004,Test Get Well Card,2,6.00,3.00,TEST-CFMW,CFM West,TEST-SEED-RECEIPT-003,[TEST-SEED] Historical sample sale

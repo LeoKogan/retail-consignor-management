@@ -1,0 +1,49 @@
+{# Choose the outlet of an order. Expects `outlets`, `default_outlet`, `outlet_label` and `outlet_help`. #}
+{% if outlets %}
+<label for="cx-outlet">{{ outlet_label or "Outlet" }}</label>
+<select id="cx-outlet" required>
+  {% if not default_outlet %}<option value="">Choose a store</option>{% endif %}
+  {% for o in outlets %}<option value="{{ o.name | e }}"{% if o.name == default_outlet %} selected{% endif %}>{{ o.label | e }}</option>{% endfor %}
+</select>
+{% if outlet_help %}<p class="cx-muted cx-help">{{ outlet_help }}</p>{% endif %}
+{% elif no_stores %}
+<p class="cx-alert">{{ no_stores | e }}</p>
+{% endif %}
+<script>
+function cxOutlet(){ var select=document.getElementById("cx-outlet"); return select ? select.value : ""; }
+// What a product holds at the chosen outlet, or in total where outlets are not used.
+function cxHeld(p){
+  if(!document.getElementById("cx-outlet")) return Number(p.qty_on_hand||0);
+  return (p.held||{})[cxOutlet()]||0;
+}
+function cxInStock(p){ return cxHeld(p)>0; }
+function cxFirstOption(list){
+  var select=document.getElementById("cx-outlet");
+  return list.length ? "— select product —" : select && !select.value ? "— choose the store first —" : "— nothing in stock here —";
+}
+// A list that starts with only its chosen product gets the others when someone opens it.
+function cxFillOnUse(select, optionsHtml){
+  select.dataset.partial="1";
+  function fill(){
+    if(!select.dataset.partial) return;
+    var product=select.value;
+    delete select.dataset.partial;
+    select.innerHTML=optionsHtml();
+    select.value=product;
+  }
+  ["pointerdown", "focus", "keydown"].forEach(function(type){ select.addEventListener(type, fill); });
+}
+// Another outlet holds other quantities, so show the products again with theirs.
+function cxRefreshOnOutlet(table, optionsHtml, onLine){
+  var select=document.getElementById("cx-outlet");
+  if(!select) return;
+  select.addEventListener("change", function(){
+    document.querySelectorAll(table+" tbody tr").forEach(function(tr){
+      var line=tr.querySelector(".line-product"), product=line.value;
+      line.innerHTML=optionsHtml(line.dataset.partial ? product : null);
+      line.value=product;
+      if(onLine) onLine(tr, product);
+    });
+  });
+}
+</script>

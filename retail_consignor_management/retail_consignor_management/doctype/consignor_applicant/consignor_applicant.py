@@ -1,0 +1,514 @@
+# Copyright (c) 2025, Nardo and contributors
+# For license information, please see license.txt
+
+import os
+import re
+
+import frappe
+from frappe import _
+from frappe.model.document import Document
+from urllib.parse import unquote
+
+from frappe.utils import escape_html, flt, today
+
+CONTRACT_PRINT_FORMAT = "Consignor Applicant Contract"
+
+from retail_consignor_management import application_photos, terms
+from retail_consignor_management.locations import set_chosen_locations, validate_locations
+from retail_consignor_management.validation import EMAIL_RE, validate_document
+
+
+def parse_notification_emails(value):
+	emails = []
+	for part in (value or "").replace("\n", ",").split(","):
+		email = part.strip()
+		if email and email.lower() not in [e.lower() for e in emails]:
+			emails.append(email)
+	return emails
+
+
+def has_outgoing_email():
+	if frappe.db.exists("Email Account", {"enable_outgoing": 1}):
+		return True
+	return bool(frappe.conf.get("mail_server"))
+
+
+def inline_page_assets(html):
+	"""Put the page's stylesheets inside the HTML and drop its scripts.
+
+	The PDF tool runs on the server and downloads linked files from the address the person
+	typed. A server can't always reach itself there (Docker, port forwarding), and then the
+	PDF fails after a long wait.
+	"""
+
+	def stylesheet(match):
+		tag = match.group(0)
+		href = re.search(r"""href=["']?([^"'\s>]+)""", tag)
+		if "stylesheet" not in tag or not href:
+			return tag
+		path = href.group(1).split("?")[0]
+		if not path.startswith("/assets/"):
+			return tag
+		root = os.path.realpath(os.path.join(frappe.local.sites_path, "assets"))
+		# assets/<app> are links into the apps, so check the address, not the real path
+		file = os.path.normpath(os.path.join(root, path[len("/assets/") :]))
+		if not file.startswith(root + os.sep) or not os.path.isfile(file):
+			return ""
+		with open(file, encoding="utf-8") as f:
+			css = f.read()
+		# Fonts and pictures named in the stylesheet would be downloaded the same way.
+		css = re.sub(r"""url\(\s*["']?(?!["']?data:)[^)]*\)""", "none", css)
+		return "<style>" + css.replace("</", "<\\/") + "</style>"
+
+	html = re.sub(r"<script\b[^>]*>.*?</script>", "", html, flags=re.S | re.I)
+	return re.sub(r"<link\b[^>]*>", stylesheet, html, flags=re.I)
+
+
+def print_contract(doc, no_letterhead=0):
+	"""The contract as a page, with the signature once it is signed."""
+	try:
+		return frappe.get_print(
+			doctype="Consignor Applicant",
+			name=doc.name,
+			print_format=CONTRACT_PRINT_FORMAT,
+			doc=doc,
+			no_letterhead=no_letterhead,
+		)
+	finally:
+		# Frappe marks a printed document, and then silently ignores every save of it.
+		doc.flags.in_print = False
+
+
+def make_contract_pdf(doc):
+	from frappe.utils.pdf import get_pdf
+
+	return get_pdf(inline_page_assets(print_contract(doc)))
+
+
+def protect_signing_fields(doc):
+	"""Only the app's own code writes the signature record, the signing link and when terms were shared."""
+	if doc.flags.get("contract_signing") or frappe.flags.in_install or frappe.flags.in_migrate:
+		return
+	fields = (
+		"contract_signing_token",
+		"contract_signing_token_hash",
+		"contract_signing_expires_on",
+		"contract_link_sent_on",
+		"contract_signature",
+		"contract_signed_name",
+		"contract_signed_on",
+		"contract_signed_ip",
+		"contract_signed_user_agent",
+		"contract_document_hash",
+		"contract_has_old_rent",
+		"terms_shared_on",
+		"terms_email_sent_on",
+		"contract_rent_per_location",
+	)
+	before = None if doc.get("__islocal") else doc.get_doc_before_save()
+	for fieldname in fields:
+		if before is not None:
+			doc.set(fieldname, before.get(fieldname))
+		elif doc.get("__islocal") and doc.get(fieldname):
+			doc.set(fieldname, None)
+
+
+def get_standard_rent():
+	return flt(frappe.db.get_single_value("Consignor Settings", "rent_per_location"), 2)
+
+
+def has_other_locations(doc):
+	before = doc.get_doc_before_save()
+	return bool(before) and {r.location for r in before.get("locations") or []} != {r.location for r in doc.get("locations") or []}
+
+
+class ConsignorApplicant(Document):
+	def before_insert(self):
+		application_photos.take_submitted_photos(self)
+
+	def validate(self):
+		"""Validate all fields and show all errors at once."""
+		validate_document(self)
+		if self.is_new():
+			set_chosen_locations(self)
+		validate_locations(self)
+		if self.get("contract_signed_on") and has_other_locations(self):
+			frappe.throw(_("This contract is signed, so its locations can't change. Change them on the consignor."))
+		# Notification conditions are restricted expressions, so store the result in a field.
+		self.notification_email_available = 1 if has_outgoing_email() else 0
+
+		protect_signing_fields(self)
+		application_photos.check_photos(self)
+		terms.check_step(self)
+		if self.application_status in ("Contract Signed", "Consignor Created") and not self.get("contract_rent_per_location"):
+			self.contract_rent_per_location = get_standard_rent()
+
+		if self.application_status in ("Contract Signed", "Consignor Created") and (
+			self.has_value_changed("application_status") or self.has_value_changed("signed_contract")
+		):
+			if not (self.get("signed_contract") or "").strip():
+				frappe.throw(
+					_("Attach the signed contract in Signed Contract before setting the status to {0}.").format(
+						_(self.application_status)
+					)
+				)
+
+	def after_insert(self):
+		"""Save the photos, then notify only the addresses configured in Consignor Settings."""
+		application_photos.save_submitted_photos(self)
+
+		if frappe.flags.in_import or frappe.flags.in_patch or frappe.flags.in_install:
+			return
+
+		notification = None
+		if frappe.db.exists("Notification", "New Consignor Application"):
+			notification = frappe.get_doc("Notification", "New Consignor Application")
+			if not notification.enabled:
+				return
+
+		# Creating a signed applicant changes its status later in this insert.
+		# The original New notification only applied to applications received.
+		if self.application_status != "Received":
+			return
+
+		recipients = parse_notification_emails(
+			frappe.db.get_single_value("Consignor Settings", "applicant_notification_email")
+		)
+		if not recipients or any(not EMAIL_RE.fullmatch(email) for email in recipients):
+			frappe.log_error(
+				title="New Consignor Application Not Notified",
+				message=(
+					"No notification email was sent. Set a valid Applicant Notification Email "
+					"in Consignor Settings (separate multiple addresses with commas)."
+				),
+				reference_doctype=self.doctype,
+				reference_name=self.name,
+			)
+			return
+
+		if not self.notification_email_available:
+			return
+
+		try:
+			from urllib.parse import quote
+
+			if notification:
+				context = {"doc": self}
+				subject = frappe.render_template(notification.subject, context)
+				message = frappe.render_template(notification.message, context)
+			else:
+				from frappe.utils import escape_html
+
+				subject = _("{0} has applied to be a Consignor").format(self.brand_name)
+				message = "<p><b>{0}</b></p><p><a href=\"/app/consignor-applicant/{1}\">{2}</a></p>".format(
+					escape_html(_("New Consignor Application Received")),
+					quote(str(self.name), safe=""),
+					escape_html(_("Review the application")),
+				)
+			queued = frappe.sendmail(
+				recipients=recipients,
+				subject=subject,
+				message=message,
+				reference_doctype=self.doctype,
+				reference_name=self.name,
+			)
+			if not queued:
+				raise RuntimeError("Frappe did not queue the new application notification.")
+
+			if notification and notification.send_system_notification:
+				from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+				users = [
+					frappe.db.get_value("User", {"email": email, "enabled": 1}, "name")
+					for email in recipients
+				]
+				users = [user for user in users if user]
+				if users:
+					enqueue_create_notification(
+						users,
+						{
+							"type": notification.notification_type or "Alert",
+							"document_type": self.doctype,
+							"document_name": self.name,
+							"subject": subject,
+							"email_content": message,
+						},
+					)
+		except Exception:
+			# Keep the applicant's submission even if the staff notification fails.
+			frappe.log_error(
+				message=frappe.get_traceback(),
+				title="New Consignor Application Notification Failed",
+				reference_doctype=self.doctype,
+				reference_name=self.name,
+			)
+
+	def on_update(self):
+		"""Handle status changes: share the terms, send contract or create consignor."""
+		application_photos.make_photos_private(self)
+		if self.has_value_changed("application_status"):
+			if self.application_status == terms.STATUS:
+				terms.on_step(self)
+			elif self.application_status == "Contract Sent":
+				self.send_contract_email()
+			elif self.application_status in ("Contract Signed", "Consignor Created"):
+				self.create_consignor()
+
+	def send_contract_email(self):
+		"""Send the contract with its PDF and a private signing link, or raise so the save is rolled back."""
+		from retail_consignor_management import contract_signing
+
+		print_format = CONTRACT_PRINT_FORMAT
+		if not frappe.db.exists("Print Format", print_format):
+			frappe.throw(
+				_("Contract was not sent. The Print Format {0} is missing.").format(print_format)
+			)
+
+		if not self.get("locations"):
+			frappe.throw(_("Contract was not sent. Choose the consignor's Locations first, because the contract lists them with the rent."))
+		# Not signed yet, so a contract that is sent again has today's text and rent. The rent stays with this contract.
+		terms = {"contract_has_old_rent": 0, "contract_rent_per_location": get_standard_rent()}
+		self.update(terms)
+		frappe.db.set_value(self.doctype, self.name, terms, update_modified=False)
+
+		try:
+			pdf_output = make_contract_pdf(self)
+			if not pdf_output:
+				raise RuntimeError("The print format returned an empty PDF.")
+		except Exception:
+			frappe.log_error(
+				message=frappe.get_traceback(),
+				title="Send Contract Email Failed",
+				defer_insert=True,
+			)
+			frappe.throw(
+				_("Contract was not sent. Failed to generate the contract PDF with Print Format {0}.").format(
+					print_format
+				)
+			)
+
+		if not has_outgoing_email():
+			frappe.throw(
+				_(
+					"Contract was not sent. Configure a default outgoing Email Account, then send the contract again."
+				)
+			)
+
+		# A new link every time the contract is sent; any earlier link stops working.
+		token = contract_signing.issue_signing_token(self)
+		signing_link = contract_signing.signing_link(token)
+		context = {
+			"first_name": self.first_name,
+			"doc": self,
+			"signing_link": signing_link,
+			"signing_link_expiry_days": contract_signing.expiry_days(),
+			"signing_link_expires_on": self.contract_signing_expires_on,
+		}
+		today_date = today()
+		subject = f"{today_date} {self.brand_name} Contract for Review"
+		try:
+			if frappe.db.exists("Email Template", "Contract to New Consignor"):
+				template = frappe.get_doc("Email Template", "Contract to New Consignor")
+				source = template.response_html if template.use_html else template.response
+				email_content = frappe.render_template(source, context)
+			else:
+				email_content = frappe.render_template(
+					"<p>Hello {{ first_name }},</p><p>Your consignment contract is ready for review. "
+					"Please contact us if you have any questions.</p>",
+					context,
+				)
+			if signing_link not in email_content and escape_html(signing_link) not in email_content:
+				# A customized template without the link still gets a working signing button.
+				email_content += contract_signing.signing_link_html(signing_link, context["signing_link_expiry_days"])
+
+			queued = frappe.sendmail(
+				recipients=[self.email_id],
+				subject=subject,
+				message=email_content,
+				attachments=[
+					{
+						"fname": f"{today_date}_{self.brand_name}_Contract.pdf",
+						"fcontent": pdf_output,
+					}
+				],
+				reference_doctype=self.doctype,
+				reference_name=self.name,
+			)
+			if not queued:
+				raise RuntimeError("Frappe did not queue the contract email.")
+		except Exception:
+			frappe.log_error(
+				message=frappe.get_traceback(),
+				title="Send Contract Email Failed",
+				defer_insert=True,
+			)
+			frappe.throw(
+				_(
+					"Contract was not sent because the contract email could not be sent. "
+					"The application status was not changed. Check the Error Log."
+				)
+			)
+
+		frappe.msgprint(_("Contract email queued for {0}").format(self.email_id))
+
+	def get_signed_contract_file(self):
+		"""Return the uploaded signed contract belonging to this applicant."""
+		url = (self.get("signed_contract") or "").strip()
+		if not url:
+			frappe.throw(
+				_("Attach the signed contract in Signed Contract before creating or linking a Consignor.")
+			)
+
+		url = unquote(url)
+		files = []
+		if url.startswith(("/files/", "/private/files/")):
+			files = frappe.get_all(
+				"File",
+				filters={"file_url": url},
+				fields=["name", "attached_to_doctype", "attached_to_name", "owner", "is_folder"],
+			)
+		for f in files:
+			if (
+				not f.get("is_folder")
+				and f.get("attached_to_doctype") == "Consignor Applicant"
+				and f.get("attached_to_name") == self.name
+			):
+				return frappe.get_doc("File", f.name)
+
+		# Frappe may attach a newly uploaded file only after the controller's on_update.
+		for f in files:
+			if (
+				not f.get("is_folder")
+				and not f.get("attached_to_doctype")
+				and not f.get("attached_to_name")
+				and f.get("owner") == frappe.session.user
+			):
+				file = frappe.get_doc("File", f.name)
+				frappe.db.set_value(
+					"File",
+					file.name,
+					{
+						"attached_to_doctype": "Consignor Applicant",
+						"attached_to_name": self.name,
+						"attached_to_field": "signed_contract",
+					},
+					update_modified=False,
+				)
+				file = frappe.get_doc("File", f.name)
+				return file
+
+		frappe.throw(
+			_("The signed contract file was not found on this application. Upload it again in Signed Contract.")
+		)
+
+	def create_consignor(self):
+		"""Create or link the Brand, Store Consignor, and portal User after the contract is signed."""
+		file = self.get_signed_contract_file()
+		if file.file_url.startswith("/files/"):
+			file.is_private = 1
+			file.save(ignore_permissions=True)
+		signed_url = file.file_url
+		if signed_url != self.get("signed_contract"):
+			self.db_set("signed_contract", signed_url, update_modified=False)
+
+		existing = frappe.db.get_value("Store Consignor", {"email_id": self.email_id}, "name")
+		if existing:
+			self.db_set("consignor_id", existing, update_modified=False)
+			self.db_set("application_status", "Consignor Created", update_modified=False)
+			if not frappe.db.get_value("Store Consignor", existing, "contract"):
+				self.copy_signed_contract(file, existing)
+			frappe.msgprint(_("Store Consignor with email {0} already exists.").format(self.email_id))
+			return existing
+
+		if not frappe.db.exists("Brand", self.brand_name):
+			frappe.get_doc(
+				{
+					"doctype": "Brand",
+					"brand": self.brand_name,
+					"description": self.brand_description,
+				}
+			).insert(ignore_permissions=True)
+
+		names = (self.brand_name or "").split()
+		prefix = "".join(name[:1].upper() for name in names if name)
+
+		values = {
+			"doctype": "Store Consignor",
+			"prefix": prefix,
+			"enabled": 1,
+			"active_external_pos": 0,
+		}
+		for fieldname in (
+			"address",
+			"brand_description",
+			"brand_name",
+			"city",
+			"email_id",
+			"first_name",
+			"instagram",
+			"last_name",
+			"notes",
+			"phone_number",
+			"postal_code",
+			"province",
+			"website",
+			"bank_account_number",
+			"bank_institution_number",
+			"bank_transit_number",
+			"company_name",
+			"e_transfer_email",
+			"gst",
+			"gst_number",
+			"payment_method",
+			"consignor_category",
+		):
+			values[fieldname] = self.get(fieldname)
+		rate = self.get("consignor_rate")
+		values["locations"] = [{"location": row.location} for row in self.get("locations") or []]
+		values["consignor_rate"] = 50 if rate is None or rate == "" else rate
+
+		# Only link a new or existing website user; never change a staff account.
+		user = None
+		if frappe.db.exists("User", self.email_id):
+			existing_user = frappe.get_doc("User", self.email_id)
+			if existing_user.user_type == "Website User":
+				user = existing_user
+				if "Consignor" not in [r.role for r in user.roles]:
+					user.add_roles("Consignor")
+			else:
+				frappe.msgprint(
+					_("User {0} is a Desk user, so no portal user was linked.").format(self.email_id)
+				)
+		else:
+			user = frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": self.email_id,
+					"first_name": self.first_name,
+					"last_name": self.last_name,
+					"phone": self.phone_number,
+					"send_welcome_email": 1 if has_outgoing_email() else 0,
+					"user_type": "Website User",
+					"roles": [{"role": "Consignor"}],
+				}
+			)
+			user.insert(ignore_permissions=True)
+
+		if user and not frappe.db.exists("Store Consignor", {"portal_user": user.name}):
+			values["portal_user"] = user.name
+			values["cosignor_portal_access"] = 1
+
+		consignor_doc = frappe.get_doc(values)
+		consignor_doc.insert(ignore_permissions=True)
+		self.copy_signed_contract(file, consignor_doc.name)
+
+		self.db_set("consignor_id", consignor_doc.name, update_modified=False)
+		self.db_set("application_status", "Consignor Created", update_modified=False)
+		frappe.msgprint(_("Consignor '{0}' created successfully!").format(self.brand_name))
+		return consignor_doc.name
+
+	def copy_signed_contract(self, file, consignor):
+		file.create_attachment_copy(
+			"Store Consignor", consignor, attached_to_field="contract", ignore_permissions=True
+		)
+		frappe.db.set_value("Store Consignor", consignor, "contract", file.file_url, update_modified=False)

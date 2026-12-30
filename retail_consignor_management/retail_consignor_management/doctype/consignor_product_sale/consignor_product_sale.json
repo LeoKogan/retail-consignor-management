@@ -1,0 +1,168 @@
+{
+ "actions": [],
+ "allow_import": 1,
+ "creation": "2026-12-27 20:40:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "sale_date",
+   "label": "Sale Date",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "default": "Today",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "consignor_external_id",
+   "label": "Consignor",
+   "fieldtype": "Link",
+   "options": "Store Consignor",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "external_product_id",
+   "label": "Consignor Product",
+   "fieldtype": "Link",
+   "options": "Consignor Product",
+   "reqd": 1
+  },
+  {
+   "fieldname": "sku",
+   "label": "SKU",
+   "fieldtype": "Data",
+   "fetch_from": "external_product_id.product_sku",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "product_name",
+   "label": "Product Name",
+   "fieldtype": "Data",
+   "fetch_from": "external_product_id.product_name"
+  },
+  {
+   "fieldname": "quantity",
+   "label": "Quantity",
+   "fieldtype": "Int",
+   "reqd": 1,
+   "default": "1"
+  },
+  {
+   "fieldname": "unit_price",
+   "label": "Unit Price",
+   "fieldtype": "Currency",
+   "reqd": 1
+  },
+  {
+   "fieldname": "unit_cost",
+   "label": "Unit Cost",
+   "fieldtype": "Currency"
+  },
+  {
+   "fieldname": "outlet_external_id",
+   "label": "Outlet",
+   "fieldtype": "Data",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "outlet_name",
+   "label": "Outlet Name",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "sale_receipt_number",
+   "label": "Sale Receipt Number",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "store_discount",
+   "label": "Store Discount",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "consignor_discount",
+   "label": "Consignor Discount",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "notes",
+   "label": "Notes",
+   "fieldtype": "Data"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified_by": "Administrator",
+ "module": "Retail Consignor Management",
+ "name": "Consignor Product Sale",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "select": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "share": 1
+  },
+  {
+   "role": "Consignor Manager",
+   "read": 1,
+   "select": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "share": 1
+  },
+  {
+   "role": "Consignor",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Sales Associate",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "hash",
+ "track_changes": 1,
+ "field_order": [
+  "sale_date",
+  "consignor_external_id",
+  "external_product_id",
+  "sku",
+  "product_name",
+  "quantity",
+  "unit_price",
+  "unit_cost",
+  "outlet_external_id",
+  "outlet_name",
+  "sale_receipt_number",
+  "store_discount",
+  "consignor_discount",
+  "notes"
+ ],
+ "modified": "2026-12-29 17:00:00.000000",
+ "icon": "fa fa-shopping-cart"
+}

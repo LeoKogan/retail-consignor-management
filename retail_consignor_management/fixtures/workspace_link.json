@@ -1,0 +1,17 @@
+[
+  {
+    "doctype": "Workspace Link",
+    "name": "Stock-Consignor Product",
+    "parent": "Stock",
+    "parenttype": "Workspace",
+    "parentfield": "links",
+    "label": "Consignor Product",
+    "link_to": "Consignor Product",
+    "link_type": "DocType",
+    "type": "Link",
+    "onboard": 0,
+    "hidden": 0,
+    "is_query_report": 0,
+    "idx": 10
+  }
+]

@@ -1,0 +1,190 @@
+{# Create products from a file, on the Products page. #}
+<details class="cx-order" id="product-import">
+  <summary><strong>Import products from a file</strong></summary>
+  <div class="cx-order-body">
+    <p class="cx-muted"><strong>Already selling on Shopify?</strong> In Shopify, open Products, choose Export, and upload that CSV file here as it is. It is copied once and your Shopify store is not connected. You choose which products to bring in. Stock is not copied, because it comes from your drop-offs.</p>
+    <p class="cx-muted"><strong>No Shopify?</strong> Use a CSV or Excel file with the columns Name, SKU, Price and Description. Barcode is optional. Write Yes under Sell Online for products that should be on our website too.{% if is_manager %} SKUs are kept exactly as they are in the file, so products can keep the labels they have.{% elif sku_code %} Every SKU starts with {{ sku_code | e }}-, which is added if you leave it out.{% endif %} Our staff will review and approve new products before they go on sale.</p>
+    <p class="cx-muted">For a product with variants, add one row for the product and one for each variant. On the variant rows, put the product's SKU under Variant Of, and write the Options as Size: S; Color: Red. The options are {% for o in option_list %}{{ o.name | e }}{% if not loop.last %}, {% endif %}{% endfor %}, with any value.</p>
+    <div class="cx-import">
+      <label for="product-file">File</label>
+      <div class="cx-actions">
+        <input id="product-file" type="file" accept=".csv,.xlsx">
+        <a class="cx-btn cx-btn-secondary" download="products-template.csv" href="data:text/csv;charset=utf-8,Name%2CSKU%2CPrice%2CDescription%2CBarcode%2CVariant%20Of%2COptions%2CSell%20Online%0D%0A">Download template</a>
+        <a class="cx-btn cx-btn-secondary" download="products-example.csv" href="data:text/csv;charset=utf-8,Name%2CSKU%2CPrice%2CDescription%2CBarcode%2CVariant%20Of%2COptions%2CSell%20Online%0D%0ALavender%20candle%2CCANDLE01%2C32.00%2CSoy%20candle%20250%20g%2C%2C%2C%2CYes%0D%0AStamped%20ring%2CRING%2C24.00%2CHand-stamped%20ring%2C%2C%2C%0D%0A%2CRING-S%2C24.00%2C%2C%2CRING%2CSize%3A%20S%3B%20Color%3A%20Silver%0D%0A%2CRING-M%2C26.00%2C%2C%2CRING%2CSize%3A%20M%3B%20Color%3A%20Silver%0D%0A">Download example</a>
+      </div>
+      <div id="product-import-result" role="status" class="cx-import-result cx-muted"></div>
+    </div>
+    <div id="product-import-preview" hidden>
+      <div class="cx-table-wrap"><table class="cx-table">
+        <thead><tr><th style="width:32px"><input type="checkbox" id="product-import-all" aria-label="Choose all" checked></th><th>SKU</th><th>Name</th><th class="cx-num">Price</th><th>Barcode</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <label class="cx-check" id="product-import-online" hidden><input type="checkbox"> Sell these products on our website too</label>
+      <p class="cx-form-actions"><button class="cx-btn" type="button" id="product-import-create"></button></p>
+    </div>
+    <div id="product-import-skipped" class="cx-alert" hidden></div>
+  </div>
+</details>
+<script>
+frappe.ready(function(){
+  function byId(id){ return document.getElementById(id); }
+  var input=byId("product-file"), result=byId("product-import-result"), preview=byId("product-import-preview");
+  var button=byId("product-import-create"), all=byId("product-import-all"), skippedBox=byId("product-import-skipped");
+  var file=null, shopify=false, rows=[];
+  function post(method, fields){
+    var data=new FormData();
+    Object.keys(fields).forEach(function(key){ data.append(key, fields[key]); });
+    return fetch("/api/method/retail_consignor_management.portal."+method, {
+      method:"POST", body:data, credentials:"same-origin",
+      headers:{"X-Frappe-CSRF-Token":frappe.csrf_token, "Accept":"application/json"}
+    }).then(function(r){
+      return r.json().then(function(body){
+        if(r.ok) return body.message;
+        var text="";
+        try { text=JSON.parse(JSON.parse(body._server_messages)[0]).message; } catch(e) {}
+        var error=new Error("refused");
+        error.shown=text.replace(/<[^>]*>/g, "");
+        throw error;
+      });
+    });
+  }
+  function shown(e){ return e.shown || "The file could not be imported. Reload the page and try again."; }
+  function count(list){
+    var products=0, variants=0;
+    list.forEach(function(p){ if(!p.existing) products++; variants+=p.variants.length; });
+    return products+" product"+(products===1 ? "" : "s")+(variants ? " and "+variants+" variant"+(variants===1 ? "" : "s") : "");
+  }
+  function chosen(){ return rows.filter(function(r){ return !shopify || r.box.checked; }).map(function(r){ return r.product; }); }
+  function update(){
+    var list=chosen();
+    button.textContent="Create "+count(list);
+    button.disabled=!list.length;
+    all.checked=list.length===rows.length;
+  }
+  function addRow(tbody, cells, box){
+    var tr=document.createElement("tr"), first=document.createElement("td");
+    if(box) first.appendChild(box);
+    tr.appendChild(first);
+    cells.forEach(function(text, i){
+      var td=document.createElement("td");
+      td.textContent=text;
+      if(i===2) td.className="cx-num";
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+    return tr;
+  }
+  function draw(r){
+    var tbody=preview.querySelector("tbody");
+    tbody.innerHTML="";
+    rows=r.products.map(function(p){
+      var box=null;
+      if(shopify){
+        box=document.createElement("input");
+        box.type="checkbox"; box.checked=true;
+        box.setAttribute("aria-label", "Import "+p.name);
+        box.addEventListener("change", update);
+      }
+      var tr=addRow(tbody, [p.sku, p.name+(p.existing ? " (already here)" : "")+(p.sell_online ? " (also online)" : ""), p.variants.length ? "" : "$"+p.price.toFixed(2), p.barcode||""], box);
+      if(p.notes && p.notes.length){
+        var note=document.createElement("div");
+        note.className="cx-muted";
+        note.textContent=p.notes.join("; ");
+        tr.children[2].appendChild(note);
+      }
+      p.variants.forEach(function(v){ addRow(tbody, [v.sku, "↳ "+v.values.join(" / "), "$"+v.price.toFixed(2), v.barcode||""]); });
+      return {product:p, box:box};
+    });
+    all.hidden=!shopify;
+    byId("product-import-online").hidden=!shopify;
+    preview.hidden=!rows.length;
+    var skipped=r.skipped||[];
+    skippedBox.hidden=!skipped.length;
+    skippedBox.innerHTML="";
+    if(skipped.length){
+      var title=document.createElement("strong"), list=document.createElement("ul");
+      title.textContent=skipped.length+" product"+(skipped.length===1 ? " does" : "s do")+"n't fit and will be left out";
+      skipped.forEach(function(s){ var li=document.createElement("li"); li.textContent=s.name+": "+s.reason; list.appendChild(li); });
+      skippedBox.appendChild(title);
+      skippedBox.appendChild(list);
+    }
+    result.textContent=file.name+": "+count(r.products)+" ready. Nothing is saved until you create them.";
+    update();
+  }
+  input.addEventListener("change", function(){
+    if(!input.files.length) return;
+    file=input.files[0];
+    result.textContent="Checking file…";
+    preview.hidden=skippedBox.hidden=true;
+    post("import_products", {file:file, create:"0"}).then(function(r){
+      shopify=!!r.shopify;
+      if(r.errors.length){ result.textContent="Nothing was imported. Fix these and choose the file again:\n"+r.errors.join("\n"); return; }
+      draw(r);
+    }).catch(function(e){ result.textContent=shown(e); }).then(function(){ input.value=""; });
+  });
+  all.addEventListener("change", function(){
+    rows.forEach(function(r){ r.box.checked=all.checked; });
+    update();
+  });
+
+  // A shop can have hundreds of products, so they are created in small groups, then their pictures one by one.
+  function groups(list){
+    var out=[], size=0;
+    list.forEach(function(p){
+      if(!out.length || size+1+p.variants.length>60){ out.push([]); size=0; }
+      out[out.length-1].push(p);
+      size+=1+p.variants.length;
+    });
+    return out;
+  }
+  function importShopify(list){
+    var made=[], failed=0;
+    var chain=groups(list).reduce(function(chain, group){
+      return chain.then(function(){
+        result.textContent="Creating products… "+made.length+" of "+list.length+". Keep this page open.";
+        return post("import_products", {file:file, create:"1", sell_online:byId("product-import-online").querySelector("input").checked ? "1" : "0", only:JSON.stringify(group.map(function(p){ return p.sku; }))})
+          .then(function(r){ made=made.concat(r.products); });
+      });
+    }, Promise.resolve());
+    return chain.then(function(){
+      var pictures=[];
+      made.forEach(function(p){
+        [p].concat(p.variants).forEach(function(item){
+          (item.pictures||[]).forEach(function(url){ pictures.push([item.sku, url]); });
+        });
+      });
+      return pictures.reduce(function(chain, picture, i){
+        return chain.then(function(){
+          result.textContent="Products created. Copying picture "+(i+1)+" of "+pictures.length+". Keep this page open.";
+          return post("copy_shopify_picture", {product:picture[0], url:picture[1]}).catch(function(){ failed++; });
+        });
+      }, Promise.resolve());
+    }).then(function(){
+      if(!failed){ location.href="/consignor-products"; return; }
+      result.textContent=count(made)+" created. "+failed+" picture"+(failed===1 ? "" : "s")+" could not be copied. You can add pictures with Edit product. Reload the page to see the products.";
+      preview.hidden=true;
+    }).catch(function(e){
+      result.textContent=(made.length ? count(made)+" created, then the import stopped. " : "")+shown(e)+(made.length ? " Choose the file again to bring in the rest." : "");
+      preview.hidden=true;
+    });
+  }
+  button.addEventListener("click", function(){
+    button.disabled=true;
+    if(shopify){ importShopify(chosen()); return; }
+    result.textContent="Creating products…";
+    post("import_products", {file:file, create:"1"}).then(function(r){
+      if(!r.errors.length){ location.href="/consignor-products"; return; }
+      result.textContent="Nothing was imported. Fix these and choose the file again:\n"+r.errors.join("\n");
+      preview.hidden=true;
+    }).catch(function(e){ result.textContent=shown(e); preview.hidden=true; });
+  });
+  document.querySelectorAll("[data-open-import]").forEach(function(link){
+    link.addEventListener("click", function(){
+      var box=document.getElementById("product-import");
+      box.open=true;
+      box.scrollIntoView({block:"start"});
+      input.focus();
+    });
+  });
+});
+</script>

@@ -1,0 +1,36 @@
+{%- set cell = "padding:6px 8px;border-bottom:1px solid #ededed;text-align:left;vertical-align:top" -%}
+{%- set num = "padding:6px 8px;border-bottom:1px solid #ededed;text-align:right;vertical-align:top;white-space:nowrap" -%}
+<p>Hello {{ first_name | e }},</p>
+<p>Here is your sales report from {{ store | e }} for {{ month | e }}.</p>
+{% if note %}<p>{{ note | e | replace("\n", "<br>" | safe) }}</p>{% endif %}
+<table style="border-collapse:collapse;margin:16px 0" cellpadding="0" cellspacing="0">
+<tr><td style="{{ cell }}">Total sales</td><td style="{{ num }}">{{ money(report.total_month_sales) }}</td></tr>
+<tr><td style="{{ cell }}"><b>Your share of sales</b></td><td style="{{ num }}"><b>{{ money(report.total_payment_to_consignor) }}</b></td></tr>
+{% if fees or report.carried_from_before %}
+<tr><td style="{{ cell }}">Less rent and fees</td><td style="{{ num }}">{{ money(report.total_fees) }}</td></tr>
+{% if report.carried_from_before %}<tr><td style="{{ cell }}">Less carried from earlier months</td><td style="{{ num }}">{{ money(report.carried_from_before) }}</td></tr>{% endif %}
+<tr><td style="{{ cell }}"><b>Payout</b></td><td style="{{ num }}"><b>{{ money(report.total_after_fees) }}</b></td></tr>
+{% if report.carried_forward %}<tr><td style="{{ cell }}">Carried forward</td><td style="{{ num }}">{{ money(report.carried_forward) }}</td></tr>{% endif %}
+{% endif %}
+{% if (report.closing_balance or 0) < 0 %}<tr><td style="{{ cell }}">Closing balance</td><td style="{{ num }}">{{ money(report.closing_balance) }}</td></tr>{% endif %}
+</table>
+{% if report.carried_forward %}<p>Rent and fees were more than your sales share. The rest is carried forward and deducted from later sales. It is not a bill.</p>{% endif %}
+{% if lines %}
+<table style="border-collapse:collapse;width:100%;margin:16px 0;font-size:13px" cellpadding="0" cellspacing="0">
+<tr><th style="{{ cell }}">Product</th><th style="{{ num }}">Qty</th><th style="{{ num }}">Sales</th><th style="{{ num }}">Your share</th></tr>
+{% for row in lines %}
+<tr><td style="{{ cell }}">{{ (row.product_name or "") | e }}{% if row.product_sku %}<br><span style="color:#7c7c7c">{{ row.product_sku | e }}</span>{% endif %}</td><td style="{{ num }}">{{ row.quantity_sold or 0 }}</td><td style="{{ num }}">{{ money(row.total_amount) }}</td><td style="{{ num }}">{{ money(row.consignor_share) }}</td></tr>
+{% endfor %}
+</table>
+{% if more_lines %}<p>And {{ more_lines }} more. The attached file lists every sale.</p>{% endif %}
+{% endif %}
+{% if fees %}
+<table style="border-collapse:collapse;width:100%;margin:16px 0;font-size:13px" cellpadding="0" cellspacing="0">
+<tr><th style="{{ cell }}">Rent and fees</th><th style="{{ num }}">Amount</th></tr>
+{% for fee in fees %}
+<tr><td style="{{ cell }}">{{ (fee.description or "") | e }}<br><span style="color:#7c7c7c">{{ fee.posting_date }}</span></td><td style="{{ num }}">{{ money(fee.amount) }}</td></tr>
+{% endfor %}
+</table>
+{% endif %}
+<p>The attached file has the same details and opens in Excel.{% if link %} You can also <a href="{{ link | e }}">see this report in your consignor portal</a>.{% endif %}</p>
+<p>Kind regards,<br>{{ store | e }}</p>
