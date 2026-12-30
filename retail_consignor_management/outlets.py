@@ -99,14 +99,35 @@ def get_holdings(products):
 def get_product_holding(product):
 	"""Pieces a product holds. Warehouse stock when posting is on, otherwise the product count."""
 	name = product if isinstance(product, str) else product.get("name")
-	if posting_enabled():
-		held = get_holdings([name]).get(name) or {}
-		item = product.get("item") if not isinstance(product, str) else frappe.db.get_value("Consignor Product", name, "item")
-		if item:
-			return sum(held.values())
+	item = None if isinstance(product, str) else product.get("item")
+	if item is None:
+		item = frappe.db.get_value("Consignor Product", name, "item")
+	if posting_enabled() and item:
+		return sum((get_holdings([name]).get(name) or {}).values())
 	if isinstance(product, str):
 		return cint(frappe.db.get_value("Consignor Product", name, "qty_on_hand"))
 	return cint(product.get("qty_on_hand"))
+
+
+def apply_warehouse_stock(rows):
+	"""Show warehouse quantities on portal rows when stock posting is on."""
+	rows = list(rows)
+	if not rows or not posting_enabled():
+		return rows
+	missing_item = [row.name for row in rows if not row.get("item")]
+	items = {
+		row.name: row.item
+		for row in frappe.get_all(
+			"Consignor Product", filters={"name": ["in", missing_item]}, fields=["name", "item"], limit_page_length=0
+		)
+	} if missing_item else {}
+	holdings = get_holdings([row.name for row in rows])
+	for row in rows:
+		item = row.get("item") or items.get(row.name)
+		if item:
+			row.qty_on_hand = sum((holdings.get(row.name) or {}).values())
+			row.held = holdings.get(row.name) or {}
+	return rows
 
 
 def get_consignor_holding(consignor):

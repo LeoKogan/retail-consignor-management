@@ -1,6 +1,7 @@
 # Portal dashboard with real-time stats, charts, and account summary
 import frappe
 from frappe.utils import flt, getdate, add_months, today, get_first_day, get_last_day
+from retail_consignor_management.outlets import apply_warehouse_stock
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 
 
@@ -46,8 +47,9 @@ def get_context(context):
     products = frappe.get_all(
         "Consignor Product",
         filters={"email_id": consignor, "approval_status": "Approved", "has_variants": 0},
-        fields=["product_sell_price", "original_price", "expiry_status", "qty_on_hand"],
+        fields=["name", "item", "product_sell_price", "original_price", "expiry_status", "qty_on_hand"],
     )
+    products = apply_warehouse_stock(products)
     context.total_inventory_value = sum(flt(p.product_sell_price) * flt(p.qty_on_hand) for p in products)
     context.active_products = len([p for p in products if p.expiry_status in ["Active", "Expiring Soon", None]])
     context.expiring_soon = len([p for p in products if p.expiry_status == "Expiring Soon"])

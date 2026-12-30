@@ -3,7 +3,7 @@ import frappe
 from frappe.utils import cint, flt
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
-from retail_consignor_management.outlets import add_held_together, add_holdings, describe
+from retail_consignor_management.outlets import add_held_together, add_holdings, apply_warehouse_stock, describe
 from retail_consignor_management.variants import get_option_list, get_options
 from retail_consignor_management.permissions import is_staff
 
@@ -27,7 +27,9 @@ def get_context(context):
         listed = {o["name"].lower(): o["values"] for o in get_option_list()}
         context.options = [{"name": name, "values": listed.get(name.lower(), [])} for name in get_options(doc)]
         context.variants = get_variant_rows(doc.name) if doc.has_variants else []
-        parts = context.variants or add_holdings([frappe._dict(name=doc.name, qty_on_hand=doc.qty_on_hand)])
+        parts = context.variants or apply_warehouse_stock(
+            add_holdings([frappe._dict(name=doc.name, item=doc.item, qty_on_hand=doc.qty_on_hand)])
+        )
         context.holding = sum(flt(p.qty_on_hand) for p in parts)
         context.outlet_lines = describe(hold_together(parts), context.holding)
         context.main_name = doc.variant_of and frappe.db.get_value("Consignor Product", doc.variant_of, "product_name")
@@ -75,6 +77,7 @@ def get_context(context):
                     "discount_percent",
                     "discount_request",
                     "has_variants",
+                    "item",
                     "qty_on_hand",
                     "quantity_in_stock",
                     "approval_status",
@@ -94,7 +97,7 @@ def get_context(context):
             product.rate = get_consignor_rate(product)
             if product.has_variants:
                 product.update(summarise_variants(get_variant_rows(product.name)))
-        plain = add_holdings([p for p in context.products if not p.has_variants])
+        plain = apply_warehouse_stock(add_holdings([p for p in context.products if not p.has_variants]))
         for product in plain:
             product.outlet_lines = describe(product.held, product.qty_on_hand)
 
@@ -116,12 +119,12 @@ def get_variant_rows(product):
     rows = frappe.get_all(
         "Consignor Product",
         filters={"variant_of": product},
-        fields=["name", "email_id", "variant_of", "consignor_rate", "product_sku", "product_sell_price", "original_price",
+        fields=["name", "email_id", "variant_of", "item", "consignor_rate", "product_sku", "product_sell_price", "original_price",
                 "discount_percent", "discount_request", "qty_on_hand", "approval_status"],
         order_by="creation asc, name asc",
         limit_page_length=0,
     )
-    for row in add_holdings(rows):
+    for row in apply_warehouse_stock(add_holdings(rows)):
         row.outlet_lines = describe(row.held, row.qty_on_hand)
         row.rate = get_consignor_rate(row)
         row.options = " / ".join(

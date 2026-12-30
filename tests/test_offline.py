@@ -2839,6 +2839,28 @@ class LedgerTests(OfflineTest):
 		self.assertEqual(ledger.recalculate_holdings("alijuna"), {"SALE": 144})
 		self.assertEqual(self.s.find("Consignor Ledger Entry", "SALE")[0].qty_holding, 144)
 
+	def test_portal_stock_follows_warehouse_bins(self):
+		outlets = importlib.import_module("retail_consignor_management.outlets")
+		wh = self.consignment(stock=0)
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 1
+		examples = (
+			("ALI-SurrealB-B", -3, 0),
+			("AJFM-WPS", 3, 7),
+			("AJFM-GC-44", 0, 2),
+		)
+		for sku, portal_qty, warehouse_qty in examples:
+			self.s.add("Item", name=sku)
+			self.s.add(
+				"Consignor Product", name=sku, item=sku, email_id="artist@example.com",
+				has_variants=0, qty_on_hand=portal_qty, product_sell_price=10,
+			)
+			if warehouse_qty:
+				self.s.move_stock(sku, wh, warehouse_qty)
+			row = D(name=sku, item=sku, qty_on_hand=portal_qty)
+			outlets.apply_warehouse_stock([row])
+			self.assertEqual(row.qty_on_hand, warehouse_qty, sku)
+			self.assertEqual(outlets.get_product_holding(sku), warehouse_qty, sku)
+
 	def test_same_day_ledger_rows_sort_by_time_then_creation(self):
 		ledger = importlib.import_module(
 			"retail_consignor_management.retail_consignor_management.doctype.consignor_ledger_entry.consignor_ledger_entry"

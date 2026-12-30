@@ -6,6 +6,7 @@ from retail_consignor_management.email_thread import get_email_thread
 from retail_consignor_management.store_credit import get_uses
 from retail_consignor_management.permissions import is_manager, is_staff
 from retail_consignor_management.statuses import effective_status, get_status_display
+from retail_consignor_management.outlets import apply_warehouse_stock
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context, list_store_consignors
 
 def get_context(context):
@@ -41,9 +42,10 @@ def get_context(context):
     products = frappe.get_all(
         "Consignor Product",
         filters={"email_id": consignor},
-        fields=["qty_on_hand", "product_sell_price"],
+        fields=["name", "item", "qty_on_hand", "product_sell_price", "has_variants"],
         limit_page_length=0,
     )
+    products = apply_warehouse_stock([p for p in products if not p.has_variants])
     context.stock_qty = sum(cint(p.qty_on_hand) for p in products)
     context.stock_value = sum(cint(p.qty_on_hand) * flt(p.product_sell_price) for p in products)
     website = (context.doc.website or "").strip()
