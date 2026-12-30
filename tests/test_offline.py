@@ -3872,6 +3872,12 @@ class ApplicantTests(OfflineTest):
 		web = json.loads((webdir / "consignor_applicant.json").read_text())
 		self.assertEqual((web["name"], web["route"]), ("consignor-applicant", "consignor-applicant"))
 		self.assertEqual(web["is_standard"], 1)
+		self.assertEqual(web["success_url"], "/consignor-applicant-thanks")
+		self.assertIn("Thank you for your application", web["success_message"])
+		self.assertNotIn("Thanks for you application", web["success_message"])
+		self.assertIn("/consignor-applicant-thanks", web["client_script"])
+		self.assertNotIn('window.location.href = "/"', web["client_script"])
+		self.assertTrue((ROOT / "retail_consignor_management/www/consignor_applicant_thanks.html").is_file())
 		self.assertEqual(web["doc_type"], meta["name"])
 		self.assertEqual(web["module"], meta["module"])
 		for f in web["web_form_fields"]:
