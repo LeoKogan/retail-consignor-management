@@ -90,6 +90,10 @@ def matches(actual, expected):
 			return actual is not None and actual > value
 		if op == "<":
 			return actual is not None and actual < value
+		if op == "<=":
+			return actual is not None and actual <= value
+		if op == ">=":
+			return actual is not None and actual >= value
 		raise AssertionError(f"Unsupported operator {op}")
 	return actual == expected
 
@@ -4966,13 +4970,34 @@ class NegativeBalanceTests(OfflineTest):
 		self.rent.set_report_fees(report, [{"amount": 30}], carried=0)
 		self.assertEqual((report.total_after_fees, report.carried_forward), (0, 20))
 
-	def test_negative_closing_balance_is_in_the_csv_only_when_negative(self):
+	def test_closing_balance_is_always_in_the_csv(self):
 		downloads = importlib.import_module("retail_consignor_management.downloads")
 		report = Doc(self.s, consignor_name="One", month_of_sales="2026-12", total_month_sales=0,
 		             total_payment_to_consignor=0, closing_balance=-19.20, summary_of_consignor_sales=[])
 		self.assertIn(["Closing balance", -19.20], downloads.get_report_rows(report))
 		report.closing_balance = 12
-		self.assertNotIn("Closing balance", [row[0] for row in downloads.get_report_rows(report) if row])
+		self.assertIn(["Closing balance", 12], downloads.get_report_rows(report))
+
+	def test_december_closing_balance_matches_ledger_when_account_was_left_at_zero(self):
+		# Stored CSRs showed $0.00 while Alijuna and artbyJFM were owed $412.50 and $285.87.
+		self.consignor("alijuna", account_balance=0)
+		self.ledger("alijuna", "2026-12-05", "Sale", 412.50)
+		self.assertEqual(self.rent.get_closing_balance("alijuna", "2026-12-31"), 412.50)
+		self.consignor("artbyjfm", account_balance=0)
+		self.ledger("artbyjfm", "2026-12-08", "Sale", 285.87)
+		self.assertEqual(self.rent.get_closing_balance("artbyjfm", "2026-12-31"), 285.87)
+
+	def test_staff_can_recompute_stored_closing_balances(self):
+		reports = importlib.import_module("retail_consignor_management.monthly_reports")
+		self.consignor("alijuna", account_balance=0)
+		self.ledger("alijuna", "2026-12-05", "Sale", 412.50)
+		self.s.add(
+			"Consignor Sales Report", name="CSR-2026-12-01", email_id="alijuna",
+			month_of_sales="2026-12", closing_balance=0, report_status="Sent", report_sent=1,
+		)
+		result = reports.recompute_monthly_report_balances(month="2026-12")
+		self.assertEqual(result["updated"], 1)
+		self.assertEqual(self.s.find("Consignor Sales Report", "CSR-2026-12-01")[0].closing_balance, 412.50)
 
 	def test_negative_balances_report_is_a_standard_report_builder_report(self):
 		path = ROOT / "retail_consignor_management/retail_consignor_management/report/consignor_negative_balances/consignor_negative_balances.json"

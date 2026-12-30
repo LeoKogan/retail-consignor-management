@@ -31,6 +31,7 @@ def get_context(context):
 				"total_month_sales",
 				"total_gst",
 				"total_payment_to_consignor",
+				"closing_balance",
 				"report_status",
 			],
 			order_by="month_of_sales desc, creation desc",

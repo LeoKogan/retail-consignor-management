@@ -97,8 +97,7 @@ def get_report_rows(report):
 		[_("GST"), report.total_gst or 0],
 		[_("Payment"), report.total_payment_to_consignor],
 		*get_rent_rows(report),
-		# Only when below 0, so reports of normal consignors stay as they were.
-		*([[_("Closing balance"), report.closing_balance]] if flt(report.closing_balance) < 0 else []),
+		[_("Closing balance"), report.closing_balance or 0],
 		[],
 		[_("SKU"), _("Product"), _("Qty"), _("Unit price"), _("Sales"), _("Consignor share"), _("Store share")],
 	]
