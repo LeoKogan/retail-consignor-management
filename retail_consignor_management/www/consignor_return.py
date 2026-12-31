@@ -75,7 +75,7 @@ def get_returns(consignor, name=None, all_rows=False):
         "Consignor Adjustment",
         filters={**filters, "consignor_return": ["is", "not set"]},
         fields=["name", "date", "status", "comments", "modified", "custom_source_warehouse",
-                    "responsibility", "consignor_amount", "legacy_stock_return"],
+                    "responsibility", "consignor_amount", "legacy_stock_return", "inventory_count", "stock_change"],
         order_by="date desc, modified desc",
         limit_page_length=limit,
     )
@@ -112,7 +112,14 @@ def get_returns(consignor, name=None, all_rows=False):
             r["damage_summary"] = (
                 _("Damaged in store (paid)") if r.responsibility == "Store" else _("Damaged/defective (not paid)")
             )
-            if r.status == "Prepared":
+            if r.get("inventory_count"):
+                r["damage_summary"] = _("Inventory count") + ": " + (
+                    _("extra pieces found") if r.stock_change == "Add"
+                    else _("missing (paid)") if r.responsibility == "Store" else _("missing (not paid)")
+                )
+                if r.status in ("Prepared", "Cancelled"):
+                    r["damage_summary"] += " · " + (_("Awaiting approval") if r.status == "Prepared" else _("Cancelled"))
+            elif r.status == "Prepared":
                 r["damage_summary"] = _("Awaiting approval") + ": " + r.responsibility
             elif r.status == "Cancelled":
                 r["damage_summary"] = _("Cancelled") + ": " + r.responsibility

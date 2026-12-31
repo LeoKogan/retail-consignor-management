@@ -774,37 +774,6 @@ def create_inventory_adjustment(items, notes=None, posting_date=None, warehouse=
 	return {"count": len(posted), "entries": posted, "stock_entries": stock_entries}
 
 
-def record_count(consignor, lines, outlet, notes=None, pay_missing=1):
-	"""Record a count of one consignor's products: (Consignor Product, counted, expected). The caller checks the role."""
-	from retail_consignor_management.consignment_dropoff import get_consignor_rate, post_quantity_changes
-	from retail_consignor_management.losses import get_loss_amount
-
-	changes = []
-	for prod, counted, expected in lines:
-		if counted != expected:
-			adjust_product_stock(prod.name, counted - expected)
-			changes.append((prod, counted - expected))
-		remarks = f"{prod.product_name or prod.name}: counted {counted}, expected {expected}"
-		amount = 0
-		if counted < expected and cint(pay_missing):
-			amount = get_loss_amount(prod, expected - counted)
-			remarks += " · missing, paid by the store"
-		create_ledger_entry(
-			consignor=consignor,
-			entry_type="Inventory Count",
-			qty=counted - expected,
-			amount=amount,
-			consignor_rate=get_consignor_rate(prod) if amount else None,
-			reference_doctype="Consignor Product",
-			reference_name=prod.name,
-			remarks=f"{remarks} · {notes}" if notes else remarks,
-			outlet=outlet,
-		)
-		if amount:
-			change_account_balance(consignor, amount)
-	return post_quantity_changes(changes, outlet, _("Consignment inventory count"))
-
-
 @frappe.whitelist(methods=["POST"])
 def create_inventory_count(items, notes=None, warehouse=None, pay_missing=1):
 	"""Set stock to the counted quantities and record every count in the ledger, even without a difference.
@@ -812,6 +781,9 @@ def create_inventory_count(items, notes=None, warehouse=None, pay_missing=1):
 	With outlets, a count is of one outlet and leaves the others as they are.
 	The store pays the consignor for what is missing, unless pay_missing is off.
 	"""
+	from retail_consignor_management.consignment_dropoff import get_consignor_rate, post_quantity_changes
+	from retail_consignor_management.losses import get_loss_amount
+
 	if not is_consignment_manager():
 		frappe.throw(_("Only consignor managers can post inventory counts."), frappe.PermissionError)
 	consignor = require_consignor_user()
@@ -825,7 +797,7 @@ def create_inventory_count(items, notes=None, warehouse=None, pay_missing=1):
 	notes = (notes or "").strip()
 	outlet = choose_outlet(warehouse)
 	holdings = get_holdings([row.get("product") for row in items]) if outlet else {}
-	seen, lines = set(), []
+	seen, changes = set(), []
 	for row in items:
 		product, counted = row.get("product"), str(row.get("counted") or "0").strip()
 		if row.get("counted") in (None, "") or not counted.isdecimal():
@@ -836,8 +808,29 @@ def create_inventory_count(items, notes=None, warehouse=None, pay_missing=1):
 		prod = frappe.get_doc("Consignor Product", product)
 		if prod.email_id != consignor:
 			frappe.throw(_("Product {0} does not belong to this consignor.").format(product), frappe.PermissionError)
-		lines.append((prod, cint(counted), holdings[product].get(outlet, 0) if outlet else cint(prod.qty_on_hand)))
-	stock_entries = record_count(consignor, lines, outlet, notes, pay_missing)
+		counted, expected = cint(counted), holdings[product].get(outlet, 0) if outlet else cint(prod.qty_on_hand)
+		if counted != expected:
+			adjust_product_stock(product, counted - expected)
+			changes.append((prod, counted - expected))
+		remarks = f"{prod.product_name or product}: counted {counted}, expected {expected}"
+		amount = 0
+		if counted < expected and cint(pay_missing):
+			amount = get_loss_amount(prod, expected - counted)
+			remarks += " · missing, paid by the store"
+		create_ledger_entry(
+			consignor=consignor,
+			entry_type="Inventory Count",
+			qty=counted - expected,
+			amount=amount,
+			consignor_rate=get_consignor_rate(prod) if amount else None,
+			reference_doctype="Consignor Product",
+			reference_name=product,
+			remarks=f"{remarks} · {notes}" if notes else remarks,
+			outlet=outlet,
+		)
+		if amount:
+			change_account_balance(consignor, amount)
+	stock_entries = post_quantity_changes(changes, outlet, _("Consignment inventory count"))
 	return {"count": len(items), "stock_entries": stock_entries}
 
 

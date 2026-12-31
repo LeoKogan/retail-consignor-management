@@ -212,7 +212,8 @@ def reverse_portal_stock(doc):
 	if doc.doctype == "Consignor Dropoff":
 		lines = [(r.product, -cint(r.quantity)) for r in (doc.get("items_section") or []) if r.product]
 	else:
-		lines = [(r.product_name, cint(r.quantity)) for r in (doc.get("products") or []) if r.product_name]
+		sign = -1 if doc.get("stock_change") == "Add" else 1
+		lines = [(r.product_name, sign * cint(r.quantity)) for r in (doc.get("products") or []) if r.product_name]
 	for product, delta in lines:
 		if delta:
 			adjust_product_stock(product, delta)

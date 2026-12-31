@@ -17,8 +17,13 @@ from retail_consignor_management.stock import (
 )
 
 
+def adds_stock(doc):
+	"""Extra pieces that a store count found. Everything else removes stock."""
+	return bool(doc.get("inventory_count")) and doc.get("stock_change") == "Add"
+
+
 def check_store_stock(doc):
-	if not posting_enabled() or is_historical(doc):
+	if not posting_enabled() or is_historical(doc) or adds_stock(doc):
 		return
 	wanted = {}
 	for row in doc.products or []:
@@ -33,7 +38,7 @@ def is_stock_return(doc):
 
 def get_consignor_amount(doc):
 	"""The amount the whole adjustment credits to the consignor at today's prices."""
-	if is_stock_return(doc) or is_historical(doc) or doc.get("responsibility") != "Store":
+	if is_stock_return(doc) or is_historical(doc) or adds_stock(doc) or doc.get("responsibility") != "Store":
 		return 0
 	amount = 0
 	for row in doc.products or []:
@@ -41,6 +46,17 @@ def get_consignor_amount(doc):
 		# Each line is rounded the same way as a separate sale line.
 		amount += get_current_price_share(product, cint(row.quantity))
 	return flt(amount, 2)
+
+
+def get_count_remarks(doc):
+	if adds_stock(doc):
+		found = _("extra pieces found")
+	elif doc.responsibility == "Store":
+		found = _("missing, paid by the store")
+	else:
+		found = _("missing, not paid")
+	title = frappe.db.get_value("Store Inventory Count", doc.inventory_count, "title") or doc.inventory_count
+	return f"{title}: {found}"
 
 
 class ConsignorAdjustment(Document):
@@ -65,11 +81,19 @@ class ConsignorAdjustment(Document):
 			frappe.throw(_("Choose who is responsible: Store or Consignor."))
 
 		# Always calculate on the server; the amount on the form is only a preview until submission.
-		self.consignor_amount = get_consignor_amount(self)
+		try:
+			self.consignor_amount = get_consignor_amount(self)
+		except frappe.ValidationError:
+			# One product without a price must not stop a whole store count. Approving still needs the price.
+			if not self.flags.get("from_count"):
+				raise
+			frappe.clear_last_message()
+			self.consignor_amount = 0
 
 		if self.docstatus == 0:
 			self.status = "Prepared"
-			check_store_stock(self)
+			if not self.flags.get("from_count"):
+				check_store_stock(self)
 
 	def before_submit(self):
 		check_store_stock(self)  # stock may have moved since the draft was saved
@@ -88,13 +112,16 @@ class ConsignorAdjustment(Document):
 
 		total = 0
 		for row in self.products or []:
-			qty = cint(row.quantity)
-			adjust_product_stock(row.product_name, -qty)
+			qty = cint(row.quantity) if adds_stock(self) else -cint(row.quantity)
+			adjust_product_stock(row.product_name, qty)
 			total += qty
 
 		if legacy:
 			entry_type = "Return"
 			remarks = "Consignor Stock Return approved"
+		elif self.get("inventory_count"):
+			entry_type = "Inventory Count"
+			remarks = get_count_remarks(self)
 		else:
 			entry_type = "Damage"
 			remarks = DAMAGED_PAID if self.responsibility == "Store" else DAMAGED_NOT_PAID
@@ -102,7 +129,7 @@ class ConsignorAdjustment(Document):
 		create_ledger_entry(
 			consignor=self.consignor,
 			entry_type=entry_type,
-			qty=-total,
+			qty=total,
 			amount=amount,
 			reference_doctype=self.doctype,
 			reference_name=self.name,
@@ -128,7 +155,7 @@ class ConsignorAdjustment(Document):
 			)
 			# Reverse only what was actually credited, once, regardless of later price changes.
 			if not any(e.remarks == remark for e in entries):
-				credited = [e for e in entries if e.entry_type == "Damage" and flt(e.amount)]
+				credited = [e for e in entries if e.entry_type in ("Damage", "Inventory Count") and flt(e.amount)]
 		reverse_portal_stock(self)
 		for entry in credited:
 			change_account_balance(entry.consignor, -flt(entry.amount))
