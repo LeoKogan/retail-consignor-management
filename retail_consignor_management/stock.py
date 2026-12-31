@@ -83,6 +83,54 @@ def get_activity_link(entry, consignor=None):
 	return "/" + page + "?" + urlencode(params)
 
 
+def reverse_balance_postings(doc, remarks, separate_types=False):
+	"""Reverse the net amount a fee or payout actually posted, keeping both rows in the ledger.
+
+	Historical documents inserted without submitting have no ledger rows and change no balance.
+	The reversing rows bring each net amount to zero, so repeating the cancellation does nothing.
+	"""
+	# Serialize cancellations of the same document and changes to the same consignor.
+	frappe.db.get_value(doc.doctype, doc.name, "name", for_update=True)
+	if doc.get("consignor"):
+		frappe.db.get_value("Store Consignor", doc.consignor, "name", for_update=True)
+	# A locking read sees the latest committed rows, even if this transaction read earlier data.
+	entries = frappe.db.get_values(
+		"Consignor Ledger Entry",
+		{"reference_doctype": doc.doctype, "reference_name": doc.name},
+		["name", "consignor", "entry_type", "amount", "outlet", "consignor_rate"],
+		as_dict=True,
+		order_by="creation asc",
+		for_update=True,
+	) or []
+	groups = {}
+	for entry in entries:
+		consignor = entry.consignor or doc.consignor
+		key = (consignor, entry.entry_type if separate_types else None)
+		group = groups.setdefault(key, {"first": entry, "amount": 0.0})
+		group["amount"] += flt(entry.amount)
+
+	reversed_rows = []
+	for (consignor, _entry_type), group in groups.items():
+		amount = flt(-group["amount"], 2)
+		if not amount:
+			continue
+		first = group["first"]
+		change_account_balance(consignor, amount)
+		create_ledger_entry(
+			consignor=consignor,
+			entry_type=first.entry_type,
+			amount=amount,
+			reference_doctype=doc.doctype,
+			reference_name=doc.name,
+			remarks=remarks(first.entry_type),
+			posting_date=nowdate(),
+			outlet=first.get("outlet"),
+			consignor_rate=first.get("consignor_rate"),
+		)
+		reversed_rows.append({"consignor": consignor, "entry_type": first.entry_type, "amount": amount})
+	return reversed_rows
+
+
 def change_account_balance(consignor, amount):
 	"""Change what the store owes a consignor."""
 	balance = frappe.db.get_value("Store Consignor", consignor, "account_balance", for_update=True)

@@ -204,6 +204,12 @@ class DB:
 			return values if as_dict else tuple(values.values())
 		return row.get(field)
 
+	def get_values(self, doctype, filters=None, fieldname="name", as_dict=False, for_update=False, order_by=None, **kwargs):
+		rows = self.s.find(doctype, filters)
+		if as_dict:
+			return [D(r) for r in rows]
+		return [tuple(r.get(f) for f in fieldname) if isinstance(fieldname, (list, tuple)) else r.get(fieldname) for r in rows]
+
 	def get_singles_dict(self, doctype):
 		return D({field: value for (dt, field), value in self.s.singles.items() if dt == doctype})
 

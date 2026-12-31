@@ -8,7 +8,7 @@ from frappe.utils import flt, getdate
 
 from retail_consignor_management.accounting import cancel_entry, record_fee
 from retail_consignor_management.rent import get_overlapping_rent
-from retail_consignor_management.stock import change_account_balance, create_ledger_entry
+from retail_consignor_management.stock import change_account_balance, create_ledger_entry, reverse_balance_postings
 
 
 class ConsignorFee(Document):
@@ -50,9 +50,9 @@ class ConsignorFee(Document):
 			)
 
 	def on_cancel(self):
-		"""Give the fee back. The ledger keeps both the charge and its reversal."""
-		change_account_balance(self.consignor, flt(self.total_amount))
-		self.create_ledger_entry(cancelled=True)
+		"""Give back only the fee that was posted. The ledger keeps both the charge and its reversal."""
+		reverse_balance_postings(self, lambda entry_type: f"Cancelled: {self.get_description()}")
+		# The journal entry is checked on its own; cancelling an already cancelled one does nothing.
 		cancel_entry(self)
 
 	def create_ledger_entry(self, cancelled=False):

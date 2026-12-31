@@ -185,7 +185,7 @@ def add_payout(payout):
 	)
 
 
-def take_back_payout(payout):
+def take_back_payout(payout, amount=None):
 	"""Undo add_payout. Stops with a message when the credit is already spent."""
 	entry = frappe.db.get_value(
 		ENTRY,
@@ -197,7 +197,7 @@ def take_back_payout(payout):
 	payout.ignore_linked_doctypes = [*(payout.get("ignore_linked_doctypes") or []), ENTRY]
 	_retail().add_credit(
 		entry.customer if entry else ensure_customer(payout.consignor),
-		-flt(payout.total_credit_applied, 2),
+		-flt(payout.total_credit_applied if amount is None else amount, 2),
 		reference_doctype=payout.doctype,
 		reference_name=payout.name,
 		remarks=_("Consignor payout {0} was cancelled").format(payout.name),

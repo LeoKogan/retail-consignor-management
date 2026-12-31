@@ -11,7 +11,7 @@ from retail_consignor_management.accounting import cancel_entry, record_payout
 from retail_consignor_management.retail_consignor_management.doctype.consignor_fee.consignor_fee import (
     get_fees_since_last_payout,
 )
-from retail_consignor_management.stock import create_ledger_entry
+from retail_consignor_management.stock import create_ledger_entry, reverse_balance_postings
 from retail_consignor_management.store_credit import (
     add_payout,
     get_credit_part,
@@ -133,17 +133,23 @@ class ConsignorPayout(Document):
             )
 
     def on_cancel(self):
-        """Reverse the payout."""
-        consignor = frappe.get_doc("Store Consignor", self.consignor)
+        """Reverse only the payout amounts recorded in the consignor ledger."""
+        def remarks(entry_type):
+            if entry_type == "Store Credit":
+                return f"Cancelled: Payout via Store Credit (plus ${flt(self.store_credit_bonus):.2f} bonus)"
+            return f"Cancelled: Payout via {self.payment_method}"
 
-        # Restore account balance
-        new_balance = flt(consignor.account_balance) + flt(self.payout_amount)
-        frappe.db.set_value("Store Consignor", self.consignor, "account_balance", new_balance)
+        # Keep the money and store credit parts on separate lines.
+        reversed_rows = reverse_balance_postings(self, remarks, separate_types=True)
+        credit_restored = flt(sum(r["amount"] for r in reversed_rows if r["entry_type"] == "Store Credit"), 2)
+        credit = get_credit_part(self)
+        if credit > 0 and credit_restored > 0:
+            # Store credit includes its bonus. Take back only the share that was still posted.
+            if credit_restored == credit:
+                take_back_payout(self)
+            else:
+                take_back_payout(self, amount=flt(flt(self.total_credit_applied) * credit_restored / credit, 2))
 
-        if get_credit_part(self) > 0:
-            take_back_payout(self)
-
-        self.create_ledger_entry(cancelled=True)
         cancel_entry(self)
 
         self.status = "Cancelled"
