@@ -259,6 +259,13 @@
    "label": "Monthly Report Emails"
   },
   {
+   "fieldname": "auto_create_reports",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Create Monthly Reports Automatically",
+   "description": "Created on the 1st at 5:00 AM for last month; sending is separate."
+  },
+  {
    "fieldname": "report_email_message",
    "fieldtype": "Small Text",
    "label": "Message in the Email",
@@ -271,14 +278,14 @@
   {
    "fieldname": "auto_send_reports",
    "fieldtype": "Check",
-   "default": "0",
+   "default": "1",
    "label": "Send Monthly Reports Automatically",
-   "description": "Creates last month's reports and emails them without a review. When this is off, a manager sends them from the Send Reports page."
+   "description": "Emails last month's reports on the day chosen below. On the 1st, they are sent right after they are created at 5:00 AM. When this is off, a manager sends them from the Send Reports page."
   },
   {
    "fieldname": "auto_send_day",
    "fieldtype": "Int",
-   "default": "5",
+   "default": "1",
    "non_negative": 1,
    "label": "Day of the Month to Send",
    "depends_on": "auto_send_reports",
@@ -290,6 +297,13 @@
    "hidden": 1,
    "read_only": 1,
    "label": "Last Month Sent Automatically"
+  },
+  {
+   "fieldname": "auto_created_month",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "label": "Last Month Processed Automatically"
   },
   {
    "fieldname": "applicant_notifications_section",
@@ -551,11 +565,13 @@
   "payout_bank_account",
   "payout_cash_account",
   "monthly_report_section",
+  "auto_create_reports",
   "report_email_message",
   "column_break_monthly_report",
   "auto_send_reports",
   "auto_send_day",
   "auto_sent_month",
+  "auto_created_month",
   "applicant_notifications_section",
   "applicant_notification_email",
   "contract_link_expiry_days",
@@ -588,6 +604,6 @@
   "brand_last_footer",
   "brand_last_website_name"
  ],
- "modified": "2026-12-31 10:45:00.000000",
+ "modified": "2026-12-31 14:30:00.000000",
  "icon": "fa fa-cog"
 }

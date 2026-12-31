@@ -94,6 +94,9 @@ def after_sync():
 	from retail_consignor_management.terms import add_starting_text
 
 	add_starting_text()
+	from retail_consignor_management.patches.enable_automatic_monthly_reports import fill_missing
+
+	fill_missing()
 	from retail_consignor_management.welcome import brand_email_footer, brand_website_name
 
 	brand_website_name()

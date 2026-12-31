@@ -5,7 +5,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import frappe
 from frappe import _
-from frappe.utils import flt, get_first_day, get_last_day, getdate, nowdate
+from frappe.utils import cint, flt, get_first_day, get_last_day, getdate, nowdate
 
 from retail_consignor_management.permissions import is_consignment_manager, is_manager
 from retail_consignor_management.rent import get_carried_amount, get_closing_balance, get_month_fees, set_report_fees
@@ -75,12 +75,17 @@ def save_report(consignor, month, rows):
 	if not rows and not fees:
 		frappe.throw(_("No sales or fees found for {0} in {1}.").format(consignor, month))
 
+	# Serialize report creation for this Consignor, including a manual action and the scheduled job.
+	frappe.db.get_value("Store Consignor", consignor, "name", for_update=True)
 	existing = frappe.db.get_value(
 		"Consignor Sales Report", {"email_id": consignor, "month_of_sales": month}, "name"
 	)
 	if existing:
+		locked = frappe.db.get_value(
+			"Consignor Sales Report", existing, ["report_sent", "report_status"], as_dict=True, for_update=True
+		)
 		doc = frappe.get_doc("Consignor Sales Report", existing)
-		if doc.report_sent or doc.report_status == "Sent":
+		if doc.report_sent or doc.report_status == "Sent" or (locked and (cint(locked.report_sent) or locked.report_status == "Sent")):
 			frappe.throw(_("Monthly report {0} has already been sent.").format(existing))
 		doc.set("summary_of_consignor_sales", [])
 	else:

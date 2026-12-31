@@ -263,6 +263,14 @@ scheduler_events = {
 		# Sends the weekly Consignor Product Health email on its day and hour, if turned on.
 		"retail_consignor_management.consignor_health.run_hourly",
 	],
+	"cron": {
+		# Frappe cron uses the site's System Settings time zone. Check every 15 minutes around the
+		# turn of the month; the job itself runs on the 1st from 5:00 AM in the store's time zone
+		# (America/Edmonton, unless consignor_store_time_zone is set in site config), once a month.
+		"*/15 * 1,2,28-31 * *": [
+			"retail_consignor_management.report_emails.create_monthly_reports",
+		],
+	},
 }
 
 welcome_email = "retail_consignor_management.welcome.welcome_subject"

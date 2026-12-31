@@ -2897,18 +2897,30 @@ class ReportEmailTests(OfflineTest):
 					call()
 		self.assertEqual(self.f.emails, [])
 
-	def test_automatic_sending_is_off_by_default_and_sends_once(self):
+	def clock(self, day, hour=12):
+		import datetime
+		from zoneinfo import ZoneInfo
+
+		now = datetime.datetime(2027, 2, day, hour, tzinfo=ZoneInfo("America/Edmonton"))
+		patcher = mock.patch.object(self.emails, "get_store_datetime", lambda: now)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def test_automatic_sending_is_on_by_default_can_be_turned_off_and_sends_once(self):
 		path = ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_settings/consignor_settings.json"
 		fields = {f["fieldname"]: f for f in json.loads(path.read_text())["fields"]}
-		self.assertEqual(fields["auto_send_reports"]["default"], "0")
+		self.assertEqual(fields["auto_send_reports"]["default"], "1")
+		self.assertEqual(fields["auto_send_day"]["default"], "1")
 		report = self.add("a")
 		self.settings.auto_send_reports = 0
+		self.clock(1)
 		self.emails.send_scheduled_reports()
 		self.assertEqual(self.f.emails, [])
-		self.settings.update(auto_send_reports=1, auto_send_day=2)
-		self.emails.send_scheduled_reports()  # today is the 1st
+		self.settings.update(auto_send_reports=1, auto_send_day=3)
+		self.clock(2)
+		self.emails.send_scheduled_reports()
 		self.assertEqual(self.f.emails, [])
-		self.settings.auto_send_day = 1
+		self.clock(3)
 		self.emails.send_scheduled_reports()
 		self.assertEqual((len(self.f.emails), self.settings.auto_sent_month), (1, "2027-01"))
 		report.update(report_sent=0, report_status="New")
@@ -2917,7 +2929,13 @@ class ReportEmailTests(OfflineTest):
 
 	def test_turning_it_on_late_waits_for_next_month(self):
 		self.add("a")
+		self.clock(1, 4)
 		self.emails.validate_settings(self.settings)
+		self.assertFalse(self.settings.auto_sent_month)  # before 5:00 AM on the 1st, today's run still sends
+		self.clock(1, 12)
+		self.emails.validate_settings(self.settings)
+		self.assertEqual(self.settings.auto_sent_month, "2027-01")
+		self.clock(2)
 		self.emails.send_scheduled_reports()
 		self.assertEqual(self.f.emails, [])
 
