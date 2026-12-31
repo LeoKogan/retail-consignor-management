@@ -238,6 +238,13 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "default_payout_bank_account",
+   "fieldtype": "Link",
+   "label": "Default Payout Bank Account",
+   "options": "Bank Account",
+   "description": "The store's company Bank Account that pays consignors. Its linked ledger account is used for payout entries, and its Bank Payment File Details are used by the export formats."
+  },
+  {
    "fieldname": "payout_bank_account",
    "fieldtype": "Link",
    "label": "Bank Account for Payouts",
@@ -562,6 +569,7 @@
   "record_in_accounts",
   "consignment_cost_account",
   "column_break_accounts",
+  "default_payout_bank_account",
   "payout_bank_account",
   "payout_cash_account",
   "monthly_report_section",

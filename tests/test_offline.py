@@ -1293,7 +1293,8 @@ class StoreCreditTests(OfflineTest):
 		self.s.add("Consignor Payout", name="A", consignor_name="Ash", payment_method="e-Transfer", payout_amount=100,
 		           payout_as_store_credit=0, store_credit_amount=40)
 		self.s.add("Consignor Payout", name="B", consignor_name="Birch", payment_method="e-Transfer", payout_amount=70)  # from before
-		self.assertEqual([r.money for r in self.payouts._rows(["A", "B"], "etransfer")], [60, 70])
+		export = importlib.import_module("retail_consignor_management.payout_export")
+		self.assertEqual([r.money for r in export.load_payouts(["A", "B"], submitted_only=False)], [60, 70])
 
 	def test_batch_uses_the_consignors_own_part(self):
 		batch = importlib.import_module(
@@ -5217,13 +5218,16 @@ class IssueRegressionTests(OfflineTest):
 		self.assertNotIn("amount", fields)
 		self.assertNotIn("etransfer_code", fields)
 		self.assertEqual(methods[:2], ["e-Transfer", "Direct Deposit"])
-		self.assertIn('"payout_amount"', payout_py)
-		self.assertIn('"etransfer_email"', payout_py)
-		self.assertIn('wanted = "e-Transfer" if kind == "etransfer" else "Direct Deposit"', payout_py)
-		self.assertNotIn('"period"', payout_py)
-		self.assertNotIn('"etransfer_code"', payout_py)
-		self.assertNotRegex(payout_py, r'payment_method.*=.*"e-transfer"')
-		self.assertNotRegex(payout_py, r'==.*"EFT"')
+		# The export itself lives in payout_export.py and the seeded Payout Export Formats.
+		export_py = payout_py + (ROOT / "retail_consignor_management/payout_export.py").read_text() + (ROOT / "retail_consignor_management/patches/setup_payout_export.py").read_text()
+		self.assertIn('"payout_amount"', export_py)
+		self.assertIn('"etransfer_email"', export_py)
+		self.assertIn('"payment_method": "e-Transfer"', export_py)
+		self.assertIn('"payment_method": "Direct Deposit"', export_py)
+		self.assertNotIn('"period"', export_py)
+		self.assertNotIn('"etransfer_code"', export_py)
+		self.assertNotRegex(export_py, r'payment_method.*=.*"e-transfer"')
+		self.assertNotRegex(export_py, r'==.*"EFT"')
 
 	def test_product_approval_uses_stock_settings_item_group(self):
 		product_py = (

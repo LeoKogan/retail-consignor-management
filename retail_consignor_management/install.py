@@ -101,6 +101,11 @@ def after_sync():
 
 	brand_website_name()
 	brand_email_footer()
+	from retail_consignor_management.patches.setup_payout_export import ensure_bank_account_fields, seed_formats
+
+	# Fresh installs skip patches: add the Bank Account fields and the two starting export formats.
+	ensure_bank_account_fields()
+	seed_formats()
 	sync_sidebar()
 
 

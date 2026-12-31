@@ -46,6 +46,11 @@ def get_cost_account(company):
 def get_paid_from_account(company, payment_method):
 	if payment_method == "Cash":
 		return _account(company, "payout_cash_account", "default_cash_account", _("Cash Account for Payouts"))
+	bank_account = frappe.db.get_single_value(SETTINGS, "default_payout_bank_account")
+	if bank_account:
+		ledger = frappe.db.get_value("Bank Account", bank_account, "account")
+		if ledger and frappe.db.get_value("Account", ledger, "company") == company:
+			return ledger
 	return _account(company, "payout_bank_account", "default_bank_account", _("Bank Account for Payouts"))
 
 
