@@ -20,8 +20,8 @@
         <p class="cx-sub">Select a consignor to see their portal.</p>
       {% elif consignor_name %}
         <p class="cx-sub">
-          Welcome, <strong>{{ consignor_label | e }}</strong>
-          {% if has_pending_returns %}<span class="cx-badge cx-badge-pending">Stock return in review</span>{% endif %}
+          Welcome, <strong>{{ (consignor_greeting or consignor_label) | e }}</strong>
+          {% if has_pending_returns %}<span class="cx-badge cx-badge-pending">Consignor Stock Return in review</span>{% endif %}
         </p>
       {% endif %}
     </div>
@@ -32,7 +32,24 @@
 
   {% include "templates/includes/consignor_picker.html" %}
 
-  {% if consignor_name %}
+  {% if consignor_name and is_terminated %}
+  <div class="cx-card cx-status-banner" style="--cx-status-color: {{ (consignor_status_display.colour or '#8a3b3b') | e }};">
+    <div class="cx-status-label">Terminated</div>
+    <div class="cx-status-description">{{ (consignor_status_display.description or "This consignor no longer works with the store.") | e }}</div>
+    <p>This portal is closed for new products, consignor stock drop-offs and sales. You can still open past reports, the ledger and payouts.</p>
+    {% if account_balance %}
+    <p>Account balance: <strong>{{ "-" if account_balance < 0 else "" }}${{ "{:,.2f}".format(account_balance | abs) }}</strong></p>
+    {% endif %}
+  </div>
+  <div class="cx-grid">
+    {% if can_see_ledger %}
+    <a class="cx-tile" href="/consignor-ledger"><strong>Ledger</strong><span class="cx-muted">Past activity</span></a>
+    <a class="cx-tile" href="/consignor-payout"><strong>Payouts</strong><span class="cx-muted">Past payments</span></a>
+    {% endif %}
+    <a class="cx-tile" href="/consignor-monthly-report"><strong>Monthly reports</strong><span class="cx-muted">Past settlements</span></a>
+    <a class="cx-tile" href="/consignor-details"><strong>Details</strong><span class="cx-muted">Contact and status</span></a>
+  </div>
+  {% elif consignor_name %}
   <div class="cx-grid">
     <div class="cx-tile">
       <span class="cx-muted">Account balance</span>
@@ -87,7 +104,7 @@
     {% for sale in recent_sales %}
       <tr>
         <td class="cx-nowrap">{{ sale.posting_date }}</td>
-        <td>{{ (sale.remarks or "Sale") | e }}</td>
+        <td>{{ (sale.product_label or sale.remarks or "Sale") | e }}</td>
         <td class="cx-num">${{ "{:,.2f}".format(sale.amount or 0) }}</td>
       </tr>
     {% endfor %}
@@ -103,8 +120,8 @@
     {% if can_create_product %}
     <a class="cx-tile" href="/consignor-products-create"><strong>New product</strong><span class="cx-muted">Add something new to sell</span></a>
     {% endif %}
-    <a class="cx-tile" href="/consignor-dropoff"><strong>Stock drop-offs</strong><span class="cx-muted">{{ dropoff_count }} orders</span></a>
-    <a class="cx-tile" href="/consignor-return"><strong>Stock returns</strong><span class="cx-muted">{{ return_count }} orders</span></a>
+    <a class="cx-tile" href="/consignor-dropoff"><strong>Consignor Stock Drop-offs</strong><span class="cx-muted">{{ dropoff_count }} orders</span></a>
+    <a class="cx-tile" href="/consignor-return"><strong>Consignor Stock Returns</strong><span class="cx-muted">{{ return_count }} orders</span></a>
     {% if can_transfer %}
     <a class="cx-tile" href="/consignor-transfer"><strong>Transfer stock</strong><span class="cx-muted">Between stores</span></a>
     {% endif %}
@@ -120,9 +137,6 @@
     <a class="cx-tile" href="/consignor-monthly-report"><strong>Monthly reports</strong><span class="cx-muted">Settlements</span></a>
   </div>
 
-  {% if store_credit_enabled and consignor_name %}
-  <div class="cx-card">Take all or part of your payout as store credit and get a <strong>{{ store_credit_bonus|int }}% bonus</strong> on that part.</div>
-  {% endif %}
 </div>
 
 {% endif %}

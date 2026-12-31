@@ -40,7 +40,7 @@
    "fieldname": "return_date",
    "fieldtype": "Date",
    "in_list_view": 1,
-   "label": "Stock Return Date",
+   "label": "Consignor Stock Return Date",
    "reqd": 1,
    "description": "The day the products go back to the consignor."
   },
@@ -59,7 +59,7 @@
    "label": "Status",
    "options": "Draft\nPending Approval\nApproved\nRejected\nCancelled",
    "reqd": 1,
-   "description": "Stock goes down when the return is approved."
+   "description": "Stock goes down when the consignor stock return is approved."
   },
   {
    "fieldname": "section_items",
@@ -140,6 +140,13 @@
   },
   {
    "role": "Store Associate",
+   "read": 1,
+   "select": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "Consignor User",
    "read": 1,
    "select": 1,
    "print": 1,

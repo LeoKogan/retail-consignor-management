@@ -40,6 +40,15 @@ frappe.ui.form.on("Store Consignor", {
             }, __("Social"));
         }
 
+        [["etsy", "Etsy"], ["facebook", "Facebook"], ["tiktok", "TikTok"]].forEach(function (item) {
+            const value = (frm.doc[item[0]] || "").trim();
+            if (!value) return;
+            const href = /^https?:\/\//i.test(value) ? value : value;
+            frm.add_custom_button(frappe.utils.escape_html(item[1]), function () {
+                window.open(href, "_blank", "noopener");
+            }, __("Social"));
+        });
+
         if (frm.doc.website && frm.doc.website.trim() !== "") {
             let url = frm.doc.website.trim();
             if (!/^https?:\/\//i.test(url)) {

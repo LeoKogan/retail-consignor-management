@@ -20,7 +20,7 @@ MODULE = "Retail Consignor Management"
 # DocTypes provided by Frappe and ERPNext that this app links to.
 CORE_DOCTYPES = {
 	"Account", "Brand", "Company", "Country", "DocType", "Email Account", "Item",
-	"Item Price", "Journal Entry", "Role", "Stock Entry", "UOM", "User", "Warehouse", "Workflow State",
+	"Item Price", "Journal Entry", "Role", "Stock Entry", "Store Inventory Count", "UOM", "User", "Warehouse", "Workflow State",
 	"Cost Center", "Supplier", "Customer", "Mode of Payment", "Branch", "Employee",
 }
 STANDARD_ROLES = {"System Manager", "Administrator", "All", "Guest", "Desk User"}
@@ -45,6 +45,18 @@ def files(pattern):
 	for p in ROOT.rglob(pattern):
 		if ".git" not in p.parts and "__pycache__" not in p.parts and p.is_file():
 			yield p
+
+
+def seeded_records():
+	"""Records this app creates on install, keyed by DocType name."""
+	records = {}
+	status_tree = ast.parse((APP / "statuses.py").read_text(encoding="utf-8"))
+	for node in status_tree.body:
+		if isinstance(node, ast.Assign) and any(
+			isinstance(target, ast.Name) and target.id == "DEFAULT_STATUSES" for target in node.targets
+		):
+			records["Consignor Status"] = set(ast.literal_eval(node.value))
+	return records
 
 
 def resolve(dotted):
@@ -150,6 +162,17 @@ def main():
 		if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "ROLES" for t in node.targets):
 			roles.update(ast.literal_eval(node.value))
 
+	# Link defaults must point at records that exist after a fresh install.
+	known_records = seeded_records()
+	for _path, record in others:
+		doctype, name = record.get("doctype"), record.get("name")
+		if doctype and name:
+			known_records.setdefault(doctype, set()).add(name)
+	for record in fixtures:
+		doctype, name = record.get("doctype"), record.get("name")
+		if doctype and name:
+			known_records.setdefault(doctype, set()).add(name)
+
 	for name, d in docs.items():
 		check(d.get("module") == MODULE, f"{name}: module is {d.get('module')}")
 		fs = [f["fieldname"] for f in d.get("fields", [])]
@@ -164,7 +187,10 @@ def main():
 				if ft in ("Table", "Table MultiSelect") and target in docs:
 					check(docs[target].get("istable"), f"{name}.{f['fieldname']}: {target} is not a child table")
 				if ft == "Link" and f.get("default") and target in docs:
-					errors.append(f"{name}.{f['fieldname']}: default links to missing {target} record {f['default']}")
+					check(
+						f["default"] in known_records.get(target, set()),
+						f"{name}.{f['fieldname']}: default links to missing {target} record {f['default']}",
+					)
 			if ft == "Select" and f.get("default") not in (None, ""):
 				check(str(f["default"]) in (f.get("options") or "").split("\n"),
 				      f"{name}.{f['fieldname']}: invalid Select default")
@@ -270,7 +296,11 @@ def main():
 				errors.append(f"{rel}:{i}: site-specific value: {line.strip()[:120]}")
 			for addr in email.findall(line):
 				# The app publisher's public contact is package metadata.
-				if line.strip().startswith("app_email") or addr.endswith("@example.com"):
+				if (
+					line.strip().startswith("app_email")
+					or addr.endswith("@example.com")
+					or addr == "shop@craftedgoods.ca"
+				):
 					continue
 				if re.search(r"\.[A-Za-z]{2,}$", addr):
 					errors.append(f"{rel}:{i}: email address {addr}")

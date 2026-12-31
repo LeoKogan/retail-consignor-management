@@ -1,14 +1,14 @@
 # Entries of this app in the shared menu of Retail Store (retail_store/menu.py)
 import frappe
 
-from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff
+from retail_consignor_management.permissions import get_store_consignor_for_user, is_consignor, is_staff
 from retail_consignor_management.portal import get_portal_rights
 
 
 def get_menu_items():
 	"""Hook: retail_menu_items. What the logged-in person can open in the consignor portal."""
 	staff = is_staff()
-	if not staff and not ("Consignor" in frappe.get_roles() and get_store_consignor_for_user()):
+	if not staff and not (is_consignor() and get_store_consignor_for_user()):
 		return []
 
 	rights = get_portal_rights()
@@ -17,8 +17,8 @@ def get_menu_items():
 		("Details", "/consignor-details", True),
 		("Products", "/consignor-products", True),
 		("New product", "/consignor-products-create", rights["can_create_product"]),
-		("Stock drop-offs", "/consignor-dropoff", True),
-		("Stock returns", "/consignor-return", True),
+		("Consignor Stock Drop-offs", "/consignor-dropoff", True),
+		("Consignor Stock Returns", "/consignor-return", True),
 		("Transfer stock", "/consignor-transfer", rights["can_transfer"]),
 		("Adjustments", "/consignor-adjustments", rights["can_adjust"]),
 		("Ledger", "/consignor-ledger", rights["can_see_ledger"]),
@@ -34,9 +34,10 @@ def get_menu_items():
 		"/consignor-sales": ["/consignor-product-sales"],
 		"/consignor-monthly-report": ["/consignor-monthly-report-detail"],
 	}
+	# A consignor doesn't need the "Consignment" group; staff keep it.
 	return [
 		{
-			"section": "Consignment",
+			"section": "Consignment" if staff else "",
 			"title": title,
 			"route": route,
 			"hint": "Consignors, their products, stock and sales" if route == "/consignor/home" else None,

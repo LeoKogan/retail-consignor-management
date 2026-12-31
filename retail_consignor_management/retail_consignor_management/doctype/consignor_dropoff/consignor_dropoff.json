@@ -11,6 +11,7 @@
   "naming_series",
   "consignor",
   "dropoff_date",
+  "delivery_date",
   "column_break_4",
   "status",
   "received_by",
@@ -62,18 +63,29 @@
    "description": "When the products arrive at the store."
   },
   {
+   "fieldname": "delivery_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Delivery Date",
+   "reqd": 1,
+   "description": "The date the consignor will deliver the products."
+  },
+  {
    "fieldname": "column_break_4",
    "fieldtype": "Column Break"
   },
   {
-   "default": "Received",
+   "default": "Created",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Status",
-   "options": "Pending\nReceived\nProcessing\nCompleted\nCancelled\nAccepted\nApproved\nRejected",
+   "options": "Created\nSent\nReceived\nReceived Adjusted\nOn Hold\nRejected",
    "reqd": 1,
-   "allow_on_submit": 1
+   "allow_on_submit": 0,
+   "read_only": 1,
+   "description": "The consignor creates and sends the consignor stock drop-off. Staff review a sent consignor stock drop-off with the Actions menu."
   },
   {
    "fieldname": "received_by",
@@ -175,7 +187,7 @@
    "fieldname": "notes",
    "fieldtype": "Text Editor",
    "label": "Notes",
-   "description": "Optional. Anything the staff or the consignor should know about this drop-off."
+   "description": "Optional. Anything the staff or the consignor should know about this consignor stock drop-off."
   },
   {
    "fieldname": "amended_from",
@@ -188,7 +200,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 22:06:00.000000",
+ "modified": "2026-12-30 12:20:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Dropoff",

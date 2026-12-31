@@ -372,19 +372,30 @@ WORKFLOWS = (
 	{
 		"name": "Consignor Dropoff Workflow",
 		"doctype": "Consignor Dropoff",
-		"initial": "Received",
+		"initial": "Created",
 		"editors": DRAFT_EDITOR_ROLES,
 		"approvers": APPROVER_ROLES,
 		"states": (
-			("Received", "0", "Received"),
-			("Approved", "1", "Approved"),
+			("Created", "0", "Created"),
+			("Sent", "0", "Sent"),
+			("On Hold", "0", "On Hold"),
+			("Received", "1", "Received"),
+			("Received Adjusted", "1", "Received Adjusted"),
 			("Rejected", "1", "Rejected"),
-			("Cancelled", "2", "Cancelled"),
+			# Internal state only: Frappe needs a cancelled workflow state.
+			("Cancelled", "2", "Rejected"),
 		),
 		"transitions": (
-			("Approve", "Received", "Approved"),
-			("Reject", "Received", "Rejected"),
-			("Cancel", "Approved", "Cancelled"),
+			("Send", "Created", "Sent"),
+			("Receive", "Sent", "Received"),
+			("Receive Adjusted", "Sent", "Received Adjusted"),
+			("Put On Hold", "Sent", "On Hold"),
+			("Reject", "Sent", "Rejected"),
+			("Receive", "On Hold", "Received"),
+			("Receive Adjusted", "On Hold", "Received Adjusted"),
+			("Reject", "On Hold", "Rejected"),
+			("Cancel", "Received", "Cancelled"),
+			("Cancel", "Received Adjusted", "Cancelled"),
 		),
 	},
 	{
@@ -409,7 +420,11 @@ WORKFLOWS = (
 def ensure_workflows():
 	"""Create approval workflows if the DocType has no workflow yet."""
 	styles = {
-		"Received": "",
+		"Created": "",
+		"Sent": "Primary",
+		"On Hold": "Warning",
+		"Received": "Success",
+		"Received Adjusted": "Success",
 		"Prepared": "",
 		"Approved": "Success",
 		"Rejected": "Danger",
@@ -433,7 +448,12 @@ def ensure_workflows():
 
 		transitions = []
 		for action, state, nxt in spec["transitions"]:
-			for role in spec["approvers"]:
+			roles = spec["approvers"]
+			if spec["doctype"] == "Consignor Dropoff":
+				# Consignors may only send; the controller keeps stock changes with managers.
+				if nxt == "Sent":
+					roles = tuple(spec["approvers"]) + ("Consignor", "Consignor User")
+			for role in roles:
 				transitions.append(
 					{
 						"state": state,
@@ -463,11 +483,75 @@ def ensure_workflows():
 					}
 					for state, docstatus, status in spec["states"]
 					# Frappe allows one editing role per row, so drafts get a row for each role.
-					for role in (spec["editors"] if docstatus == "0" else ("Consignor Manager",))
+					for role in (
+						tuple(spec["editors"]) + ("Consignor", "Consignor User")
+						if spec["doctype"] == "Consignor Dropoff" and state == "Created"
+						else (spec["editors"] if docstatus == "0" else ("Consignor Manager",))
+						)
 				],
 				"transitions": transitions,
 			}
 		).insert(ignore_permissions=True)
+
+
+def replace_dropoff_workflow():
+	"""Replace this app's drop-off workflow with the Created -> Sent -> review workflow."""
+	name = "Consignor Dropoff Workflow"
+	if not frappe.db.exists("Workflow", name):
+		ensure_workflows()
+		return
+	old = frappe.get_doc("Workflow", name)
+
+	spec = WORKFLOWS[0]
+	styles = {
+		"Created": "",
+		"Sent": "Primary",
+		"On Hold": "Warning",
+		"Received": "Success",
+		"Received Adjusted": "Success",
+		"Rejected": "Danger",
+		"Cancelled": "Danger",
+	}
+	states, transitions = [], []
+	for state, docstatus, status in spec["states"]:
+		if not frappe.db.exists("Workflow State", state):
+			frappe.get_doc(
+				{"doctype": "Workflow State", "workflow_state_name": state, "style": styles[state]}
+			).insert(ignore_permissions=True)
+		if docstatus == "0":
+			editors = tuple(spec["editors"])
+			if state == "Created":
+				editors += ("Consignor", "Consignor User")
+		else:
+			editors = ("Consignor Manager",)
+		for role in editors:
+			states.append({
+				"state": state,
+				"doc_status": docstatus,
+				"allow_edit": role,
+				"update_field": "status",
+				"update_value": status,
+				"send_email": 0,
+			})
+	for action, state, nxt in spec["transitions"]:
+		if not frappe.db.exists("Workflow Action Master", action):
+			frappe.get_doc(
+				{"doctype": "Workflow Action Master", "workflow_action_name": action}
+			).insert(ignore_permissions=True)
+		roles = tuple(spec["approvers"])
+		if nxt == "Sent":
+			roles += ("Consignor", "Consignor User")
+		for role in roles:
+			transitions.append({
+				"state": state,
+				"action": action,
+				"next_state": nxt,
+				"allowed": role,
+				"allow_self_approval": 1,
+			})
+	old.set("states", states)
+	old.set("transitions", transitions)
+	old.save(ignore_permissions=True)
 
 
 def update_workflow_roles():
@@ -500,7 +584,10 @@ def update_workflow_roles():
 		workflow.set("states", states)
 		workflow.set("transitions", transitions)
 		editors = {s.allow_edit for s in states if s.state == spec["initial"]}
-		for role in spec["editors"]:
+		wanted_editors = tuple(spec["editors"])
+		if spec["doctype"] == "Consignor Dropoff":
+			wanted_editors += ("Consignor", "Consignor User")
+		for role in wanted_editors:
 			if role not in editors:
 				workflow.append("states", {**draft, "allow_edit": role})
 		# Frappe starts new documents in the first state listed.
@@ -774,7 +861,7 @@ def build_stock_entry(doc):
 	se.set_posting_time = 1
 	se.posting_date = frappe.utils.nowdate()
 	se.posting_time = nowtime()
-	se.remarks = _("Stock drop-off {0} from {1}").format(doc.name, doc.consignor or "")
+	se.remarks = _("Consignor Stock Drop-off {0} from {1}").format(doc.name, doc.consignor or "")
 
 	cost_center = frappe.db.get_value("Company", company, "cost_center")
 	for product_name, quantity in dropoff_lines(doc):
@@ -804,13 +891,17 @@ def build_stock_entry(doc):
 		)
 
 	if not se.items:
-		frappe.throw(_("Stock drop-off {0} has no line with a quantity above zero.").format(doc.name))
+		frappe.throw(_("Consignor Stock Drop-off {0} has no line with a quantity above zero.").format(doc.name))
 	return se
 
 
 def post_dropoff_stock(doc, method=None):
-	"""Hook: Consignor Dropoff on_submit. Posts stock only for Approved drop-offs."""
-	if doc.get("workflow_state") != "Approved":
+	"""Hook: Consignor Dropoff on_submit. Posts stock only for Received drop-offs."""
+	state = doc.get("workflow_state")
+	received = state in ("Received", "Received Adjusted", "Approved") or (
+		not state and doc.get("status") in ("Received", "Received Adjusted")
+	)
+	if not received:
 		return  # Rejected drop-offs are submitted too, but must not post stock
 	# Historical documents are archived without creating ERPNext stock movements.
 	if is_historical(doc):
@@ -860,7 +951,7 @@ def repost_dropoff_stock(dropoff):
 	frappe.only_for(["System Manager", "Consignor Manager", "Stock Manager"])
 	doc = frappe.get_doc("Consignor Dropoff", dropoff)
 	if doc.docstatus != 1:
-		frappe.throw(_("Stock drop-off {0} is not approved.").format(dropoff))
+		frappe.throw(_("Consignor Stock Drop-off {0} is not approved.").format(dropoff))
 	return post_dropoff_stock(doc)
 
 
@@ -876,20 +967,21 @@ def _existing_submitted_return_entry(adjustment_name):
 
 
 def build_return_stock_entry(doc):
-	"""Build (not insert) the Material Issue for an approved consignor return."""
+	"""Build (not insert) the stock entry: a Material Issue, or a Material Receipt for extra pieces a count found."""
 	company = get_company()
 	warehouse = _validate_warehouse(doc.get("custom_source_warehouse"), "Return From Store", doc.name, company)
 	account = _require_clearing_account(company)
 
 	se = frappe.new_doc("Stock Entry")
-	se.stock_entry_type = "Material Issue"
-	se.purpose = "Material Issue"
+	adds = doc.get("stock_change") == "Add"
+	se.stock_entry_type = se.purpose = "Material Receipt" if adds else "Material Issue"
 	se.company = company
 	se.custom_consignor_adjustment = doc.name
 	se.set_posting_time = 1
 	se.posting_date = frappe.utils.nowdate()
 	se.posting_time = nowtime()
-	se.remarks = _("Stock return {0} for {1}").format(doc.name, doc.consignor or "")
+	title = _("Inventory count adjustment {0} for {1}") if doc.get("inventory_count") else _("Consignor Stock Return {0} for {1}")
+	se.remarks = title.format(doc.name, doc.consignor or "")
 
 	cost_center = frappe.db.get_value("Company", company, "cost_center")
 	for row in doc.products:
@@ -906,7 +998,7 @@ def build_return_stock_entry(doc):
 			{
 				"item_code": item_code,
 				"qty": qty,
-				"s_warehouse": warehouse,
+				**({"t_warehouse": warehouse, "basic_rate": supply_price, "set_basic_rate_manually": 1} if adds else {"s_warehouse": warehouse}),
 				# 0% consignors legitimately issue stock at zero value
 				"allow_zero_valuation_rate": 1 if supply_price == 0 else 0,
 				# Difference Account = debit side of the Material Issue (reverses

@@ -1,7 +1,9 @@
 # Portal dashboard with real-time stats, charts, and account summary
 import frappe
 from frappe.utils import flt, getdate, add_months, today, get_first_day, get_last_day
+from retail_consignor_management.outlets import apply_warehouse_stock
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
+from retail_consignor_management.statuses import effective_status, get_status_display
 
 
 def get_context(context):
@@ -38,6 +40,15 @@ def get_context(context):
 
     # Account summary
     consignor_doc = frappe.get_doc("Store Consignor", consignor)
+    # Greet the person by first name; the other pages keep showing the brand.
+    context.consignor_greeting = (consignor_doc.get("first_name") or "").strip() or context.consignor_label
+    context.consignor_status = effective_status(consignor_doc)
+    context.is_terminated = context.consignor_status == "Terminated"
+    context.consignor_status_display = get_status_display(consignor_doc)
+    if context.is_terminated:
+        context.account_balance = flt(consignor_doc.account_balance)
+        context.store_credit = flt(consignor_doc.store_credit)
+        return
     context.account_balance = flt(consignor_doc.account_balance)
     context.store_credit = flt(consignor_doc.store_credit)
     context.consignor_rate = flt(consignor_doc.consignor_rate)
@@ -46,8 +57,9 @@ def get_context(context):
     products = frappe.get_all(
         "Consignor Product",
         filters={"email_id": consignor, "approval_status": "Approved", "has_variants": 0},
-        fields=["product_sell_price", "original_price", "expiry_status", "qty_on_hand"],
+        fields=["name", "item", "product_sell_price", "original_price", "expiry_status", "qty_on_hand"],
     )
+    products = apply_warehouse_stock(products)
     context.total_inventory_value = sum(flt(p.product_sell_price) * flt(p.qty_on_hand) for p in products)
     context.active_products = len([p for p in products if p.expiry_status in ["Active", "Expiring Soon", None]])
     context.expiring_soon = len([p for p in products if p.expiry_status == "Expiring Soon"])
@@ -101,10 +113,12 @@ def get_context(context):
             "consignor": consignor,
             "entry_type": ["in", ["Sale", "Sale Return", "POS Sale", "Sales Invoice"]],
         },
-        fields=["posting_date", "remarks", "amount"],
+        fields=["posting_date", "remarks", "amount", "reference_doctype", "reference_name"],
         order_by="posting_date desc, creation desc",
         limit=5,
     )
+    for sale in context.recent_sales:
+        sale.product_label = get_recent_sale_label(sale)
 
     # Pending payouts
     context.pending_payouts = frappe.db.count("Consignor Payout", {
@@ -117,7 +131,29 @@ def get_context(context):
     context.minimum_payout = flt(settings.minimum_payout_amount)
     context.can_request_payout = context.account_balance >= context.minimum_payout
     context.store_credit_enabled = settings.enable_store_credit
-    context.store_credit_bonus = flt(settings.store_credit_bonus_percent)
+
+
+def get_recent_sale_label(sale):
+	"""Product name for a recent sale, with the SKU when both are known."""
+	name = sku = None
+	if sale.reference_doctype == "Consignor Product Sale" and sale.reference_name:
+		row = frappe.db.get_value(
+			"Consignor Product Sale", sale.reference_name, ["product_name", "sku"], as_dict=True
+		)
+		if row:
+			name, sku = row.product_name, row.sku
+	if not name and sale.remarks:
+		# Ledger remarks for a till sale are "Sale of SKU x qty".
+		parts = (sale.remarks or "").replace("Sale return of ", "Sale of ").split()
+		if len(parts) >= 3 and parts[0] == "Sale" and parts[1] == "of":
+			sku = sku or parts[2]
+	if sku and not name:
+		name = frappe.db.get_value("Consignor Product", sku, "product_name") or frappe.db.get_value(
+			"Item", sku, "item_name"
+		)
+	if name and sku and name != sku:
+		return f"{name} ({sku})"
+	return name or sku or sale.remarks or "Sale"
 
 
 def get_sales_trend(consignor, months):

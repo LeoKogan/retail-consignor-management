@@ -8,8 +8,8 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from retail_consignor_management.outlets import get_label
-from retail_consignor_management.permissions import get_store_consignor_for_user, is_staff
+from retail_consignor_management.outlets import get_sale_outlet_label
+from retail_consignor_management.permissions import get_store_consignor_for_user, is_consignor, is_staff
 from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import (
 	execute,
 	get_allowed_consignor,
@@ -53,10 +53,12 @@ def download_sales(from_date=None, to_date=None, consignor=None, outlet=None, pr
 	staff = get_allowed_consignor() is None
 	names = get_display_names() if staff else {}
 	rows = [[_("Date"), _("Invoice"), *([_("Consignor")] if staff else []), _("SKU"), _("Product"), _("Qty"),
-	         _("Retail"), _("Consignor share") if staff else _("Your share"), _("Outlet")]]
+	         _("Retail"), _("Consignor share") if staff else _("Your share"), _("Store share"), _("Outlet")]]
 	for sale in data:
 		rows.append([str(sale.sale_date or ""), sale.invoice_number, *([names.get(sale.consignor, _("Unknown consignor")) if sale.consignor else ""] if staff else []), sale.sku,
-		             sale.product_name, sale.quantity, sale.retail_amount, sale.consignor_share, get_label(sale.outlet)])
+		             sale.product_name, sale.quantity, sale.retail_amount, sale.consignor_share,
+		             sale.store_share if sale.get("store_share") is not None else flt(sale.retail_amount) - flt(sale.consignor_share),
+		             get_sale_outlet_label(sale.get("outlet"), sale.get("outlet_name"))])
 	_send(f"consignor-sales-{invoice}.csv" if invoice else f"consignor-sales-{from_date}-to-{to_date}.csv", rows)
 
 
@@ -79,7 +81,7 @@ def download_monthly_report(name):
 	if is_staff():
 		allowed = frappe.has_permission("Consignor Sales Report", "read", doc=report)
 	else:
-		consignor = get_store_consignor_for_user() if "Consignor" in frappe.get_roles() else None
+		consignor = get_store_consignor_for_user() if is_consignor() else None
 		allowed = bool(consignor) and report.email_id == consignor
 	if not allowed:
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
@@ -97,8 +99,7 @@ def get_report_rows(report):
 		[_("GST"), report.total_gst or 0],
 		[_("Payment"), report.total_payment_to_consignor],
 		*get_rent_rows(report),
-		# Only when below 0, so reports of normal consignors stay as they were.
-		*([[_("Closing balance"), report.closing_balance]] if flt(report.closing_balance) < 0 else []),
+		[_("Closing balance"), report.closing_balance or 0],
 		[],
 		[_("SKU"), _("Product"), _("Qty"), _("Unit price"), _("Sales"), _("Consignor share"), _("Store share")],
 	]

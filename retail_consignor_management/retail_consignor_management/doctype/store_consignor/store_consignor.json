@@ -27,6 +27,9 @@
   "phone_number",
   "instagram",
   "website",
+  "etsy",
+  "facebook",
+  "tiktok",
   "column_break_iebp",
   "address",
   "province",
@@ -145,7 +148,8 @@
    "fieldtype": "Data",
    "label": "Bank Account Number",
    "length": 12,
-   "mandatory_depends_on": "eval:doc.payment_method == 'EFT';"
+   "mandatory_depends_on": "eval:doc.payment_method == 'EFT';",
+   "permlevel": 1
   },
   {
    "description": "If it is a new consignor that you are creating on ERPNEXT. Just place their email here.",
@@ -242,6 +246,24 @@
    "label": "Web"
   },
   {
+   "fieldname": "etsy",
+   "fieldtype": "Data",
+   "label": "Etsy",
+   "description": "Optional. Shop name or Etsy URL."
+  },
+  {
+   "fieldname": "facebook",
+   "fieldtype": "Data",
+   "label": "Facebook",
+   "description": "Optional. Page name or Facebook URL."
+  },
+  {
+   "fieldname": "tiktok",
+   "fieldtype": "Data",
+   "label": "TikTok",
+   "description": "Optional. Handle or TikTok URL."
+  },
+  {
    "fieldname": "column_break_iebp",
    "fieldtype": "Column Break"
   },
@@ -300,7 +322,8 @@
    "fieldtype": "Data",
    "label": "Bank Institution Number",
    "length": 3,
-   "mandatory_depends_on": "eval:doc.payment_method == 'EFT';"
+   "mandatory_depends_on": "eval:doc.payment_method == 'EFT';",
+   "permlevel": 1
   },
   {
    "bold": 1,
@@ -309,7 +332,8 @@
    "fieldtype": "Data",
    "label": "Bank Transit Number",
    "length": 5,
-   "mandatory_depends_on": "eval:doc.payment_method == 'EFT';"
+   "mandatory_depends_on": "eval:doc.payment_method == 'EFT';",
+   "permlevel": 1
   },
   {
    "fieldname": "column_break_hjbd",
@@ -643,6 +667,30 @@
   {
    "role": "Store Associate",
    "select": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "Consignor Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "Consignor",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "Consignor User",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
   }
  ],
  "row_format": "Dynamic",

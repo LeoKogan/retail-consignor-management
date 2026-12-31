@@ -4,19 +4,90 @@ document.addEventListener("DOMContentLoaded", function () {
   if (path === "/me" && /(?:^|;\s*)system_user=no(?:;|$)/.test(document.cookie)) {
     document.querySelectorAll('a[href="/desk"]').forEach(function (a) { a.remove(); });
   }
+  addApplyToConsignLink(path);
 });
 
-// Consignor website portals should never show Label Creator site brand
+function addApplyToConsignLink(path) {
+  var href = "/consignor-applicant";
+  var label = "Apply to consign";
+  function alreadyLinked(root) {
+    return root && root.querySelector('a[href="' + href + '"]');
+  }
+  document.querySelectorAll(".navbar-nav, .nav, .footer-links, .web-footer").forEach(function (nav) {
+    if (alreadyLinked(nav)) return;
+    var item = document.createElement(nav.classList.contains("navbar-nav") || nav.classList.contains("nav") ? "li" : "div");
+    if (item.tagName === "LI") item.className = "nav-item";
+    var link = document.createElement("a");
+    link.href = href;
+    link.textContent = label;
+    if (item.tagName === "LI") link.className = "nav-link";
+    item.appendChild(link);
+    nav.appendChild(item);
+  });
+  if (path !== "/login") return;
+  var box = document.querySelector(".for-login, .login-content, .page-card, .login-box, .page_content, form");
+  if (!box || alreadyLinked(box)) return;
+  var wrap = document.createElement("p");
+  wrap.className = "cx-apply-login";
+  wrap.innerHTML = 'Want to sell with us? <a href="' + href + '">' + label + "</a>";
+  box.appendChild(wrap);
+}
+
+// Consignor website portals use the Crafted Goods name and logo.
 (function () {
   try {
     var path = location.pathname || "";
     if (!(path.indexOf("/consignor") === 0)) return;
+    document.querySelectorAll(".web-footer, .footer-powered, .powered-by").forEach(function (el) {
+      el.style.display = "none";
+    });
+    if (!document.querySelector(".cx-crafted-footer")) {
+      var footer = document.createElement("div");
+      footer.className = "cx-crafted-footer";
+      footer.textContent = "Crafted Goods · Calgary Farmers' Market West and South · craftedgoods.ca";
+      document.body.appendChild(footer);
+    }
     var brand = document.querySelector(".navbar-brand");
-    if (brand && /label\s*creator/i.test((brand.textContent || "").trim())) {
-      brand.textContent = "Consignor Portal";
+    if (!brand) return;
+    var text = (brand.textContent || "").trim();
+    if (!text || /^(frappe|erpnext|label\s*creator|consignor portal)$/i.test(text) || !brand.querySelector("img")) {
       brand.setAttribute("href", "/consignor/home");
+      brand.setAttribute("aria-label", "Crafted Goods");
+      brand.innerHTML = '<img class="cx-brand-logo" src="/assets/retail_consignor_management/images/crafted_logo_full.svg" alt="Crafted Goods">';
     }
   } catch (e) {}
+})();
+
+// Retail Store draws one default person icon for every consignment link. Give each page its own.
+(function () {
+  var icons = {
+    "Home": '<path d="M4 11l8-7 8 7v9H4z"/>',
+    "Consignor Portal": '<path d="M4 11l8-7 8 7v9H4z"/>',
+    "Details": '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.5-4 12.5-4 14 0"/>',
+    "Products": '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/>',
+    "New product": '<path d="M12 5v14M5 12h14"/>',
+    "Consignor Stock Drop-offs": '<path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M5 21h14"/>',
+    "Consignor Stock Returns": '<path d="M9 14H4V9"/><path d="M4 14a8 8 0 108-8"/>',
+    "Transfer stock": '<path d="M7 7h11l-3-3"/><path d="M17 17H6l3 3"/>',
+    "Adjustments": '<path d="M4 7h16M4 12h10M4 17h13"/>',
+    "Ledger": '<path d="M6 4h12v16H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+    "Payouts": '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+    "Rent and fees": '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5c.6-1 4.4-1 5 0s-1.2 2-2.5 2-3.2.8-2.5 2 4.4 1 5 0"/>',
+    "Sales": '<path d="M4 16l5-5 4 3 7-8"/>',
+    "Monthly reports": '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4"/>',
+    "Send reports": '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/>',
+    "Consignment": '<path d="M4 8l8-4 8 4-8 4-8-4z"/>'
+  };
+  function paint() {
+    document.querySelectorAll(".rs-menu a, .rs-menu .rs-acc-head").forEach(function (row) {
+      var label = (row.textContent || "").trim();
+      var body = icons[label];
+      var slot = row.querySelector(".rs-acc-icon");
+      if (!body || !slot) return;
+      slot.innerHTML = '<svg class="rs-acc-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + body + "</svg>";
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", paint); else paint();
 })();
 
 // Line charts: <div class="cx-line-chart" data-name="…" data-chart='{"labels": […], "datasets": [{"values": […]}]}'>
@@ -121,6 +192,48 @@ document.addEventListener("DOMContentLoaded", function () {
       }
       redraw();
       window.addEventListener("resize", redraw);
+    });
+  });
+})();
+
+// Retail Store draws every menu section as a collapsible group.
+// In a consignor's own portal, show the links directly, without the "Consignment" group.
+(function () {
+  function flattenMenu() {
+    if (!document.body || !document.body.classList.contains("cx-consignor-user")) return;
+    document.querySelectorAll(".rs-menu details.rs-acc-group").forEach(function (group) {
+      var head = group.querySelector(":scope > .rs-acc-head");
+      var children = group.querySelector(":scope > .rs-acc-children");
+      if (!children) return;
+      var label = head ? Array.prototype.slice.call(head.querySelectorAll("span")).filter(function (el) {
+        return !el.classList.contains("rs-acc-icon") && !el.closest(".rs-acc-icon");
+      }).map(function (el) { return el.textContent.trim(); }).join(" ") : "";
+      if (label !== "" && label !== "Consignment" && label !== "Consignment group") return;
+      var flat = document.createElement("div");
+      flat.className = "cx-menu-flat";
+      while (children.firstChild) flat.appendChild(children.firstChild);
+      group.replaceWith(flat);
+    });
+  }
+  flattenMenu();
+  document.addEventListener("DOMContentLoaded", flattenMenu);
+
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll("[data-cx-description]").forEach(function (section) {
+      var text = section.querySelector(".cx-description-text");
+      var button = section.querySelector(".cx-description-toggle");
+      if (!text || !button) return;
+      function update() {
+        if (section.classList.contains("is-expanded")) return;
+        button.hidden = text.scrollHeight <= text.clientHeight + 1;
+      }
+      button.addEventListener("click", function () {
+        var expanded = section.classList.toggle("is-expanded");
+        button.textContent = expanded ? "Show less" : "Show more";
+        button.setAttribute("aria-expanded", String(expanded));
+      });
+      update();
+      window.addEventListener("resize", update);
     });
   });
 })();

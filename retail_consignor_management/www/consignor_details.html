@@ -1,6 +1,6 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-<div class="cx-wrap">
+<div class="cx-wrap cx-details-page">
   {% include "templates/includes/consignor_picker.html" %}
 
   <div class="cx-toolbar"><h2>Consignor details</h2></div>
@@ -17,12 +17,12 @@
     <div class="cx-tile"><span class="cx-muted">Items in stock</span><div class="cx-stat">{{ stock_qty }}</div></div>
     <div class="cx-tile"><span class="cx-muted">Stock value</span><div class="cx-stat">${{ "{:,.2f}".format(stock_value) }}</div></div>
   </div>
-  <div class="cx-columns">
+  <div class="cx-details-grid">
     <div class="cx-card">
       <h4>Personal information</h4>
       <dl>
         <dt class="cx-muted">Name</dt><dd><strong>{{ ((doc.first_name or "") ~ " " ~ (doc.last_name or "")) | e }}</strong></dd>
-        <dt class="cx-muted">Email</dt><dd>{{ (doc.email_id or "-") | e }}</dd>
+        <dt class="cx-muted">Email</dt><dd class="cx-long-value">{{ (doc.email_id or "-") | e }}</dd>
         <dt class="cx-muted">Phone</dt><dd>{{ (doc.phone_number or doc.mobile_number or "-") | e }}</dd>
         {% if doc.company_name %}<dt class="cx-muted">Company</dt><dd>{{ doc.company_name | e }}</dd>{% endif %}
       </dl>
@@ -33,7 +33,6 @@
         <dt class="cx-muted">Brand name</dt><dd>{{ (doc.brand_name or "-") | e }}</dd>
         <dt class="cx-muted">Consignor code</dt><dd>{{ (doc.prefix or "-") | e }}</dd>
         {% if doc.consignor_category %}<dt class="cx-muted">Category</dt><dd>{{ doc.consignor_category | e }}</dd>{% endif %}
-        {% if doc.brand_description %}<dt class="cx-muted">Description</dt><dd>{{ doc.brand_description | truncate(150) | e }}</dd>{% endif %}
       </dl>
     </div>
     <div class="cx-card">
@@ -69,17 +68,27 @@
       <h4>Payment</h4>
       <dl>
         <dt class="cx-muted">Payment method</dt><dd>{{ (doc.payment_method or "-") | e }}{% if doc.store_credit_percent and store_credit_enabled %}, with {{ "{:g}".format(doc.store_credit_percent) }}% as store credit{% endif %}</dd>
-        {% if doc.e_transfer_email %}<dt class="cx-muted">E-transfer email</dt><dd>{{ doc.e_transfer_email | e }}</dd>{% endif %}
+        {% if doc.e_transfer_email %}<dt class="cx-muted">E-transfer email</dt><dd class="cx-long-value">{{ doc.e_transfer_email | e }}</dd>{% endif %}
         <dt class="cx-muted">Collects GST</dt><dd>{% if doc.gst == "yes" %}Yes{% if doc.gst_number %} ({{ doc.gst_number | e }}){% endif %}{% else %}No{% endif %}</dd>
       </dl>
     </div>
-    {% if doc.website or doc.instagram %}
+    {% if doc.website or doc.instagram or doc.etsy or doc.facebook or doc.tiktok %}
     <div class="cx-card">
       <h4>Online</h4>
       <dl>
-        {% if doc.website %}<dt class="cx-muted">Website</dt><dd>{% if website_url %}<a href="{{ website_url | e }}" target="_blank" rel="noopener">{{ doc.website | e }}</a>{% else %}{{ doc.website | e }}{% endif %}</dd>{% endif %}
-        {% if doc.instagram %}<dt class="cx-muted">Instagram</dt><dd>{{ doc.instagram | e }}</dd>{% endif %}
+        {% if doc.website %}<dt class="cx-muted">Website</dt><dd class="cx-long-value">{% if website_url %}<a href="{{ website_url | e }}" target="_blank" rel="noopener">{{ doc.website | e }}</a>{% else %}{{ doc.website | e }}{% endif %}</dd>{% endif %}
+        {% if doc.instagram %}<dt class="cx-muted">Instagram</dt><dd class="cx-long-value">{{ doc.instagram | e }}</dd>{% endif %}
+        {% if doc.etsy %}<dt class="cx-muted">Etsy</dt><dd class="cx-long-value"><a href="{{ doc.etsy | e }}" target="_blank" rel="noopener">{{ doc.etsy | e }}</a></dd>{% endif %}
+        {% if doc.facebook %}<dt class="cx-muted">Facebook</dt><dd class="cx-long-value"><a href="{{ doc.facebook | e }}" target="_blank" rel="noopener">{{ doc.facebook | e }}</a></dd>{% endif %}
+        {% if doc.tiktok %}<dt class="cx-muted">TikTok</dt><dd class="cx-long-value"><a href="{{ doc.tiktok | e }}" target="_blank" rel="noopener">{{ doc.tiktok | e }}</a></dd>{% endif %}
       </dl>
+    </div>
+    {% endif %}
+    {% if doc.brand_description %}
+    <div class="cx-card cx-details-description" data-cx-description>
+      <h4>Brand description</h4>
+      <p class="cx-description-text" id="cx-brand-description">{{ doc.brand_description | e }}</p>
+      <button type="button" class="cx-description-toggle" aria-expanded="false" aria-controls="cx-brand-description">Show more</button>
     </div>
     {% endif %}
   </div>

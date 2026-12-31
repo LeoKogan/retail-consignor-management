@@ -1,6 +1,7 @@
 """Consignor statuses and compatibility with the former contract_status field."""
 
 import colorsys
+import hashlib
 import re
 
 import frappe
@@ -14,6 +15,25 @@ DEFAULT_STATUSES = {
 	"Leaving Return Stock": ("The consignor is leaving, and their remaining stock will be returned.", "#9333ea"),
 	"On Hold": ("The consignor's business with the store is paused.", "#0891b2"),
 	"Terminated": ("The consignor no longer works with the store.", "#dc2626"),
+}
+
+
+# Shared by the portal picker and the Desk indicators.
+# Custom statuses keep the colour saved on their Consignor Status record.
+STATUS_COLOURS = {name: colour for name, (_, colour) in DEFAULT_STATUSES.items()}
+STATUS_COLOURS.update({
+	"Doing Business": "#16a34a",
+	"Terminated": "#e57373",  # Pale red, shown in italics.
+})
+
+# Nearest Desk themes, used alongside the exact colour applied by the app.
+STATUS_DESK_THEMES = {
+	"New": "blue",
+	"Doing Business": "green",
+	"On Hold": "cyan",
+	"Leaving Selling Stock": "orange",
+	"Leaving Return Stock": "purple",
+	"Terminated": "red",
 }
 
 
@@ -164,3 +184,89 @@ def get_status_display(doc):
 		description=(record.get("description") or "") if record else "",
 		colour=colour if valid_colour(colour) else "",
 	)
+
+
+def desk_status_theme(name, colour):
+	if name in STATUS_DESK_THEMES:
+		return STATUS_DESK_THEMES[name]
+	rgb = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+	palette = {
+		"blue": (37, 99, 235),
+		"green": (22, 163, 74),
+		"cyan": (8, 145, 178),
+		"orange": (217, 119, 6),
+		"purple": (147, 51, 234),
+		"pink": (219, 39, 119),
+		"red": (220, 38, 38),
+	}
+	return min(palette, key=lambda theme: sum((a - b) ** 2 for a, b in zip(rgb, palette[theme])))
+
+
+def build_status_colours(records, statuses=()):
+	"""Return one colour per status, including custom and imported legacy values."""
+	saved = {r.get("name"): r.get("colour") for r in records}
+	colours = dict(STATUS_COLOURS)
+	for name, colour in saved.items():
+		if name and valid_colour(colour):
+			colours[name] = colour.lower()
+	# Keep these 2 colours consistent with the picker's display requirements.
+	for name in ("Doing Business", "Terminated"):
+		colours[name] = STATUS_COLOURS[name]
+
+	used = set(colours.values())
+	for name in sorted({n for n in list(saved) + list(statuses) if n}):
+		if name in colours:
+			continue
+		# Generate a stable, distinct colour without writing to the database.
+		seed = int.from_bytes(hashlib.sha256(str(name).encode("utf-8")).digest()[:4], "big")
+		# Choose the candidate furthest from existing colours so statuses remain distinct.
+		existing = [tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in used]
+		best = None
+		best_distance = -1
+		for attempt in range(24):
+			hue = ((seed % 360) + attempt * 15) % 360 / 360
+			rgb = tuple(round(c * 255) for c in colorsys.hls_to_rgb(hue, 0.40, 0.72))
+			distance = min((sum((x - y) ** 2 for x, y in zip(rgb, old)) for old in existing), default=0)
+			if distance > best_distance:
+				best_distance = distance
+				best = rgb
+		colour = "#" + "".join(f"{c:02x}" for c in best)
+		attempt = 0
+		while colour in used:
+			attempt += 1
+			rgb = colorsys.hls_to_rgb(((seed + attempt) % 360) / 360, 0.35 + (attempt % 7) * 0.02, 0.75)
+			colour = "#" + "".join(f"{round(c * 255):02x}" for c in rgb)
+		colours[name] = colour
+		used.add(colour)
+	return colours
+
+
+def get_status_colours():
+	records = frappe.get_all("Consignor Status", fields=["name", "colour"], limit_page_length=0)
+	rows = frappe.get_all(
+		"Store Consignor", fields=["consignor_status", "contract_status"], limit_page_length=0
+	)
+	return build_status_colours(records, [effective_status(row) for row in rows])
+
+
+def desk_status_colours():
+	return {
+		name: {"colour": colour, "theme": desk_status_theme(name, colour)}
+		for name, colour in get_status_colours().items()
+	}
+
+
+@frappe.whitelist(methods=["GET"])
+def get_desk_status_colours():
+	from retail_consignor_management.permissions import is_staff
+
+	if not is_staff():
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	return desk_status_colours()
+
+
+def extend_bootinfo(bootinfo):
+	from retail_consignor_management.permissions import is_staff
+
+	if is_staff() and frappe.db.table_exists("Consignor Status") and frappe.db.table_exists("Store Consignor"):
+		bootinfo["consignor_status_colours"] = desk_status_colours()

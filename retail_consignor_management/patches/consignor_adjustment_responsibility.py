@@ -5,7 +5,7 @@ def execute():
 	"""Mark adjustments created before damage responsibility was introduced.
 
 	Their stock and ledger entries stay as they are. Drafts that already exist are still
-	posted as stock returns when they are submitted.
+	posted as consignor stock returns when they are submitted.
 	"""
 	if not frappe.db.exists("DocType", "Consignor Adjustment"):
 		return

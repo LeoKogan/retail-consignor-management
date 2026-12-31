@@ -6,12 +6,12 @@
   {% if detail_mode %}
   <div class="cx-toolbar">
     <div>
-      <h2>Stock return</h2>
-      <p class="cx-muted">Viewing a single order. <a href="/consignor-return">All stock returns</a> · <a href="/consignor-ledger">Back to ledger</a></p>
+      <h2>Consignor Stock Return</h2>
+      <p class="cx-muted">Viewing a single order. <a href="/consignor-return">All consignor stock returns</a> · <a href="/consignor-ledger">Back to ledger</a></p>
     </div>
   </div>
   {% if not returns %}
-    <div class="cx-empty">Stock return <strong>{{ focus_name | e }}</strong> was not found for this consignor.</div>
+    <div class="cx-empty">Consignor Stock Return <strong>{{ focus_name | e }}</strong> was not found for this consignor.</div>
   {% endif %}
   {% for r in returns %}
   {% include "templates/includes/return_order.html" %}
@@ -20,18 +20,18 @@
   {% else %}
   <div class="cx-toolbar">
     <div>
-      <h2>Stock returns</h2>
-      <p class="cx-muted">Products that go back to the consignor. One return can hold several products. Only consignor managers create and approve stock returns. Stock goes down when the return is approved.</p>
+      <h2>Consignor Stock Returns</h2>
+      <p class="cx-muted">Products that go back to the consignor. One consignor stock return can hold several products. Only consignor managers create and approve consignor stock returns. Stock goes down when the consignor stock return is approved.</p>
     </div>
     {% if can_create_return and consignor_name %}<button class="cx-btn cx-btn-secondary" type="button" data-open-import>Import from a file</button>{% endif %}
   </div>
   {% if can_create_return and consignor_name %}
   <details class="cx-order cx-order-new">
-  <summary><strong>+ New stock return</strong></summary>
+  <summary><strong>+ New consignor stock return</strong></summary>
   <form id="new-return" class="cx-order-body">
     <p class="cx-muted">Add one or more products, then submit the order for approval.</p>
     {% set outlet_label = "Store we take the products from" %}
-    {% set outlet_help = "This store's stock goes down when the return is approved. Only products it has in stock are listed." %}
+    {% set outlet_help = "This store's stock goes down when the consignor stock return is approved. Only products it has in stock are listed." %}
     {% include "templates/includes/outlet_select.html" %}
     {% set import_type = "Return" %}
     {% include "templates/includes/order_import.html" %}
@@ -45,19 +45,21 @@
       <button type="button" class="cx-btn cx-btn-secondary" id="add-return-line">+ Add product</button>
     </p>
     <label for="return-remarks">Notes</label>
-    <p class="cx-muted cx-help">Optional. The consignor sees these notes with the return.</p>
+    <p class="cx-muted cx-help">Optional. The consignor sees these notes with the consignor stock return.</p>
     <textarea id="return-remarks" name="remarks" rows="2"></textarea>
-    <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit stock return for approval</button></p>
+    <p class="cx-form-actions"><button class="cx-btn" type="submit">Submit consignor stock return for approval</button></p>
   </form>
   </details>
   <script type="application/json" id="return-products-json">{{ products_json }}</script>
   {% endif %}
 
+  {% include "templates/includes/portal_stock_list.html" %}
   {% for r in returns %}
   {% include "templates/includes/return_order.html" %}
   {% else %}
-  <div class="cx-empty">No orders yet.</div>
+  <div class="cx-empty">{{ "No orders match your filters." if portal_list and portal_list.active else "No orders yet." }}</div>
   {% endfor %}
+  {% include "templates/includes/portal_list_pager.html" %}
   {% endif %}
 </div>
 <script>
@@ -120,7 +122,7 @@
           if(product) items.push({product:product, qty:qty, reason:reason});
         });
         if(!items.length){
-          frappe.msgprint("Add at least one product to the return order.");
+          frappe.msgprint("Add at least one product to the consignor stock return.");
           return;
         }
         frappe.call({

@@ -1,4 +1,4 @@
-// Stock drop-offs, stock returns and adjustments offer only the products of the chosen consignor.
+// Consignor stock drop-offs, consignor stock returns and adjustments offer only the products of the chosen consignor.
 // The server checks the same when the document is saved.
 // Each form loads this file again, so nothing may stay behind as a global.
 (() => {

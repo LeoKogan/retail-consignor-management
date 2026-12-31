@@ -27,14 +27,17 @@ def get_context(context):
 
     context.product = product
 
+    from retail_consignor_management.product_photos import ordered_photos
+
     # The main picture is on the product; the photo table can list it again.
-    images = [product.product_image] if product.product_image else []
-    images += frappe.get_all(
+    rows = frappe.get_all(
         "Consignor Product Photo",
-        filters={"parent": product.name, "parenttype": "Consignor Product"},
+        filters={"parent": product.name, "parenttype": "Consignor Product", "parentfield": "photos"},
+        fields=["image", "caption"],
         order_by="idx asc",
-        pluck="image",
+        limit_page_length=0,
     )
     context.photos = [
-        {"image": image, "is_main": image == product.product_image} for image in dict.fromkeys(images) if image
+        {"image": ph["image"], "is_main": idx == 0}
+        for idx, ph in enumerate(ordered_photos(product.product_image, rows))
     ]

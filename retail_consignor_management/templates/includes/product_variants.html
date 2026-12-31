@@ -1,7 +1,7 @@
 {# Variants of a main product. Expects `view`, `options` and `variants`. #}
 {% from "templates/includes/status.html" import badge %}
 <h3>Variants</h3>
-<p class="cx-muted">Each variant has its own SKU, price and stock. Use the variant's SKU for stock drop-offs, stock returns and sales. Open a variant to change its price, rate or discount.</p>
+<p class="cx-muted">Each variant has its own SKU, price and stock. Use the variant's SKU for consignor stock drop-offs, consignor stock returns and sales. Open a variant to change its price, rate or discount.</p>
 <div class="cx-table-wrap"><table class="cx-table">
   <thead><tr><th>{{ options | map(attribute="name") | join(" / ") | e }}</th><th>SKU</th><th class="cx-num">Price</th><th class="cx-num">Rate</th><th class="cx-num">Holding</th><th>Status</th></tr></thead>
   <tbody>

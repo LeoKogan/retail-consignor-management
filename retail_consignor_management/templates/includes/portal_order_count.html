@@ -1,0 +1,10 @@
+{# Product and unit totals for one stock movement document or transfer entry. #}
+{% macro count(lines, qty_field="qty", absolute=false) -%}
+{%- set ns = namespace(units=0) -%}
+{%- for line in lines -%}
+  {%- set value = line.get(qty_field)|float(0) -%}
+  {%- set ns.units = ns.units + ((value|abs) if absolute else value) -%}
+{%- endfor -%}
+{%- set units = ns.units|int if ns.units == (ns.units|int) else ns.units -%}
+{{ lines|length }} product{% if lines|length != 1 %}s{% endif %} · {{ units }} unit{% if units != 1 %}s{% endif %}
+{%- endmacro %}

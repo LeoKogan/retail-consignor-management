@@ -1,11 +1,13 @@
 {% if is_staff %}
 <form class="cx-picker{% if status_filter_enabled %} cx-picker-status{% endif %}" method="get" action="">
   {% if status_filter_enabled %}<div class="cx-picker-select">{% endif %}
-  <label for="consignor-pick">Consignor</label>
+  <label id="consignor-pick-label" for="consignor-pick">Consignor</label>
   <select id="consignor-pick" name="consignor" onchange="this.form.submit()">
     <option value="">{% if consignor_name %}Change consignor…{% else %}Select a consignor{% endif %}</option>
     {% for c in consignor_list %}
-      <option value="{{ c.link_code | e }}" {% if consignor_name == c.name %}selected{% endif %}>
+      <option value="{{ c.link_code | e }}" {% if consignor_name == c.name %}selected{% endif %}
+        data-label="{{ (c.consignor_name or c.name) | e }}{% if c.consignor_code %} ({{ c.consignor_code | e }}){% endif %}"
+        data-status="{{ (c.picker_status or '') | e }}" data-colour="{{ (c.picker_colour or '') | e }}">
         {{ (c.consignor_name or c.name) | e }}{% if c.consignor_code %} ({{ c.consignor_code | e }}){% endif %}{% if status_filter_enabled and c.is_terminated %} — Terminated{% endif %}
       </option>
     {% endfor %}
@@ -19,4 +21,5 @@
   <noscript><button type="submit" class="cx-btn cx-btn-secondary">Apply</button></noscript>
   {% endif %}
 </form>
+<script src="{{ (consignor_asset('js/consignor_picker.js') if consignor_asset else '/assets/retail_consignor_management/js/consignor_picker.js') | e }}" defer></script>
 {% endif %}

@@ -8,6 +8,7 @@ from frappe import _
 from frappe.utils import add_days, flt, get_first_day, getdate, today
 
 from retail_consignor_management.consignment_dropoff import _normalise_rate
+from retail_consignor_management.permissions import is_consignor, is_staff
 from retail_consignor_management.pos_integration import get_sale_remark
 
 # Roles that may see every consignor. Anyone else is limited to their own Store Consignor.
@@ -22,6 +23,8 @@ def get_allowed_consignor(user=None):
 		frappe.throw(_("Please sign in to view consignor sales."), frappe.PermissionError)
 	if user == "Administrator" or ALL_CONSIGNOR_ROLES.intersection(frappe.get_roles(user)):
 		return None
+	if not is_staff(user) and not is_consignor(user):
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	consignor = frappe.db.get_value("Store Consignor", {"portal_user": user}, "name")
 	if not consignor and frappe.db.exists("Store Consignor", user):
 		consignor = user  # Store Consignor is named by email_id
@@ -68,7 +71,7 @@ def execute(filters=None):
 	rows = frappe.db.sql(
 		f"""
 		select cps.sale_date, cps.sku, cps.product_name, cps.quantity, cps.unit_price,
-			cps.outlet_external_id as outlet, cps.consignor_external_id as consignor,
+			cps.outlet_external_id as outlet, cps.outlet_name, cps.consignor_external_id as consignor,
 			cps.sale_receipt_number as invoice_number, cps.name as sale_record,
 			coalesce(linked.name, same_sku.name) as product,
 			coalesce(linked.email_id, same_sku.email_id) as product_owner,
@@ -139,6 +142,7 @@ def execute(filters=None):
 			# Entries made before the rate was recorded on them
 			r.consignor_rate = flt(r.consignor_share / amount * 100, 1)
 		r.store_discount = get_store_discount(r)
+		r.store_share = flt(r.retail_amount - flt(r.consignor_share), 2)
 		data.append(r)
 
 	columns = [
@@ -211,6 +215,7 @@ def get_totals(data):
 		"quantity": sum(int(flt(r.quantity)) for r in data),
 		"retail_amount": flt(sum(r.retail_amount for r in data), 2),
 		"consignor_share": flt(sum(r.consignor_share for r in data), 2),
+		"store_share": flt(sum(flt(r.retail_amount) - flt(r.consignor_share) for r in data), 2),
 	}
 
 

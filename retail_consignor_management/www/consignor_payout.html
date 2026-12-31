@@ -12,8 +12,10 @@
   {% if not can_see_ledger %}
   <div class="cx-empty">Payouts are for consignors and store managers.</div>
   {% else %}
+  {% include "templates/includes/portal_list_filters.html" %}
+  {% if portal_list %}<p class="cx-muted cx-list-summary">Total for {{ "filtered payouts" if portal_list.active else "matching payouts" }} across all pages, excluding cancelled payouts: <strong>{{ "-" if payout_total < 0 else "" }}${{ "{:,.2f}".format(payout_total | abs) }}</strong></p>{% endif %}
   <div class="cx-table-wrap"><table class="cx-table">
-    <thead><tr><th>Payout</th><th>Date</th><th>Status</th><th>Paid by</th><th class="cx-num">Sales share</th><th class="cx-num">Less rent and fees</th><th class="cx-num">Payout</th></tr></thead>
+    {% include "templates/includes/portal_list_head.html" %}
     <tbody>
     {% for p in payouts %}
       <tr>
@@ -30,10 +32,11 @@
         <td class="cx-num">${{ "{:,.2f}".format(p.payout_amount or 0) }}</td>
       </tr>
     {% else %}
-      <tr><td colspan="7" class="cx-muted">{{ "This payout was not found for this consignor." if focus_name else "No payouts yet." }}</td></tr>
+      <tr><td colspan="7" class="cx-muted">{{ "No payouts match your filters." if portal_list and portal_list.active else ("This payout was not found for this consignor." if focus_name else "No payouts yet.") }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
+  {% include "templates/includes/portal_list_pager.html" %}
   {% endif %}
 </div>
 {% endblock %}

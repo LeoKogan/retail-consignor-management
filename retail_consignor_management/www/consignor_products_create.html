@@ -34,10 +34,7 @@
     </div>
     <label>Description</label><textarea name="description" rows="4" required></textarea>
     <label class="cx-check"><input type="checkbox" name="sell_online"> Sell this product on our website too</label>
-    <label>Pictures</label>
-    <input id="product-photos" name="photos" type="file" accept="image/*" multiple>
-    <p class="cx-muted">You can add several pictures. The first becomes the main picture.</p>
-    <div id="photo-preview" class="cx-grid"></div>
+    {% include "templates/includes/product_photos.html" %}
     <p id="upload-status" class="cx-muted" style="display:none"></p>
     <p class="cx-form-actions"><button class="cx-btn" type="submit" id="save-product">Save</button></p>
   </form>
@@ -46,69 +43,8 @@
 {% if can_create_product %}
 <script>
 (function(){
-  var input=document.getElementById("product-photos");
-  var preview=document.getElementById("photo-preview");
-  var chosen=[];
-
-  function refreshPreview(){
-    preview.innerHTML="";
-    chosen.forEach(function(file, idx){
-      var url=URL.createObjectURL(file);
-      var card=document.createElement("div");
-      card.className="cx-tile";
-      card.innerHTML='<img alt=""><span class="cx-muted"></span>'+
-        '<button type="button" class="cx-btn cx-btn-secondary" data-idx="'+idx+'">Remove</button>';
-      card.querySelector("img").src=url;
-      card.querySelector("span").textContent=(idx===0?"Main · ":"")+file.name;
-      preview.appendChild(card);
-    });
-    preview.querySelectorAll("button[data-idx]").forEach(function(btn){
-      btn.addEventListener("click", function(){
-        chosen.splice(Number(btn.getAttribute("data-idx")), 1);
-        refreshPreview();
-      });
-    });
-  }
-
-  input.addEventListener("change", function(){
-    Array.prototype.forEach.call(input.files||[], function(f){ chosen.push(f); });
-    input.value="";
-    refreshPreview();
-  });
-
-  function uploadFile(file, doctype, docname){
-    return new Promise(function(resolve, reject){
-      var fd=new FormData();
-      fd.append("file", file, file.name);
-      fd.append("is_private", "0");
-      fd.append("doctype", doctype);
-      fd.append("docname", docname);
-      fd.append("folder", "Home");
-      var xhr=new XMLHttpRequest();
-      xhr.open("POST", "/api/method/upload_file");
-      xhr.setRequestHeader("X-Frappe-CSRF-Token", frappe.csrf_token);
-      xhr.onload=function(){
-        try{
-          var r=JSON.parse(xhr.responseText);
-          if(xhr.status>=200 && xhr.status<300 && r.message){ resolve(r.message); }
-          else { reject((r && (r._error_message||r.message)) || xhr.responseText); }
-        }catch(err){ reject(err); }
-      };
-      xhr.onerror=function(){ reject("Upload failed"); };
-      xhr.send(fd);
-    });
-  }
-
-  function attachPhoto(product, fileUrl, asMain){
-    return new Promise(function(resolve, reject){
-      frappe.call({
-        method:"retail_consignor_management.portal.attach_product_photo",
-        args:{ product:product, file_url:fileUrl, as_main: asMain ? 1 : 0 },
-        callback:function(r){ resolve(r && r.message); },
-        error:function(err){ reject(err); }
-      });
-    });
-  }
+  var gallery=ConsignorProductPhotos.create();
+  var createdName=null;
 
   // Variants: every combination of the option values, keeping what was already typed.
   var MAX_VARIANTS=100, removed={}, typed={};
@@ -226,8 +162,39 @@
     var form=document.getElementById("new-product");
     var statusEl=document.getElementById("upload-status");
     var btn=document.getElementById("save-product");
+
+    function unlock(){
+      btn.disabled=false;
+      gallery.setBusy(false);
+    }
+
+    function savePictures(name){
+      createdName=name;
+      gallery.save(name,statusEl).then(function(){
+        window.location="/consignor-products?name="+encodeURIComponent(name);
+      }).catch(function(err){
+        unlock();
+        statusEl.textContent="Product created, but the pictures could not be saved. Try saving the pictures again, or ";
+        var link=document.createElement("a");
+        link.href="/consignor-products-edit?name="+encodeURIComponent(name);
+        link.textContent="open the product";
+        link.className="cx-photo-link";
+        statusEl.appendChild(link);
+        statusEl.appendChild(document.createTextNode("."));
+        btn.textContent="Retry pictures";
+        gallery.showError(err && err.message ? err.message : "The pictures could not be saved.");
+      });
+    }
+
     form.addEventListener("submit", function(e){
       e.preventDefault();
+      if(btn.disabled || !gallery.validate()) return;
+      if(createdName){
+        btn.disabled=true;
+        gallery.setBusy(true);
+        savePictures(createdName);
+        return;
+      }
       var options=[], variants=[];
       if(hasVariants()){
         options=readOptions().map(function(o){ return o.name; });
@@ -235,6 +202,7 @@
         if(!variants.length){ frappe.msgprint("Choose an option and its values, or untick the box."); return; }
       }
       btn.disabled=true;
+      gallery.setBusy(true);
       statusEl.style.display="block";
       statusEl.textContent="Saving product…";
       frappe.call({
@@ -248,35 +216,19 @@
           barcode:form.barcode.value,
           sell_online:form.sell_online.checked ? 1 : 0,
           options:JSON.stringify(options),
-          variants:JSON.stringify(variants)
+          variants:JSON.stringify(variants),
+          photo_count:gallery.count()
         },
         callback:function(r){
           if(!(r.message && r.message.name)){
-            btn.disabled=false;
+            unlock();
             statusEl.textContent="Could not create product.";
             return;
           }
-          var name=r.message.name;
-          var chain=Promise.resolve();
-          chosen.forEach(function(file, idx){
-            chain=chain.then(function(){
-              statusEl.textContent="Uploading picture "+(idx+1)+" of "+chosen.length+"…";
-              return uploadFile(file, "Consignor Product", name).then(function(fileDoc){
-                var url=(fileDoc && (fileDoc.file_url||fileDoc)) || "";
-                return attachPhoto(name, url, idx===0);
-              });
-            });
-          });
-          chain.then(function(){
-            window.location="/consignor-products?name="+encodeURIComponent(name);
-          }).catch(function(err){
-            console.error(err);
-            frappe.msgprint("Product saved, but a picture upload failed. You can add photos from the product page.");
-            window.location="/consignor-products?name="+encodeURIComponent(name);
-          });
+          savePictures(r.message.name);
         },
         error:function(){
-          btn.disabled=false;
+          unlock();
           statusEl.style.display="none";
         }
       });

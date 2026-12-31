@@ -18,10 +18,11 @@ from urllib.parse import quote
 import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
-from frappe.utils import add_days, cint, escape_html, get_datetime, get_url, now_datetime
+from frappe.utils import add_days, cint, escape_html, get_datetime, now_datetime
 from frappe.utils.file_manager import save_file
 
 from retail_consignor_management.permissions import is_manager
+from retail_consignor_management.site_url import public_url
 CONTRACT_PRINT_FORMAT = "Consignor Applicant Contract"
 from retail_consignor_management.validation import EMAIL_RE
 
@@ -47,6 +48,7 @@ MESSAGES = {
 	"expired": "This signing link has expired. Please contact CRAFTED and ask for a new contract link.",
 	"signed": "This contract has already been signed. Thank you!",
 	"unavailable": "This contract is no longer open for signing. Please contact CRAFTED if you have questions.",
+	"declined": "You declined this contract. Please contact Crafted Goods if you have questions.",
 }
 
 
@@ -76,7 +78,7 @@ def signing_link_html(link, days):
 
 
 def signing_link(token):
-	return get_url(SIGN_ROUTE + "?token=" + quote(token, safe=""))
+	return public_url(SIGN_ROUTE + "?token=" + quote(token, safe=""))
 
 
 def issue_signing_token(doc):
@@ -141,6 +143,8 @@ def link_state(doc):
 	"""Return one of: ok, signed, expired, unavailable."""
 	if doc.get("contract_signed_on") or doc.application_status in SIGNED_STATUSES:
 		return "signed"
+	if doc.application_status == "Declined Terms":
+		return "declined"
 	if doc.application_status != "Contract Sent":
 		return "unavailable"
 	expires_on = doc.get("contract_signing_expires_on")
@@ -212,8 +216,29 @@ def validate_signature_image(signature):
 	return PNG_PREFIX + base64.b64encode(raw).decode("ascii")
 
 
+def _header(request, name):
+	headers = getattr(request, "headers", None) if request else None
+	if not headers:
+		return ""
+	try:
+		return headers.get(name) or headers.get(name.lower()) or ""
+	except Exception:
+		return ""
+
+
 def request_ip():
-	return (getattr(frappe.local, "request_ip", None) or "")[:140]
+	"""Prefer the applicant's address from the proxy headers, then Frappe's request IP."""
+	local = getattr(frappe, "local", None)
+	request = getattr(local, "request", None) if local else None
+	forwarded = _header(request, "X-Forwarded-For")
+	if forwarded:
+		first = forwarded.split(",")[0].strip()
+		if first:
+			return first[:140]
+	real_ip = (_header(request, "X-Real-IP") or "").strip()
+	if real_ip:
+		return real_ip[:140]
+	return ((getattr(local, "request_ip", None) if local else None) or "")[:140]
 
 
 def request_user_agent():
@@ -317,6 +342,72 @@ def sign_contract(token=None, signed_name=None, signature=None, agreed=None):
 	}
 
 
+def decline_contract(token=None, confirmed=None):
+	"""Applicant declines the contract from the same private signing link."""
+	doc = find_by_token(token, for_update=True)
+	if not doc:
+		return {"ok": False, "state": "invalid", "message": _(MESSAGES["invalid"])}
+	lock_applicant(doc.name)
+	doc.reload()
+	state = link_state(doc)
+	if state == "declined":
+		return {"ok": True, "state": "declined", "message": _(MESSAGES["declined"])}
+	if state != "ok":
+		return {"ok": False, "state": state, "message": _(MESSAGES[state])}
+	if str(confirmed).strip().lower() not in ("1", "true", "yes", "on"):
+		frappe.throw(_("Please confirm that you want to decline this contract."), SigningLinkError)
+
+	clear_signing_token(doc)
+	doc.contract_signing_expires_on = None
+	doc.application_status = "Declined Terms"
+	doc.flags.ignore_permissions = True
+	doc.flags.contract_signing = True
+	doc.save(ignore_permissions=True)
+	doc.reload()
+	if doc.application_status != "Declined Terms":
+		frappe.throw(
+			_("The decline could not be saved. Please try again or contact Crafted Goods."),
+			SigningLinkError,
+		)
+	notify_staff_of_decline(doc)
+	return {"ok": True, "state": "declined", "message": _(MESSAGES["declined"])}
+
+
+def notify_staff_of_decline(doc):
+	helpers = applicant_helpers()
+	recipients, users = helpers.staff_notification_targets()
+	subject = _("{0} declined the consignment contract").format(doc.brand_name)
+	message = _(
+		"<p><b>{0}</b> declined the consignment contract.</p>"
+		"<p>Contact: {1} {2}<br>Email: {3}</p>"
+		"<p><a href=\"{4}\">Open the Consignor Applicant</a></p>"
+	).format(
+		escape_html(doc.brand_name or ""),
+		escape_html(doc.first_name or ""),
+		escape_html(doc.last_name or ""),
+		escape_html(doc.email_id or ""),
+		escape_html(public_url("/app/consignor-applicant/" + quote(str(doc.name), safe=""))),
+	)
+	helpers.create_staff_notifications(users, subject, message, doc)
+	if not recipients or not helpers.has_outgoing_email():
+		return
+	try:
+		frappe.sendmail(
+			recipients=recipients,
+			subject=subject,
+			message=message,
+			reference_doctype=DOCTYPE,
+			reference_name=doc.name,
+		)
+	except Exception:
+		frappe.log_error(
+			message=frappe.get_traceback(),
+			title="Declined Consignor Contract Notice Failed",
+			reference_doctype=DOCTYPE,
+			reference_name=doc.name,
+		)
+
+
 def send_signed_confirmations(doc, pdf, fname):
 	"""Email the signed PDF to the applicant and notify the configured staff addresses.
 
@@ -327,14 +418,14 @@ def send_signed_confirmations(doc, pdf, fname):
 	if not helpers.has_outgoing_email():
 		return False
 	emailed = False
-	desk_link = get_url("/app/consignor-applicant/" + quote(str(doc.name), safe=""))
+	desk_link = public_url("/app/consignor-applicant/" + quote(str(doc.name), safe=""))
 	signed_on = frappe.utils.format_datetime(doc.contract_signed_on) if hasattr(frappe.utils, "format_datetime") else str(doc.contract_signed_on)
 	try:
 		queued = frappe.sendmail(
 			recipients=[doc.email_id],
-			subject=_("Your signed CRAFTED consignment contract"),
+			subject=_("Your signed Crafted Goods consignment contract"),
 			message=_(
-				"<p>Hello {0},</p><p>Thank you for signing your consignment contract with CRAFTED. "
+				"<p>Hello {0},</p><p>Thank you for signing your consignment contract with Crafted Goods. "
 				"A copy of the signed contract is attached for your records.</p>"
 				"<p>Kind regards,<br>Crafted Team</p>"
 			).format(escape_html(doc.first_name or "")),
@@ -420,6 +511,12 @@ def signing_status(doc):
 @rate_limit(limit=30, seconds=60)
 def submit_signature(token=None, signed_name=None, signature=None, agreed=None):
 	return sign_contract(token=token, signed_name=signed_name, signature=signature, agreed=agreed)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=30, seconds=60)
+def submit_decline(token=None, confirmed=None):
+	return decline_contract(token=token, confirmed=confirmed)
 
 
 @frappe.whitelist(methods=["POST"])

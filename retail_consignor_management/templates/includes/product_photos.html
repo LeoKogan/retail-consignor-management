@@ -1,0 +1,11 @@
+<div class="cx-photo-editor">
+  <div class="cx-photo-heading">
+    <label for="product-photos">Pictures</label>
+    <span id="photo-count" class="cx-muted" aria-live="polite"></span>
+  </div>
+  <input id="product-photos" type="file" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" multiple aria-describedby="photo-help">
+  <p id="photo-help" class="cx-muted">Add up to 10 pictures, 10 MB each: JPG, PNG, WebP or GIF. The first picture is the main picture. Use the arrows or drag to change the order.</p>
+  <p id="photo-error" class="cx-alert" role="alert" hidden></p>
+  <div id="photo-preview" class="cx-photo-grid" data-photos="{{ ((photos or []) | map(attribute='image') | list) | tojson | string | forceescape }}"></div>
+</div>
+<script src="{{ consignor_asset('js/consignor_product_photos.js') }}"></script>

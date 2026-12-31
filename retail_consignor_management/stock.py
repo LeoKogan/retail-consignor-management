@@ -5,11 +5,11 @@ from urllib.parse import urlencode
 
 import frappe
 from frappe import _
-from frappe.utils import flt, nowdate, cint
+from frappe.utils import flt, nowdate, nowtime, cint
 
 
 PENDING_RETURN_STATUSES = ("Draft", "Pending Approval")
-DROPOFF_APPROVED_STATUSES = ("Accepted", "Completed", "Received")
+DROPOFF_APPROVED_STATUSES = ("Received", "Received Adjusted")
 
 
 def has_pending_returns(consignor):
@@ -26,7 +26,7 @@ def has_pending_returns(consignor):
 def assert_no_pending_returns(consignor):
 	if has_pending_returns(consignor):
 		frappe.throw(
-			_("Cannot create or submit stock drop-offs while stock returns are pending approval."),
+			_("Cannot create or submit consignor stock drop-offs while consignor stock returns are pending approval."),
 			frappe.ValidationError,
 		)
 
@@ -38,8 +38,8 @@ ACTIVITY_LABELS = {
 	"Payout": "Payout",
 	"Store Credit": "Payout as store credit",
 	"Fee": "Rent and fees",
-	"Drop-off": "Stock drop-off",
-	"Return": "Stock return",
+	"Drop-off": "Consignor Stock Drop-off",
+	"Return": "Consignor Stock Return",
 	"Adjustment": "Adjustment",
 	"Add": "Adjustment: added",
 	"Lost": "Adjustment: lost",
@@ -98,6 +98,7 @@ def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctyp
 			"naming_series": "CLE-.YYYY.-",
 			"consignor": consignor,
 			"posting_date": posting_date or nowdate(),
+			"posting_time": nowtime(),
 			"entry_type": entry_type,
 			"qty": flt(qty),
 			"amount": flt(amount),
@@ -159,7 +160,7 @@ def apply_dropoff_stock(dropoff_doc):
 		amount=total_amount,
 		reference_doctype="Consignor Dropoff",
 		reference_name=dropoff_doc.name,
-		remarks="Stock drop-off approved",
+		remarks="Consignor Stock Drop-off approved",
 		outlet=dropoff_doc.get("custom_target_warehouse"),
 		posting_date=(dropoff_doc.dropoff_date.date() if hasattr(dropoff_doc.dropoff_date, "date") else dropoff_doc.dropoff_date),
 	)
@@ -185,7 +186,7 @@ def apply_return_stock(return_doc):
 		amount=0,
 		reference_doctype="Consignor Return",
 		reference_name=return_doc.name,
-		remarks="Stock return approved",
+		remarks="Consignor Stock Return approved",
 		posting_date=return_doc.return_date,
 	)
 
@@ -211,7 +212,8 @@ def reverse_portal_stock(doc):
 	if doc.doctype == "Consignor Dropoff":
 		lines = [(r.product, -cint(r.quantity)) for r in (doc.get("items_section") or []) if r.product]
 	else:
-		lines = [(r.product_name, cint(r.quantity)) for r in (doc.get("products") or []) if r.product_name]
+		sign = -1 if doc.get("stock_change") == "Add" else 1
+		lines = [(r.product_name, sign * cint(r.quantity)) for r in (doc.get("products") or []) if r.product_name]
 	for product, delta in lines:
 		if delta:
 			adjust_product_stock(product, delta)

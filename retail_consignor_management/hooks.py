@@ -29,7 +29,23 @@ after_sync = "retail_consignor_management.install.after_sync"
 # This app's entries in the menu that Retail Store shows on every page.
 retail_menu_items = ["retail_consignor_management.menu.get_menu_items"]
 
-update_website_context = "retail_consignor_management.portal.update_website_context"
+# Consigned products in the store counts of the Retail Store app (/inventory-count).
+retail_inventory_count_handlers = ["retail_consignor_management.inventory_count"]
+
+update_website_context = [
+	"retail_consignor_management.portal.update_website_context",
+	"retail_consignor_management.assets.update_website_context",
+]
+jinja = {
+	"methods": [
+		"retail_consignor_management.assets.consignor_asset",
+		"retail_consignor_management.applicant_links.instagram_link",
+		"retail_consignor_management.applicant_links.website_link",
+		"retail_consignor_management.applicant_links.etsy_link",
+		"retail_consignor_management.applicant_links.facebook_link",
+		"retail_consignor_management.applicant_links.tiktok_link",
+	]
+}
 
 # retail_store brings hrms. It is a bare app name: Frappe reads "owner/repo" as an app called "retail-store".
 required_apps = ["frappe", "erpnext", "retail_store"]
@@ -49,6 +65,9 @@ permission_query_conditions = {
     "Consignor Fee": "retail_consignor_management.permissions.pqc_fee",
     "Consignor Adjustment": "retail_consignor_management.permissions.pqc_adjustment",
     "Consignor Product Sale": "retail_consignor_management.permissions.pqc_product_sale",
+    "Consignor Payout": "retail_consignor_management.permissions.pqc_payout",
+    "Consignor Applicant": "retail_consignor_management.permissions.pqc_applicant",
+    "Consignor Batch Payout": "retail_consignor_management.permissions.pqc_batch_payout",
 }
 
 has_permission = {
@@ -62,6 +81,9 @@ has_permission = {
     "Consignor Fee": "retail_consignor_management.permissions.has_permission",
     "Consignor Adjustment": "retail_consignor_management.permissions.has_permission",
     "Consignor Product Sale": "retail_consignor_management.permissions.has_permission",
+    "Consignor Payout": "retail_consignor_management.permissions.has_permission",
+    "Consignor Applicant": "retail_consignor_management.permissions.has_permission",
+    "Consignor Batch Payout": "retail_consignor_management.permissions.has_permission",
 }
 
 # Fixtures moved here from the retail app (LeoKogan/retail):
@@ -150,6 +172,7 @@ fixtures = [
 
 website_route_rules = [
 	{"from_route": "/consignor-home", "to_route": "consignor_home"},
+	{"from_route": "/consignor-applicant-thanks", "to_route": "consignor_applicant_thanks"},
 	{"from_route": "/consignor-contract-sign", "to_route": "consignor_contract_sign"},
 	{"from_route": "/consignor-details", "to_route": "consignor_details"},
 	{"from_route": "/consignor-products", "to_route": "consignor_products"},
@@ -169,12 +192,15 @@ website_route_rules = [
 	{"from_route": "/consignor-product-sales", "to_route": "consignor_sales"},
 ]
 
+# Desk and the portal share the same consignor status colours.
+extend_bootinfo = "retail_consignor_management.statuses.extend_bootinfo"
+
 # Portal website assets
 web_include_css = [
-	"/assets/retail_consignor_management/css/consignor_portal.css?v=11"
+	"/assets/retail_consignor_management/css/consignor_portal.css"
 ]
 web_include_js = [
-	"/assets/retail_consignor_management/js/consignor_portal.js?v=5"
+	"/assets/retail_consignor_management/js/consignor_portal.js"
 ]
 
 
@@ -224,8 +250,11 @@ scheduler_events = {
 		"retail_consignor_management.retail_consignor_management.scheduled_tasks.process_consignment_pricing",
 		"retail_consignor_management.rent.charge_rent",
 		"retail_consignor_management.report_emails.send_scheduled_reports",
+		"retail_consignor_management.stock_check.check_daily",
 	],
 }
+
+welcome_email = "retail_consignor_management.welcome.welcome_subject"
 
 # Help menu links
 help_menu = [

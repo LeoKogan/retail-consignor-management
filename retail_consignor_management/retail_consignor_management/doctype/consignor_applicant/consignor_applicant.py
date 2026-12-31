@@ -18,6 +18,127 @@ from retail_consignor_management.locations import set_chosen_locations, validate
 from retail_consignor_management.validation import EMAIL_RE, validate_document
 
 
+DUPLICATE_EMAIL_MESSAGE = "We already have an application from this email. Please contact us if you need to update it."
+
+
+FINAL_STATUSES = ("Consignor Created", "Rejected", "Declined Terms")
+ALLOWED_TRANSITIONS = {
+	"Received": ("Terms Shared", "Hold", "Accepted", "Rejected", "Contract Sent", "Contract Received", "Contract Signed", "Consignor Created"),
+	"Terms Shared": ("Hold", "Accepted", "Rejected", "Contract Sent", "Contract Received", "Contract Signed", "Consignor Created"),
+	"Hold": ("Received", "Terms Shared", "Accepted", "Rejected", "Contract Sent", "Contract Received", "Contract Signed", "Consignor Created"),
+	"Accepted": ("Hold", "Rejected", "Contract Sent", "Contract Received", "Contract Signed", "Consignor Created"),
+	"Contract Sent": ("Hold", "Contract Signed", "Contract Received", "Declined Terms", "Consignor Created"),
+	"Contract Received": ("Hold", "Contract Signed", "Consignor Created", "Declined Terms"),
+	"Contract Signed": ("Consignor Created",),
+	"Consignor Created": (),
+	"Rejected": (),
+	"Declined Terms": (),
+}
+
+
+def is_system_manager():
+	user = frappe.session.user
+	if user == "Administrator":
+		return True
+	roles = frappe.get_roles(user) if hasattr(frappe, "get_roles") else []
+	return "System Manager" in roles
+
+
+def validate_status_transition(doc):
+	if doc.flags.get("contract_signing") or frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_import:
+		return
+	changed = getattr(doc, "has_value_changed", None)
+	if doc.get("__islocal") or not callable(changed) or not changed("application_status"):
+		return
+	before = doc.get_doc_before_save()
+	previous = (before.get("application_status") if before else None) or "Received"
+	current = doc.application_status
+	if previous == current:
+		return
+	if is_system_manager():
+		return
+	allowed = ALLOWED_TRANSITIONS.get(previous, ())
+	if current not in allowed:
+		frappe.throw(
+			_("Cannot change Application Status from {0} to {1}.").format(_(previous), _(current))
+		)
+
+
+def check_duplicate_email(doc):
+	email = (doc.get("email_id") or "").strip()
+	if not email:
+		return
+	existing = frappe.db.exists("Consignor Applicant", email) or frappe.db.exists(
+		"Consignor Applicant", {"email_id": email}
+	)
+	if not existing:
+		return
+	checker = getattr(doc, "is_new", None)
+	new = checker() if callable(checker) else True
+	if new:
+		frappe.throw(_(DUPLICATE_EMAIL_MESSAGE))
+
+
+def enabled_users_with_role(role):
+	users = []
+	for row in frappe.get_all("Has Role", filters={"role": role, "parenttype": "User"}, fields=["parent"]):
+		name = row.get("parent") if isinstance(row, dict) else row.parent
+		user = frappe.db.get_value("User", name, ["name", "email", "enabled"], as_dict=True)
+		if user and user.get("enabled") and user.get("email"):
+			users.append(user)
+	return users
+
+
+def staff_notification_targets():
+	"""Configured addresses win. Otherwise Consignor Managers, then Store Managers."""
+	configured = parse_notification_emails(
+		frappe.db.get_single_value("Consignor Settings", "applicant_notification_email")
+	)
+	if configured and all(EMAIL_RE.fullmatch(email) for email in configured):
+		users = []
+		for email in configured:
+			name = frappe.db.get_value("User", {"email": email, "enabled": 1}, "name")
+			if name:
+				users.append(name)
+		return configured, users
+	for role in ("Consignor Manager", "Store Manager"):
+		found = enabled_users_with_role(role)
+		if found:
+			return [user.email for user in found], [user.name for user in found]
+	return [], []
+
+
+def create_staff_notifications(users, subject, message, doc):
+	if not users:
+		return
+	payload = {
+		"type": "Alert",
+		"document_type": doc.doctype,
+		"document_name": doc.name,
+		"subject": subject,
+		"email_content": message,
+	}
+	try:
+		from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+		enqueue_create_notification(users, payload)
+		return
+	except Exception:
+		pass
+	for user in users:
+		frappe.get_doc(
+			{
+				"doctype": "Notification Log",
+				"for_user": user,
+				"type": "Alert",
+				"document_type": doc.doctype,
+				"document_name": doc.name,
+				"subject": subject,
+				"email_content": message,
+			}
+		).insert(ignore_permissions=True)
+
+
 def parse_notification_emails(value):
 	emails = []
 	for part in (value or "").replace("\n", ",").split(","):
@@ -124,10 +245,13 @@ def has_other_locations(doc):
 
 class ConsignorApplicant(Document):
 	def before_insert(self):
+		check_duplicate_email(self)
 		application_photos.take_submitted_photos(self)
 
 	def validate(self):
 		"""Validate all fields and show all errors at once."""
+		check_duplicate_email(self)
+		validate_status_transition(self)
 		validate_document(self)
 		if self.is_new():
 			set_chosen_locations(self)
@@ -171,10 +295,10 @@ class ConsignorApplicant(Document):
 		if self.application_status != "Received":
 			return
 
-		recipients = parse_notification_emails(
+		configured = parse_notification_emails(
 			frappe.db.get_single_value("Consignor Settings", "applicant_notification_email")
 		)
-		if not recipients or any(not EMAIL_RE.fullmatch(email) for email in recipients):
+		if configured and any(not EMAIL_RE.fullmatch(email) for email in configured):
 			frappe.log_error(
 				title="New Consignor Application Not Notified",
 				message=(
@@ -186,7 +310,17 @@ class ConsignorApplicant(Document):
 			)
 			return
 
-		if not self.notification_email_available:
+		recipients, users = staff_notification_targets()
+		if not recipients:
+			frappe.log_error(
+				title="New Consignor Application Not Notified",
+				message=(
+					"No notification email was sent. Set Applicant Notification Email in Consignor Settings, "
+					"or enable a user with the Consignor Manager or Store Manager role."
+				),
+				reference_doctype=self.doctype,
+				reference_name=self.name,
+			)
 			return
 
 		try:
@@ -198,13 +332,17 @@ class ConsignorApplicant(Document):
 				message = frappe.render_template(notification.message, context)
 			else:
 				from frappe.utils import escape_html
+				from retail_consignor_management.site_url import public_url
 
 				subject = _("{0} has applied to be a Consignor").format(self.brand_name)
-				message = "<p><b>{0}</b></p><p><a href=\"/app/consignor-applicant/{1}\">{2}</a></p>".format(
+				message = "<p><b>{0}</b></p><p><a href=\"{1}\">{2}</a></p>".format(
 					escape_html(_("New Consignor Application Received")),
-					quote(str(self.name), safe=""),
+					escape_html(public_url("/app/consignor-applicant/" + quote(str(self.name), safe=""))),
 					escape_html(_("Review the application")),
 				)
+			create_staff_notifications(users, subject, message, self)
+			if not self.notification_email_available:
+				return
 			queued = frappe.sendmail(
 				recipients=recipients,
 				subject=subject,
@@ -214,26 +352,6 @@ class ConsignorApplicant(Document):
 			)
 			if not queued:
 				raise RuntimeError("Frappe did not queue the new application notification.")
-
-			if notification and notification.send_system_notification:
-				from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
-
-				users = [
-					frappe.db.get_value("User", {"email": email, "enabled": 1}, "name")
-					for email in recipients
-				]
-				users = [user for user in users if user]
-				if users:
-					enqueue_create_notification(
-						users,
-						{
-							"type": notification.notification_type or "Alert",
-							"document_type": self.doctype,
-							"document_name": self.name,
-							"subject": subject,
-							"email_content": message,
-						},
-					)
 		except Exception:
 			# Keep the applicant's submission even if the staff notification fails.
 			frappe.log_error(
@@ -446,6 +564,9 @@ class ConsignorApplicant(Document):
 			"email_id",
 			"first_name",
 			"instagram",
+			"etsy",
+			"facebook",
+			"tiktok",
 			"last_name",
 			"notes",
 			"phone_number",
@@ -487,12 +608,16 @@ class ConsignorApplicant(Document):
 					"first_name": self.first_name,
 					"last_name": self.last_name,
 					"phone": self.phone_number,
-					"send_welcome_email": 1 if has_outgoing_email() else 0,
+					"send_welcome_email": 0,
 					"user_type": "Website User",
 					"roles": [{"role": "Consignor"}],
 				}
 			)
 			user.insert(ignore_permissions=True)
+			if has_outgoing_email():
+				from retail_consignor_management.welcome import send_portal_welcome
+
+				send_portal_welcome(user)
 
 		if user and not frappe.db.exists("Store Consignor", {"portal_user": user.name}):
 			values["portal_user"] = user.name
