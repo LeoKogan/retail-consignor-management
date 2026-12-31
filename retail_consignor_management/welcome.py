@@ -59,12 +59,18 @@ def send_portal_welcome(user):
 FOOTER = "Crafted Goods · Calgary Farmers' Market West and South · craftedgoods.ca"
 
 
+def _flag_on(value):
+	return str(value or "0").strip() not in ("", "0", "None", "none")
+
+
 def brand_email_footer():
 	"""Replace the standard Sent via ERPNext footer with Crafted Goods, if staff have not set their own.
 
 	Frappe appends every app's default_mail_footer, so adding another hook would still leave
 	ERPNext's line. Disabling the standard footer and setting email_footer_address is the
-	site-wide switch Frappe provides. A custom footer already saved by staff is left alone.
+	site-wide switch Frappe provides. get_footer() reads the DefaultValue row, not only the
+	System Settings single, so both are kept in sync. A custom footer already saved by staff
+	is left alone.
 	"""
 	try:
 		disabled = frappe.db.get_single_value("System Settings", "disable_standard_email_footer")
@@ -76,8 +82,11 @@ def brand_email_footer():
 	custom = (current or "").strip()
 	if custom and custom != FOOTER and "Sent via" not in custom and "ERPNext" not in custom:
 		return
-	if not disabled:
+	if not _flag_on(disabled):
 		frappe.db.set_single_value("System Settings", "disable_standard_email_footer", 1, update_modified=False)
+	# Email rendering uses tabDefaultValue. set_single_value does not update that row.
+	if hasattr(frappe.db, "set_default"):
+		frappe.db.set_default("disable_standard_email_footer", 1)
 	if not custom or "Sent via" in custom or "ERPNext" in custom:
 		frappe.db.set_single_value("System Settings", "email_footer_address", FOOTER, update_modified=False)
 		if hasattr(frappe.db, "set_default"):

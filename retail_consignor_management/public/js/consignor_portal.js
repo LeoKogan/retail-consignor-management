@@ -13,8 +13,8 @@ function addApplyToConsignLink(path) {
   function alreadyLinked(root) {
     return root && root.querySelector('a[href="' + href + '"]');
   }
-  document.querySelectorAll(".navbar-nav, .nav, .footer-links, .web-footer").forEach(function (nav) {
-    if (alreadyLinked(nav)) return;
+  function addNavLink(nav) {
+    if (!nav || alreadyLinked(nav)) return;
     var item = document.createElement(nav.classList.contains("navbar-nav") || nav.classList.contains("nav") ? "li" : "div");
     if (item.tagName === "LI") item.className = "nav-item";
     var link = document.createElement("a");
@@ -23,8 +23,26 @@ function addApplyToConsignLink(path) {
     if (item.tagName === "LI") link.className = "nav-link";
     item.appendChild(link);
     nav.appendChild(item);
+  }
+  // The website context already puts this on the top bar. Adding it to every
+  // .navbar-nav and .nav listed the same link on the left and the right.
+  var navbar = document.querySelector(".navbar");
+  if (navbar) {
+    if (!alreadyLinked(navbar)) {
+      addNavLink(
+        navbar.querySelector(".navbar-nav.ml-auto, .navbar-nav.ms-auto") ||
+          navbar.querySelector(".navbar-nav, .nav")
+      );
+    }
+  } else {
+    addNavLink(document.querySelector(".navbar-nav, .nav"));
+  }
+  document.querySelectorAll(".footer-links, .web-footer").forEach(function (footer) {
+    if (alreadyLinked(footer) || alreadyLinked(footer.parentNode)) return;
+    addNavLink(footer);
   });
-  if (path !== "/login") return;
+  var signIn = path === "/login" || path === "/" || document.querySelector(".for-login, .login-content, .login-box");
+  if (!signIn) return;
   var box = document.querySelector(".for-login, .login-content, .page-card, .login-box, .page_content, form");
   if (!box || alreadyLinked(box)) return;
   var wrap = document.createElement("p");
