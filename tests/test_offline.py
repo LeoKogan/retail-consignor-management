@@ -3139,6 +3139,7 @@ class BrandingTests(OfflineTest):
 		self.assertIn('"Products"', js)
 		self.assertIn('"Ledger"', js)
 		self.assertTrue((ROOT / "retail_consignor_management/public/images/crafted_logo_full.svg").is_file())
+		self.assertTrue((ROOT / "retail_consignor_management/public/images/crafted_logo_full_300.png").is_file())
 		self.assertTrue((ROOT / "retail_consignor_management/public/fonts/Syne-700.ttf").is_file())
 		self.assertTrue((ROOT / "retail_consignor_management/public/fonts/DMSans-400.ttf").is_file())
 
@@ -3874,12 +3875,22 @@ class ApplicantTests(OfflineTest):
 			tiktok_link=lambda value: value or "",
 		)
 		host = "http://192.168.0.11:8085"
+		logo_path = "/assets/retail_consignor_management/images/crafted_logo_full_300.png"
+		self.assertIn(logo_path, body)
+		self.assertIn("contract-letterhead", body)
+		self.assertIn("2624691 ALBERTA LTD. operating as Crafted Goods", body)
+		# Frappe expands relative asset URLs with host_name before the PDF tool runs.
+		body = body.replace(f'src="{logo_path}"', f'src="{host}{logo_path}"')
+		self.assertIn(host + logo_path, body)
 		with tempfile.TemporaryDirectory() as sites:
 			css = Path(sites) / "assets/frappe/print.css"
 			css.parent.mkdir(parents=True)
 			css.write_text("body{background:url('/assets/frappe/logo.png')}")
 			logo = Path(sites) / "assets/frappe/logo.png"
 			logo.write_bytes(b"png")
+			brand = Path(sites) / "assets/retail_consignor_management/images/crafted_logo_full_300.png"
+			brand.parent.mkdir(parents=True)
+			brand.write_bytes((ROOT / "retail_consignor_management/public/images/crafted_logo_full_300.png").read_bytes())
 			image = Path(sites) / "files/letterhead.png"
 			image.parent.mkdir(parents=True)
 			image.write_bytes(b"png")
@@ -3894,6 +3905,105 @@ class ApplicantTests(OfflineTest):
 		self.assertNotIn(host, rendered)
 		self.assertIn("data:image/png;base64,", rendered)
 		self.assertIn("Consignment Agreement", rendered)
+		self.assertIn('class="contract-logo"', rendered)
+		self.assertNotIn(logo_path, rendered)
+		self.assertNotRegex(rendered, r"https?://192\.168\.0\.11")
+		# The Crafted Goods PNG is inlined, not left as a site URL the renderer would fetch.
+		import base64
+
+		png = (ROOT / "retail_consignor_management/public/images/crafted_logo_full_300.png").read_bytes()
+		self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+		self.assertIn("data:image/png;base64," + base64.b64encode(png).decode("ascii"), rendered)
+
+	def _contract_html_with_hosted_logo(self, host):
+		from jinja2 import Environment
+
+		contract = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/print_format/consignor_applicant_contract/consignor_applicant_contract.json").read_text()
+		)
+		body = Environment().from_string(contract["html"]).render(
+			doc=D(first_name="Test", last_name="Artist", brand_name="Test Brand", email_id="artist@example.com",
+			      phone_number="+1-403-555-0100", consignor_rate=50, payment_method="e-transfer", gst="no",
+			      address="1 Main", city="Calgary", province="Alberta", postal_code="T2P 1J9"),
+			frappe=D(template_frappe(), utils=D(formatdate=lambda *args: "2027-02-01", today=lambda: "2027-02-01", format_datetime=lambda *args, **kwargs: "01-Feb-2027 12:00")),
+			instagram_link=lambda value: value or "",
+			website_link=lambda value: value or "",
+			etsy_link=lambda value: value or "",
+			facebook_link=lambda value: value or "",
+			tiktok_link=lambda value: value or "",
+		)
+		logo_path = "/assets/retail_consignor_management/images/crafted_logo_full_300.png"
+		return body.replace(f'src="{logo_path}"', f'src="{host}{logo_path}"'), logo_path
+
+	def _inline_logo_sites(self, sites):
+		brand = Path(sites) / "assets/retail_consignor_management/images/crafted_logo_full_300.png"
+		brand.parent.mkdir(parents=True)
+		brand.write_bytes((ROOT / "retail_consignor_management/public/images/crafted_logo_full_300.png").read_bytes())
+		return brand
+
+	def test_signing_pdf_inlines_the_contract_logo(self):
+		from retail_consignor_management.print_assets import site_asset_http_urls
+
+		host = "http://192.168.0.11:8085"
+		html, logo_path = self._contract_html_with_hosted_logo(host)
+		captured = {}
+
+		def get_pdf(page):
+			captured["html"] = page
+			return b"%PDF-logo"
+
+		pdf_module = types.ModuleType("frappe.utils.pdf")
+		pdf_module.get_pdf = get_pdf
+		doc = self.make()
+		with tempfile.TemporaryDirectory() as sites:
+			self._inline_logo_sites(sites)
+			with mock.patch.dict(sys.modules, {"frappe.utils.pdf": pdf_module}):
+				with mock.patch.object(self.applicant, "print_contract", return_value=html):
+					with mock.patch.object(self.f, "local", D(sites_path=sites, site="test.local"), create=True):
+						pdf = self.applicant.make_contract_pdf(doc)
+		self.assertEqual(pdf, b"%PDF-logo")
+		rendered = captured["html"]
+		self.assertEqual(site_asset_http_urls(rendered, host="192.168.0.11"), [])
+		self.assertNotIn(host, rendered)
+		self.assertNotIn(logo_path, rendered)
+		self.assertIn("data:image/png;base64,", rendered)
+		self.assertIn('class="contract-logo"', rendered)
+		self.assertNotRegex(rendered, r"https?://192\.168\.0\.11")
+
+	def test_desk_pdf_inlines_the_contract_logo(self):
+		from retail_consignor_management.print_assets import site_asset_http_urls
+
+		print_pdf = importlib.import_module("retail_consignor_management.print_pdf")
+		host = "http://192.168.0.11:8085"
+		html, logo_path = self._contract_html_with_hosted_logo(host)
+		captured = {}
+
+		def get_pdf(page):
+			captured["html"] = page
+			return b"%PDF-desk-logo"
+
+		pdf_module = types.ModuleType("frappe.utils.pdf")
+		pdf_module.get_pdf = get_pdf
+		print_utils = types.ModuleType("frappe.utils.print_utils")
+		print_utils.get_print = lambda *args, **kwargs: html
+		doc = self.make()
+		with tempfile.TemporaryDirectory() as sites:
+			self._inline_logo_sites(sites)
+			with mock.patch.dict(sys.modules, {"frappe.utils.pdf": pdf_module, "frappe.utils.print_utils": print_utils}):
+				with mock.patch.object(self.f, "local", D(sites_path=sites, site="test.local"), create=True):
+					pdf = print_pdf.render_pdf(
+						"Consignor Applicant",
+						doc.name,
+						print_format="Consignor Applicant Contract",
+						doc=doc,
+					)
+		self.assertEqual(pdf, b"%PDF-desk-logo")
+		rendered = captured["html"]
+		self.assertEqual(site_asset_http_urls(rendered, host="192.168.0.11"), [])
+		self.assertNotIn(host, rendered)
+		self.assertNotIn(logo_path, rendered)
+		self.assertIn("data:image/png;base64,", rendered)
+		self.assertIn('class="contract-logo"', rendered)
 		self.assertNotRegex(rendered, r"https?://192\.168\.0\.11")
 
 	def test_contract_sent_includes_pdf(self):
@@ -4305,6 +4415,9 @@ class ApplicantTests(OfflineTest):
 		)
 		self.assertEqual(contract["name"], "Consignor Applicant Contract")
 		self.assertEqual(contract["standard"], "Yes")
+		self.assertIn("/assets/retail_consignor_management/images/crafted_logo_full_300.png", contract["html"])
+		self.assertIn("contract-letterhead", contract["html"])
+		self.assertIn("page-break-inside: avoid", contract["html"])
 		# YYYY is the year of the week: the last days of December would show the next year.
 		self.assertNotIn("YYYY", contract["html"])
 		self.assertEqual(contract["module"], meta["module"])
@@ -4323,6 +4436,8 @@ class ApplicantTests(OfflineTest):
 		}
 		rendered = Environment().from_string(contract["html"]).render(doc=doc, frappe=template_frappe(), **links)
 		self.assertIn("2624691 ALBERTA LTD. operating as Crafted Goods", rendered)
+		self.assertIn('class="contract-logo"', rendered)
+		self.assertIn("crafted_logo_full_300.png", rendered)
 		linked = Environment().from_string(contract["html"]).render(
 			doc=D({**{name: "" for name in fields}, "instagram": "crafted.shop", "website": "craftedgoods.ca", "consignor_rate": 50, "payment_method": "e-transfer", "gst": "no"}),
 			frappe=template_frappe(),

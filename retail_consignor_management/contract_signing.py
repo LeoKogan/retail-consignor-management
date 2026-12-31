@@ -37,6 +37,7 @@ SCREEN_STYLE = """<style>
 .print-format-gutter,.print-format,body{padding:0!important;margin:0!important;background:#fff!important}
 .print-format{width:auto!important;min-width:0!important;max-width:none!important;min-height:0!important;box-shadow:none!important}
 .consignment-agreement{padding:16px!important;max-width:none!important;box-shadow:none!important;overflow-wrap:anywhere}
+.contract-logo{width:180px!important;max-width:70%!important;height:auto!important}
 </style>"""
 PNG_PREFIX = "data:image/png;base64,"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
