@@ -357,6 +357,9 @@ class PortalLayoutTests(OfflineTest):
 		js = (ROOT / "retail_consignor_management/public/js/consignor_portal.js").read_text(encoding="utf-8")
 		self.assertIn("Apply to consign", js)
 		self.assertIn("/consignor-applicant", js)
+		self.assertIn('path === "/"', js)
+		root = self.website("/")
+		self.assertTrue(any((item.get("url") if isinstance(item, dict) else getattr(item, "url", None)) == "/consignor-applicant" for item in root.top_bar_items))
 
 	def test_header_leaves_staff_guests_and_other_pages_alone(self):
 		self.assertFalse(self.website("/register").get("banner_html"))

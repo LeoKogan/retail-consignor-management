@@ -48,6 +48,7 @@ class Store:
 	def __init__(self):
 		self.rows = {}
 		self.singles = {}
+		self.defaults = {}
 		self.counter = 0
 
 	def add(self, doctype, **values):
@@ -208,6 +209,12 @@ class DB:
 
 	def set_single_value(self, doctype, field, value, **kwargs):
 		self.s.singles[(doctype, field)] = value
+
+	def get_default(self, key, parent=None):
+		return self.s.defaults.get(key)
+
+	def set_default(self, key, value, parent=None):
+		self.s.defaults[key] = value
 
 	def set_value(self, doctype, name, field, value=None, **kwargs):
 		row = self.s.find(doctype, name)[0]
@@ -741,6 +748,95 @@ class PageScriptTests(unittest.TestCase):
 				source = re.sub(r"\{\{.*?\}\}", "0", re.sub(r"\{%.*?%\}", "", script, flags=re.S), flags=re.S)
 				result = subprocess.run(["node", "--check", "-"], input=source, capture_output=True, text=True)
 				self.assertEqual(result.returncode, 0, f"{page.name}: {result.stderr}")
+		for path in (
+			app / "retail_consignor_management/doctype/consignor_applicant/consignor_applicant.js",
+			app / "retail_consignor_management/doctype/store_consignor/store_consignor.js",
+			app / "public/js/consignor_portal.js",
+		):
+			result = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
+			self.assertEqual(result.returncode, 0, f"{path.name}: {result.stderr}")
+
+	def test_desk_social_links_cover_all_five_fields(self):
+		for rel in (
+			"retail_consignor_management/retail_consignor_management/doctype/consignor_applicant/consignor_applicant.js",
+			"retail_consignor_management/retail_consignor_management/doctype/store_consignor/store_consignor.js",
+		):
+			js = (ROOT / rel).read_text(encoding="utf-8")
+			for field in ("instagram", "website", "etsy", "facebook", "tiktok"):
+				self.assertIn(f'["{field}"', js)
+			self.assertIn('__("Social")', js)
+			self.assertIn("cx-social-open", js)
+			self.assertIn(".control-input", js)
+
+	def test_apply_to_consign_link_is_once_in_the_nav_and_on_root_sign_in(self):
+		js = (ROOT / "retail_consignor_management/public/js/consignor_portal.js").read_text(encoding="utf-8")
+		self.assertIn('path === "/"', js)
+		self.assertIn('path === "/login"', js)
+		self.assertNotIn('querySelectorAll(".navbar-nav, .nav, .footer-links, .web-footer")', js)
+		self.assertIn("alreadyLinked(navbar)", js)
+
+	@unittest.skipUnless(shutil.which("node"), "node is not installed")
+	def test_web_form_client_script_validates_every_social_field(self):
+		web = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/web_form/consignor_applicant/consignor_applicant.json").read_text()
+		)
+		script = web["client_script"]
+		self.assertIn('[["etsy", "Etsy"], ["facebook", "Facebook"], ["tiktok", "TikTok"]].forEach', script)
+		self.assertNotIn('["etsy", "Etsy"], ["facebook", "Facebook"], ["tiktok", "TikTok"].forEach', script)
+		start = script.index('[["etsy"')
+		end = script.index("var website", start)
+		loop = script[start:end]
+		source = (
+			'const values = {etsy: "bad shop!", facebook: "has space", tiktok: "also bad"};\n'
+			"function getv(field) { return values[field] || ''; }\n"
+			'let message = "";\n'
+			+ loop
+			+ "if (!message.includes('Etsy') || !message.includes('Facebook') || !message.includes('TikTok')) {\n"
+			"  console.error(message); process.exit(1);\n"
+			"}\n"
+		)
+		result = subprocess.run(["node", "-e", source], capture_output=True, text=True)
+		self.assertEqual(result.returncode, 0, result.stderr)
+
+	@unittest.skipUnless(shutil.which("node"), "node is not installed")
+	def test_signing_page_clears_the_name_error_on_input(self):
+		page = (ROOT / "retail_consignor_management/www/consignor_contract_sign.html").read_text(encoding="utf-8")
+		self.assertIn('nameInput.addEventListener("input"', page)
+		self.assertIn("Please type your full legal name.", page)
+		script = re.search(r"<script>(.*?)</script>", page, re.S).group(1)
+		script = re.sub(r"\{\{.*?\}\}", "0", re.sub(r"\{%.*?%\}", "", script, flags=re.S), flags=re.S)
+		source = r"""
+const listeners = {};
+function el(id) {
+  return {
+    id,
+    value: "",
+    textContent: "",
+    hidden: false,
+    disabled: false,
+    style: {},
+    addEventListener(type, fn) { (listeners[id] ||= []).push([type, fn]); },
+    getContext() { return { setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {}, moveTo() {}, lineTo() {}, stroke() {}, drawImage() {}, fillRect() {} }; },
+    getBoundingClientRect() { return { width: 100, height: 40, left: 0, top: 0 }; },
+    setPointerCapture() {},
+    toDataURL() { return "data:image/png;base64,xx"; },
+  };
+}
+const nodes = {};
+global.document = { getElementById(id) { return nodes[id] ||= el(id); } };
+global.window = { devicePixelRatio: 1, addEventListener() {}, confirm() { return false; } };
+""" + script + r"""
+const form = document.getElementById("cs-form");
+const name = document.getElementById("cs-name");
+const error = document.getElementById("cs-error");
+listeners["cs-form"].find(([type]) => type === "submit")[1]({ preventDefault() {} });
+if (error.textContent !== "Please type your full legal name.") { console.error("missing name error", error.textContent); process.exit(1); }
+name.value = "Ann Artist";
+listeners["cs-name"].find(([type]) => type === "input")[1]();
+if (error.textContent !== "") { console.error("name error stayed", error.textContent); process.exit(1); }
+"""
+		result = subprocess.run(["node", "-e", source], capture_output=True, text=True)
+		self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
 
 class ProductTests(OfflineTest):
@@ -2989,13 +3085,24 @@ class PublicUrlTests(OfflineTest):
 
 		self.s.singles[("System Settings", "disable_standard_email_footer")] = 0
 		self.s.singles[("System Settings", "email_footer_address")] = ""
+		self.s.defaults["disable_standard_email_footer"] = "0"
 		brand_email_footer()
 		self.assertEqual(self.s.singles[("System Settings", "disable_standard_email_footer")], 1)
+		self.assertEqual(self.s.defaults["disable_standard_email_footer"], 1)
 		self.assertEqual(self.s.singles[("System Settings", "email_footer_address")], FOOTER)
+		self.assertEqual(self.s.defaults["email_footer_address"], FOOTER)
+		# A previous migrate could write the single and leave the default Frappe reads at 0.
+		self.s.singles[("System Settings", "disable_standard_email_footer")] = 1
+		self.s.defaults["disable_standard_email_footer"] = "0"
+		brand_email_footer()
+		self.assertEqual(self.s.defaults["disable_standard_email_footer"], 1)
 		self.s.singles[("System Settings", "email_footer_address")] = "Our own footer"
 		self.s.singles[("System Settings", "disable_standard_email_footer")] = 0
+		self.s.defaults["disable_standard_email_footer"] = "0"
+		self.s.defaults["email_footer_address"] = "Our own footer"
 		brand_email_footer()
 		self.assertEqual(self.s.singles[("System Settings", "email_footer_address")], "Our own footer")
+		self.assertEqual(self.s.defaults["email_footer_address"], "Our own footer")
 
 	def test_welcome_email_is_branded_and_uses_the_public_url(self):
 		from retail_consignor_management.welcome import send_portal_welcome, welcome_subject
@@ -4153,6 +4260,23 @@ class ApplicantTests(OfflineTest):
 		rejected = next(n for n in json.loads((app / "fixtures/notification.json").read_text()) if n["name"] == "Consignor Applicant Rejected")
 		self.assertEqual(rejected["subject"], "{{ doc.brand_name }} Consignor Application Update")
 		self.assertNotEqual(rejected["subject"], "{{ brand_name }} Consignor Terms")
+		staff = next(n for n in json.loads((app / "fixtures/notification.json").read_text()) if n["name"] == "New Consignor Application")
+		from jinja2 import Environment
+		from urllib.parse import quote
+
+		env = Environment()
+		env.filters["urlencode"] = lambda value: quote(str(value), safe="")
+		empty = env.from_string(staff["message"]).render(
+			doc=D(name="APP-1", brand_name="Clay", first_name="Ann", last_name="Artist", instagram="", website="", etsy="", facebook="", tiktok="", email_id="ann@example.com", phone_number="403", address="1 St", city="Calgary", province="AB", postal_code="T1T 1T1", brand_description="Mugs")
+		)
+		self.assertNotIn("Instagram:", empty)
+		self.assertNotIn("None", empty)
+		filled = env.from_string(staff["message"]).render(
+			doc=D(name="APP-1", brand_name="Clay", first_name="Ann", last_name="Artist", instagram="clay.shop", website="clay.example", etsy="ClayShop", facebook="clay.shop", tiktok="@clay.shop", email_id="ann@example.com", phone_number="403", address="1 St", city="Calgary", province="AB", postal_code="T1T 1T1", brand_description="Mugs")
+		)
+		for label in ("Instagram:", "Web:", "Etsy:", "Facebook:", "TikTok:"):
+			self.assertIn(label, filled)
+		self.assertIn("clay.shop", filled)
 		for record in (web, contract, emails[0]):
 			for key in ("owner", "modified_by", "creation", "modified", "_user_tags"):
 				self.assertNotIn(key, record)

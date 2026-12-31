@@ -141,6 +141,12 @@
   var form = document.getElementById("cs-form");
   var error = document.getElementById("cs-error");
   var submit = document.getElementById("cs-submit");
+  var nameInput = document.getElementById("cs-name");
+  nameInput.addEventListener("input", function () {
+    if (error.textContent === "Please type your full legal name." && nameInput.value.trim()) {
+      error.textContent = "";
+    }
+  });
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     error.textContent = "";
