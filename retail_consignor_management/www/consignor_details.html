@@ -72,12 +72,15 @@
         <dt class="cx-muted">Collects GST</dt><dd>{% if doc.gst == "yes" %}Yes{% if doc.gst_number %} ({{ doc.gst_number | e }}){% endif %}{% else %}No{% endif %}</dd>
       </dl>
     </div>
-    {% if doc.website or doc.instagram %}
+    {% if doc.website or doc.instagram or doc.etsy or doc.facebook or doc.tiktok %}
     <div class="cx-card">
       <h4>Online</h4>
       <dl>
         {% if doc.website %}<dt class="cx-muted">Website</dt><dd class="cx-long-value">{% if website_url %}<a href="{{ website_url | e }}" target="_blank" rel="noopener">{{ doc.website | e }}</a>{% else %}{{ doc.website | e }}{% endif %}</dd>{% endif %}
         {% if doc.instagram %}<dt class="cx-muted">Instagram</dt><dd class="cx-long-value">{{ doc.instagram | e }}</dd>{% endif %}
+        {% if doc.etsy %}<dt class="cx-muted">Etsy</dt><dd class="cx-long-value"><a href="{{ doc.etsy | e }}" target="_blank" rel="noopener">{{ doc.etsy | e }}</a></dd>{% endif %}
+        {% if doc.facebook %}<dt class="cx-muted">Facebook</dt><dd class="cx-long-value"><a href="{{ doc.facebook | e }}" target="_blank" rel="noopener">{{ doc.facebook | e }}</a></dd>{% endif %}
+        {% if doc.tiktok %}<dt class="cx-muted">TikTok</dt><dd class="cx-long-value"><a href="{{ doc.tiktok | e }}" target="_blank" rel="noopener">{{ doc.tiktok | e }}</a></dd>{% endif %}
       </dl>
     </div>
     {% endif %}

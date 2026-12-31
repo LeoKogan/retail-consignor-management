@@ -10,9 +10,10 @@ from urllib.parse import quote
 
 import frappe
 from frappe import _
-from frappe.utils import add_days, cint, flt, get_first_day, get_url, getdate, now_datetime, today
+from frappe.utils import add_days, cint, flt, get_first_day, getdate, now_datetime, today
 
 from retail_consignor_management.downloads import get_report_rows, to_csv
+from retail_consignor_management.site_url import public_url
 from retail_consignor_management.monthly_reports import (
 	check_month,
 	get_consignors_with_fees,
@@ -335,7 +336,7 @@ def get_email(report, consignor):
 			"fees": report.fees or [],
 			"money": money,
 			# Only someone with a login can open the page.
-			"link": get_url("/consignor-monthly-report-detail/" + quote(report.name, safe=""))
+			"link": public_url("/consignor-monthly-report-detail/" + quote(report.name, safe=""))
 			if consignor.portal_user else None,
 		},
 	)

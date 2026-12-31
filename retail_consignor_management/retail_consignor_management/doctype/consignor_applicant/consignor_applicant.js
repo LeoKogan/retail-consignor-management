@@ -25,6 +25,7 @@ frappe.ui.form.on("Consignor Applicant", {
         }
 
         show_photos(frm);
+        show_social_links(frm);
         show_terms_button(frm);
         show_contract_signing(frm);
     }
@@ -39,6 +40,35 @@ const SIGNING_LABELS = {
     unavailable: [__("The signing link is not active while the status is not Contract Sent"), "gray"],
     not_sent: [__("Contract not sent yet"), "gray"],
 };
+
+function show_social_links(frm) {
+    const instagram = (frm.doc.instagram || "").trim().replace(/^@/, "");
+    if (instagram && frm.fields_dict.instagram) {
+        const href = "https://instagram.com/" + encodeURIComponent(instagram);
+        frm.fields_dict.instagram.$wrapper.find(".control-value, .like-disabled-input").html(
+            '<a href="' + href + '" target="_blank" rel="noopener noreferrer">@' + frappe.utils.escape_html(instagram) + "</a>"
+        );
+    }
+    const website = (frm.doc.website || "").trim();
+    if (website && frm.fields_dict.website) {
+        const href = /^https?:\/\//i.test(website) ? website : "http://" + website;
+        frm.fields_dict.website.$wrapper.find(".control-value, .like-disabled-input").html(
+            '<a href="' + frappe.utils.escape_html(href) + '" target="_blank" rel="noopener noreferrer">' + frappe.utils.escape_html(website) + "</a>"
+        );
+    }
+    [
+        ["etsy", (value) => /^https?:\/\//i.test(value) ? value : "https://www.etsy.com/shop/" + encodeURIComponent(value.replace(/^shop\//i, ""))],
+        ["facebook", (value) => /^https?:\/\//i.test(value) ? value : "https://www.facebook.com/" + encodeURIComponent(value.replace(/^@/, ""))],
+        ["tiktok", (value) => /^https?:\/\//i.test(value) ? value : "https://www.tiktok.com/@" + encodeURIComponent(value.replace(/^@/, ""))],
+    ].forEach(([field, toUrl]) => {
+        const value = (frm.doc[field] || "").trim();
+        if (!value || !frm.fields_dict[field]) return;
+        const href = toUrl(value);
+        frm.fields_dict[field].$wrapper.find(".control-value, .like-disabled-input").html(
+            '<a href="' + frappe.utils.escape_html(href) + '" target="_blank" rel="noopener noreferrer">' + frappe.utils.escape_html(value) + "</a>"
+        );
+    });
+}
 
 function show_photos(frm) {
     const field = frm.get_field("product_photos_view");

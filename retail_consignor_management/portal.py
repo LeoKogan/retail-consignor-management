@@ -164,11 +164,15 @@ def create_portal_user(store_consignor, email=None, send_welcome=1):
 			"doctype": "User",
 			"email": email,
 			"first_name": first,
-			"send_welcome_email": 1 if frappe.utils.cint(send_welcome) else 0,
+			"send_welcome_email": 0,
 			"user_type": "Website User",
 		})
 		user.append("roles", {"role": "Consignor"})
 		user.insert(ignore_permissions=True)
+		if frappe.utils.cint(send_welcome):
+			from retail_consignor_management.welcome import send_portal_welcome
+
+			send_portal_welcome(user)
 
 	if "Consignor" not in [r.role for r in user.roles]:
 		user.append("roles", {"role": "Consignor"})
@@ -858,8 +862,33 @@ def transfer_stock(items, from_outlet, to_outlet, notes=None):
 	return {"stock_entry": transfer(quantities, source, target, (notes or "").strip())}
 
 
+APPLY_ROUTE = "/consignor-applicant"
+APPLY_LABEL = "Apply to consign"
+
+
+def _nav_label(item):
+	return getattr(item, "label", None) or (item.get("label") if isinstance(item, dict) else None)
+
+
+def _nav_url(item):
+	return getattr(item, "url", None) or (item.get("url") if isinstance(item, dict) else None)
+
+
+def add_apply_link(context):
+	"""Put Apply to consign on the website top bar and footer, including the login page."""
+	items = list(context.get("top_bar_items") or [])
+	if not any(_nav_url(item) == APPLY_ROUTE or _nav_label(item) == APPLY_LABEL for item in items):
+		items.append({"label": APPLY_LABEL, "url": APPLY_ROUTE, "right": 1})
+	context["top_bar_items"] = items
+	footer = list(context.get("footer_items") or [])
+	if not any(_nav_url(item) == APPLY_ROUTE or _nav_label(item) == APPLY_LABEL for item in footer):
+		footer.append({"label": APPLY_LABEL, "url": APPLY_ROUTE})
+	context["footer_items"] = footer
+
+
 def update_website_context(context):
 	"""Website portals (employees + consignors): Use site brand, not Label Creator."""
+	add_apply_link(context)
 	path = ""
 	try:
 		path = frappe.request.path or ""

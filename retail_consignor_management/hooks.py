@@ -36,7 +36,16 @@ update_website_context = [
 	"retail_consignor_management.portal.update_website_context",
 	"retail_consignor_management.assets.update_website_context",
 ]
-jinja = {"methods": ["retail_consignor_management.assets.consignor_asset"]}
+jinja = {
+	"methods": [
+		"retail_consignor_management.assets.consignor_asset",
+		"retail_consignor_management.applicant_links.instagram_link",
+		"retail_consignor_management.applicant_links.website_link",
+		"retail_consignor_management.applicant_links.etsy_link",
+		"retail_consignor_management.applicant_links.facebook_link",
+		"retail_consignor_management.applicant_links.tiktok_link",
+	]
+}
 
 # retail_store brings hrms. It is a bare app name: Frappe reads "owner/repo" as an app called "retail-store".
 required_apps = ["frappe", "erpnext", "retail_store"]
@@ -163,6 +172,7 @@ fixtures = [
 
 website_route_rules = [
 	{"from_route": "/consignor-home", "to_route": "consignor_home"},
+	{"from_route": "/consignor-applicant-thanks", "to_route": "consignor_applicant_thanks"},
 	{"from_route": "/consignor-contract-sign", "to_route": "consignor_contract_sign"},
 	{"from_route": "/consignor-details", "to_route": "consignor_details"},
 	{"from_route": "/consignor-products", "to_route": "consignor_products"},
@@ -243,6 +253,8 @@ scheduler_events = {
 		"retail_consignor_management.stock_check.check_daily",
 	],
 }
+
+welcome_email = "retail_consignor_management.welcome.welcome_subject"
 
 # Help menu links
 help_menu = [

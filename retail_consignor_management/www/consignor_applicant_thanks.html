@@ -1,0 +1,16 @@
+{% extends "templates/web.html" %}
+
+{% block header %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+
+{% block page_content %}
+<link rel="stylesheet" href="{{ consignor_asset('css/consignor_portal.css') }}">
+<div class="cx-wrap cx-thanks">
+  <div class="cx-card">
+    <p class="cx-thanks-brand">Crafted Goods</p>
+    <h2>Thank you for your application</h2>
+    <p>Your information has been received. Somebody from our team will be in touch shortly.</p>
+    <p class="cx-muted">Calgary Farmers' Market West and South</p>
+    <p><a class="cx-btn" href="/">Back to the website</a></p>
+  </div>
+</div>
+{% endblock %}

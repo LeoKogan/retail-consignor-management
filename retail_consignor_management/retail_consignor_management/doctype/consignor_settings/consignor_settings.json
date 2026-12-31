@@ -13,6 +13,13 @@
    "description": "Leave empty to use the default company, or the only company on the site."
   },
   {
+   "fieldname": "legal_entity_name",
+   "label": "Legal Entity Name",
+   "fieldtype": "Data",
+   "default": "2624691 ALBERTA LTD.",
+   "description": "Shown on the consignment contract as this name operating as Crafted Goods."
+  },
+  {
    "fieldname": "enable_stock_posting",
    "label": "Post ERPNext Stock Entries",
    "fieldtype": "Check",
@@ -295,7 +302,8 @@
    "label": "Applicant Notification Email",
    "fieldtype": "Data",
    "options": "Email",
-   "description": "Recipient of new Consignor Applicant notifications. Separate multiple addresses with commas. If empty, no notification is sent."
+   "default": "shop@craftedgoods.ca",
+   "description": "New-application notices go here. Separate multiple addresses with commas. If this is cleared, notices go to enabled users with the Consignor Manager role, or Store Manager if none have that role."
   },
   {
    "fieldname": "contract_link_expiry_days",
@@ -316,7 +324,7 @@
    "fieldtype": "Check",
    "label": "Send the Terms Email",
    "default": "0",
-   "description": "Off until you turn it on. Read the subject and text below first, and change what is not right."
+   "description": "Off by default. To email applicants when you set Terms Shared, review the subject and text below, tick this box, and save."
   },
   {
    "fieldname": "terms_email_subject",
@@ -362,6 +370,7 @@
  "issingle": 1,
  "field_order": [
   "company",
+  "legal_entity_name",
   "enable_stock_posting",
   "default_warehouse",
   "clearing_account",

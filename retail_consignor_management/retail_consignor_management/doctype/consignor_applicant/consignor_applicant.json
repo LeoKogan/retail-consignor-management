@@ -5,7 +5,7 @@
  "allow_rename": 1,
  "autoname": "field:email_id",
  "creation": "2025-12-26 00:00:00.000000",
- "default_print_format": "Consignor Applicant Contract",
+ "default_print_format": "Consignor Applicant",
  "default_view": "List",
  "description": "Applicant to be a Consignor",
  "doctype": "DocType",
@@ -26,6 +26,9 @@
   "column_break_3",
   "instagram",
   "website",
+  "etsy",
+  "facebook",
+  "tiktok",
   "application_status",
   "amended_from",
   "consignor_id",
@@ -163,6 +166,24 @@
    "label": "Web"
   },
   {
+   "fieldname": "etsy",
+   "fieldtype": "Data",
+   "label": "Etsy",
+   "description": "Optional. Shop name or Etsy URL."
+  },
+  {
+   "fieldname": "facebook",
+   "fieldtype": "Data",
+   "label": "Facebook",
+   "description": "Optional. Page name or Facebook URL."
+  },
+  {
+   "fieldname": "tiktok",
+   "fieldtype": "Data",
+   "label": "TikTok",
+   "description": "Optional. Handle or TikTok URL."
+  },
+  {
    "default": "Received",
    "fieldname": "application_status",
    "fieldtype": "Select",
@@ -247,7 +268,8 @@
    "options": "Consignor Applicant Photo",
    "no_copy": 1,
    "print_hide": 1,
-   "description": "Up to 10. Only Consignor Managers can open them."
+   "hidden": 1,
+   "description": "Up to 10. Only Consignor Managers can open them. The gallery above shows the photos."
   },
   {
    "fieldname": "tab_break_payment",

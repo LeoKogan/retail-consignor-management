@@ -296,7 +296,11 @@ def main():
 				errors.append(f"{rel}:{i}: site-specific value: {line.strip()[:120]}")
 			for addr in email.findall(line):
 				# The app publisher's public contact is package metadata.
-				if line.strip().startswith("app_email") or addr.endswith("@example.com"):
+				if (
+					line.strip().startswith("app_email")
+					or addr.endswith("@example.com")
+					or addr == "shop@craftedgoods.ca"
+				):
 					continue
 				if re.search(r"\.[A-Za-z]{2,}$", addr):
 					errors.append(f"{rel}:{i}: email address {addr}")

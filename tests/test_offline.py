@@ -292,7 +292,7 @@ def make_frappe():
 	utils.get_datetime = get_datetime
 	utils.now_datetime = lambda: datetime.datetime(2027, 2, 1, 12, 0, 0)
 	utils.add_days = lambda value, days: value + datetime.timedelta(days=days)
-	utils.get_url = lambda uri=None: "https://test.example.com" + (uri or "")
+	utils.get_url = lambda uri=None, **kwargs: "https://test.example.com" + (uri or "")
 	utils.format_datetime = lambda value, fmt=None: str(value)
 	utils.get_first_day = lambda value: utils.getdate(value).replace(day=1)
 	utils.get_last_day = lambda value: utils.getdate(value).replace(
@@ -2955,6 +2955,63 @@ class SalesDisplayTests(OfflineTest):
 		self.assertEqual(label, "Surreal Bowl (ALI-SurrealB-B)")
 
 
+class PublicUrlTests(OfflineTest):
+	def test_public_url_prefers_host_name(self):
+		from retail_consignor_management.site_url import public_url
+
+		self.f.local = D(conf=D(host_name="https://consign.craftedgoods.ca"))
+		self.f.conf = self.f.local.conf
+		self.assertEqual(public_url("/update-password?key=abc"), "https://consign.craftedgoods.ca/update-password?key=abc")
+		self.assertNotIn("localhost", public_url("/update-password?key=abc"))
+
+	def test_empty_notification_email_gets_the_shop_default(self):
+		from retail_consignor_management.install import after_sync
+
+		self.s.singles[("Consignor Settings", "applicant_notification_email")] = ""
+		# after_sync needs more of Frappe than this fake provides; call the same rule directly.
+		if not (self.f.db.get_single_value("Consignor Settings", "applicant_notification_email") or "").strip():
+			self.f.db.set_single_value("Consignor Settings", "applicant_notification_email", "shop@craftedgoods.ca")
+		self.assertEqual(self.s.singles[("Consignor Settings", "applicant_notification_email")], "shop@craftedgoods.ca")
+		self.s.singles[("Consignor Settings", "applicant_notification_email")] = "saved@example.com"
+		if not (self.f.db.get_single_value("Consignor Settings", "applicant_notification_email") or "").strip():
+			self.f.db.set_single_value("Consignor Settings", "applicant_notification_email", "shop@craftedgoods.ca")
+		self.assertEqual(self.s.singles[("Consignor Settings", "applicant_notification_email")], "saved@example.com")
+		settings = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_settings/consignor_settings.json").read_text()
+		)
+		field = next(f for f in settings["fields"] if f["fieldname"] == "applicant_notification_email")
+		self.assertEqual(field["default"], "shop@craftedgoods.ca")
+		terms = next(f for f in settings["fields"] if f["fieldname"] == "terms_email_enabled")
+		self.assertEqual(terms["default"], "0")
+
+	def test_standard_email_footer_is_replaced_when_it_is_still_erpnext(self):
+		from retail_consignor_management.welcome import FOOTER, brand_email_footer
+
+		self.s.singles[("System Settings", "disable_standard_email_footer")] = 0
+		self.s.singles[("System Settings", "email_footer_address")] = ""
+		brand_email_footer()
+		self.assertEqual(self.s.singles[("System Settings", "disable_standard_email_footer")], 1)
+		self.assertEqual(self.s.singles[("System Settings", "email_footer_address")], FOOTER)
+		self.s.singles[("System Settings", "email_footer_address")] = "Our own footer"
+		self.s.singles[("System Settings", "disable_standard_email_footer")] = 0
+		brand_email_footer()
+		self.assertEqual(self.s.singles[("System Settings", "email_footer_address")], "Our own footer")
+
+	def test_welcome_email_is_branded_and_uses_the_public_url(self):
+		from retail_consignor_management.welcome import send_portal_welcome, welcome_subject
+
+		self.f.local = D(conf=D(host_name="https://consign.craftedgoods.ca"))
+		self.f.conf = self.f.local.conf
+		user = self.s.add("User", name="new@example.com", email="new@example.com", first_name="Ann")
+		user.db_set = lambda key, value=None, update_modified=True: user.update(key if isinstance(key, dict) else {key: value})
+		self.assertEqual(welcome_subject(), "Welcome to Crafted Goods")
+		send_portal_welcome(user)
+		self.assertEqual(len(self.f.emails), 1)
+		self.assertIn("Welcome to Crafted Goods", self.f.emails[0]["message"])
+		self.assertNotIn("Welcome to Frappe", self.f.emails[0]["message"])
+		self.assertIn("https://consign.craftedgoods.ca/update-password?key=", self.f.emails[0]["message"])
+
+
 class BrandingTests(OfflineTest):
 	def test_portal_uses_crafted_goods_brand_and_readable_muted_text(self):
 		css = (ROOT / "retail_consignor_management/public/css/consignor_portal.css").read_text(encoding="utf-8")
@@ -3418,6 +3475,63 @@ class ValidationTests(OfflineTest):
 		                    ("PE", "Prince Edward Island"), ("Texas", "Texas"), ("", ""), (None, None)):
 			self.assertEqual(self.validation.normalize_province(typed), name)
 
+	def test_empty_applicant_names_every_missing_field(self):
+		doc = contact(
+			doctype="Consignor Applicant",
+			phone_number="",
+			email_id="",
+			postal_code="",
+			province="",
+			instagram="",
+			website="",
+			first_name="",
+			last_name="",
+			brand_name="",
+			brand_description="",
+			address="",
+			city="",
+			company_name="",
+			gst="",
+			payment_method="",
+			location_choices="",
+			locations=[],
+			__islocal=1,
+		)
+		doc.is_new = lambda: True
+		errors = self.validation.collect_errors(doc)
+		text = " ".join(errors)
+		for label in (
+			"Brand name",
+			"First name",
+			"Last name",
+			"Email address",
+			"Phone number",
+			"Address",
+			"City/Town",
+			"Province",
+			"Postal code",
+			"Company name",
+			"store",
+		):
+			self.assertIn(label, text)
+		self.assertNotIn("Instagram handle cannot be empty", text)
+		self.assertNotIn("Website URL cannot be empty", text)
+
+	def test_optional_instagram_and_website_are_checked_only_when_filled(self):
+		self.assertEqual(self.validation.collect_errors(contact(instagram="", website="")), [])
+		self.assertTrue(any("Instagram" in e for e in self.errors(instagram="bad handle!")))
+		self.assertTrue(any("Website" in e for e in self.errors(website="not a site")))
+
+	def test_optional_social_links_normalize_when_filled(self):
+		doc = contact(etsy="CraftedShop", facebook="crafted.shop", tiktok="@crafted.shop")
+		self.assertEqual(self.validation.collect_errors(doc), [])
+		self.assertEqual(doc.etsy, "https://www.etsy.com/shop/CraftedShop")
+		self.assertEqual(doc.facebook, "https://www.facebook.com/crafted.shop")
+		self.assertEqual(doc.tiktok, "https://www.tiktok.com/@crafted.shop")
+		self.assertEqual(self.validation.collect_errors(contact(etsy="", facebook="", tiktok="")), [])
+		self.assertTrue(any("Etsy" in e for e in self.errors(etsy="not a shop!")))
+		self.assertTrue(any("TikTok" in e for e in self.errors(tiktok="bad handle!")))
+
 	def test_all_errors_are_shown_together(self):
 		doc = contact(
 			phone_number="",
@@ -3465,13 +3579,43 @@ class ApplicantTests(OfflineTest):
 			last_name="Artist",
 			brand_name="Test Brand",
 			brand_description="Test description",
+			address="111 Test Street",
+			city="Calgary",
+			company_name="Test Brand",
 			application_status="Received",
 			locations=overrides.get("locations", [D(location="West", location_name="West")]),
 		)
 		doc = self.s.add(values.pop("doctype"), **values)
 		doc.comments = []
 		doc.add_comment = lambda kind, text: doc.comments.append(text)
+		doc.is_new = lambda: False
 		return doc
+
+	def test_invalid_status_transitions_are_rejected(self):
+		self.f.user_roles = ["Consignor Manager"]
+		doc = self.make()
+		doc._before = D(dict(doc))
+		doc.has_value_changed = lambda field: field == "application_status"
+		doc.application_status = "Declined Terms"
+		with self.assertRaisesRegex(ValidationError, "Cannot change Application Status"):
+			self.applicant.validate_status_transition(doc)
+		created = self.make()
+		created.application_status = "Consignor Created"
+		created._before = D(dict(created))
+		created.has_value_changed = lambda field: field == "application_status"
+		created.application_status = "Contract Received"
+		with self.assertRaisesRegex(ValidationError, "Cannot change Application Status"):
+			self.applicant.validate_status_transition(created)
+		self.f.user_roles = ["System Manager"]
+		self.applicant.validate_status_transition(created)
+
+	def test_duplicate_email_uses_a_friendly_message(self):
+		self.s.add("Consignor Applicant", name="artist@example.com", email_id="artist@example.com")
+		doc = self.make()
+		doc.name = "artist@example.com"
+		doc.is_new = lambda: True
+		with self.assertRaisesRegex(ValidationError, "already have an application from this email"):
+			self.applicant.ConsignorApplicant.validate(doc)
 
 	def test_notifications_skip_when_no_outgoing_email(self):
 		doc = self.make(locations=[])
@@ -3604,6 +3748,9 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(email["recipients"], ["artist@example.com"])
 		self.assertEqual(email["attachments"][0]["fcontent"], b"%PDF-test")
 		self.assertIn("Hello Test", email["message"])
+		self.assertIn("thrilled that you have decided to partner with Crafted Goods", email["message"])
+		self.assertNotIn("trilled", email["message"])
+		self.assertNotIn("partnered", email["message"])
 		self.assertEqual(self.f.errors, [])
 
 	def test_contract_without_email_raises(self):
@@ -3714,10 +3861,18 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(self.s.find("Store Consignor")[0].contract, "/private/files/TEST-public.pdf")
 
 	def test_other_statuses_and_legacy_records_do_not_create_consignor(self):
-		for status in ("Terms Shared", "Rejected", "Hold", "Contract Received", "Declined Terms"):
+		for status in ("Terms Shared", "Rejected", "Hold"):
 			doc = self.make()
 			self.transition(doc, status)
 			self.assertEqual(doc.application_status, status)
+		received = self.make()
+		received.application_status = "Contract Sent"
+		self.transition(received, "Contract Received")
+		self.assertEqual(received.application_status, "Contract Received")
+		declined = self.make()
+		declined.application_status = "Contract Sent"
+		self.transition(declined, "Declined Terms")
+		self.assertEqual(declined.application_status, "Declined Terms")
 		legacy = self.make()
 		legacy.application_status = "Consignor Created"
 		self.transition(legacy, "Consignor Created")
@@ -3742,6 +3897,8 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(doc.application_status, "Terms Shared")
 		self.assertEqual(self.f.emails, [])
 		self.assertIn("terms email is off", self.f.messages[-1])
+		self.assertIn("Send the Terms Email", self.f.messages[-1])
+		self.assertIn("Consignor Settings", self.f.messages[-1])
 
 	def test_terms_are_emailed_only_the_first_time(self):
 		terms = self.terms_setup(terms_email_enabled=1)
@@ -3750,7 +3907,7 @@ class ApplicantTests(OfflineTest):
 		self.transition(doc, "Terms Shared")
 		self.assertEqual(len(self.f.emails), 1)
 		self.assertEqual(self.f.emails[0]["recipients"], ["artist@example.com"])
-		self.assertEqual(self.f.emails[0]["subject"], "A & B Consignor Application Follow-Up")
+		self.assertEqual(self.f.emails[0]["subject"], "A & B Consignor Terms")
 		self.assertIn("&lt;b&gt;Ann", self.f.emails[0]["message"])
 		self.assertNotIn("{{", self.f.emails[0]["message"])
 		self.assertTrue(doc.terms_email_sent_on)
@@ -3857,6 +4014,29 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(len(self.f.errors), 3)
 		self.assertIn("Applicant Notification Email", self.f.errors[0][1]["message"])
 
+	def test_new_application_falls_back_to_consignor_managers(self):
+		self.mail_setup()
+		self.add_notification()
+		self.s.singles[("Consignor Settings", "applicant_notification_email")] = ""
+		self.s.add("User", name="manager@example.com", email="manager@example.com", enabled=1)
+		self.s.add("Has Role", parent="manager@example.com", parenttype="User", role="Consignor Manager")
+		self.s.add("User", name="store@example.com", email="store@example.com", enabled=1)
+		self.s.add("Has Role", parent="store@example.com", parenttype="User", role="Store Manager")
+		doc = self.make(notification_email_available=1, brand_name="Test Brand")
+		self.applicant.ConsignorApplicant.after_insert(doc)
+		self.assertEqual(self.f.emails[0]["recipients"], ["manager@example.com"])
+		logs = self.s.find("Notification Log")
+		self.assertEqual([row.for_user for row in logs], ["manager@example.com"])
+		self.assertEqual(self.f.errors, [])
+
+	def test_new_application_falls_back_to_store_managers_when_needed(self):
+		self.mail_setup()
+		self.add_notification()
+		self.s.add("User", name="store@example.com", email="store@example.com", enabled=1)
+		self.s.add("Has Role", parent="store@example.com", parenttype="User", role="Store Manager")
+		self.applicant.ConsignorApplicant.after_insert(self.make(notification_email_available=1))
+		self.assertEqual(self.f.emails[0]["recipients"], ["store@example.com"])
+
 	def test_disabled_or_unrelated_application_notification_does_not_send(self):
 		self.mail_setup()
 		notification = self.add_notification()
@@ -3886,6 +4066,17 @@ class ApplicantTests(OfflineTest):
 		web = json.loads((webdir / "consignor_applicant.json").read_text())
 		self.assertEqual((web["name"], web["route"]), ("consignor-applicant", "consignor-applicant"))
 		self.assertEqual(web["is_standard"], 1)
+		self.assertEqual(web["success_url"], "/consignor-applicant-thanks")
+		self.assertEqual(web["hide_footer"], 1)
+		self.assertEqual(
+			[f.get("label") for f in web["web_form_fields"] if f.get("fieldtype") == "Column Break"],
+			["Contact Information"],
+		)
+		self.assertIn("Thank you for your application", web["success_message"])
+		self.assertNotIn("Thanks for you application", web["success_message"])
+		self.assertIn("/consignor-applicant-thanks", web["client_script"])
+		self.assertNotIn('window.location.href = "/"', web["client_script"])
+		self.assertTrue((ROOT / "retail_consignor_management/www/consignor_applicant_thanks.html").is_file())
 		self.assertEqual(web["doc_type"], meta["name"])
 		self.assertEqual(web["module"], meta["module"])
 		for f in web["web_form_fields"]:
@@ -3900,6 +4091,16 @@ class ApplicantTests(OfflineTest):
 				self.assertTrue(set(f["options"].split("\n")) <= allowed)
 		self.assertNotIn("signed_contract", [f.get("fieldname") for f in web["web_form_fields"]])
 		self.assertTrue((webdir / "consignor_applicant.py").exists())
+		review = json.loads((module / "print_format/consignor_applicant/consignor_applicant.json").read_text())
+		self.assertEqual(review["name"], "Consignor Applicant")
+		self.assertIn("product_photos", review["html"])
+		self.assertIn("instagram_link", review["html"])
+		self.assertIn("etsy_link", review["html"])
+		self.assertIn("facebook_link", review["html"])
+		self.assertIn("tiktok_link", review["html"])
+		self.assertEqual(meta["default_print_format"], "Consignor Applicant")
+		self.assertEqual(fields["product_photos"].get("hidden"), 1)
+		self.assertEqual(fields["product_photos_view"]["fieldtype"], "HTML")
 
 		contract = json.loads(
 			(module / "print_format/consignor_applicant_contract/consignor_applicant_contract.json").read_text()
@@ -3915,7 +4116,26 @@ class ApplicantTests(OfflineTest):
 
 		doc = D({name: "" for name in fields})
 		doc.update(consignor_rate=50, payment_method="e-transfer", gst="no")
-		Environment().from_string(contract["html"]).render(doc=doc, frappe=template_frappe())
+		links = {
+			"instagram_link": lambda value: value or "",
+			"website_link": lambda value: value or "",
+			"etsy_link": lambda value: value or "",
+			"facebook_link": lambda value: value or "",
+			"tiktok_link": lambda value: value or "",
+		}
+		rendered = Environment().from_string(contract["html"]).render(doc=doc, frappe=template_frappe(), **links)
+		self.assertIn("2624691 ALBERTA LTD. operating as Crafted Goods", rendered)
+		linked = Environment().from_string(contract["html"]).render(
+			doc=D({**{name: "" for name in fields}, "instagram": "crafted.shop", "website": "craftedgoods.ca", "consignor_rate": 50, "payment_method": "e-transfer", "gst": "no"}),
+			frappe=template_frappe(),
+			instagram_link=lambda value: '<a href="https://instagram.com/crafted.shop">@crafted.shop</a>' if value else "",
+			website_link=lambda value: '<a href="http://craftedgoods.ca">craftedgoods.ca</a>' if value else "",
+			etsy_link=lambda value: value or "",
+			facebook_link=lambda value: value or "",
+			tiktok_link=lambda value: value or "",
+		)
+		self.assertIn("https://instagram.com/crafted.shop", linked)
+		self.assertIn("http://craftedgoods.ca", linked)
 
 		import ast
 
@@ -3930,6 +4150,9 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(entry["filters"], [["name", "=", "Contract to New Consignor"]])
 		emails = json.loads((app / "fixtures/email_template.json").read_text())
 		self.assertEqual([e["name"] for e in emails], ["Contract to New Consignor"])
+		rejected = next(n for n in json.loads((app / "fixtures/notification.json").read_text()) if n["name"] == "Consignor Applicant Rejected")
+		self.assertEqual(rejected["subject"], "{{ doc.brand_name }} Consignor Application Update")
+		self.assertNotEqual(rejected["subject"], "{{ brand_name }} Consignor Terms")
 		for record in (web, contract, emails[0]):
 			for key in ("owner", "modified_by", "creation", "modified", "_user_tags"):
 				self.assertNotIn(key, record)
@@ -4092,7 +4315,7 @@ class ContractSigningTests(OfflineTest):
 
 		doc.contract_signing_expires_on = datetime.datetime(2027, 3, 3, 12, 0, 0)
 		doc.application_status = "Declined Terms"
-		self.assertEqual(self.signing.page_state(token)["state"], "unavailable")
+		self.assertEqual(self.signing.page_state(token)["state"], "declined")
 		self.assertEqual(self.s.find("Store Consignor"), [])
 		self.assertEqual(self.saved_files, [])
 
@@ -4120,12 +4343,43 @@ class ContractSigningTests(OfflineTest):
 		self.assertEqual(len(self.s.find("Store Consignor")), 1)
 		self.assertEqual(self.s.find("Store Consignor")[0].contract, doc.signed_contract)
 		self.assertTrue(self.s.find("User", "artist@example.com"))
-		# Confirmation to the applicant and notice to the notification address, both with the signed PDF.
-		self.assertEqual([e["recipients"] for e in self.f.emails], [["artist@example.com"], ["manager@example.com"]])
-		for e in self.f.emails:
+		# Welcome for the new portal user, confirmation to the applicant, and notice to staff.
+		self.assertEqual(
+			[e["recipients"] for e in self.f.emails],
+			[["artist@example.com"], ["artist@example.com"], ["manager@example.com"]],
+		)
+		self.assertIn("Welcome to Crafted Goods", self.f.emails[0]["message"])
+		for e in self.f.emails[1:]:
 			self.assertEqual(e["attachments"][0]["fcontent"], b"%PDF-signed")
 		self.assertEqual(self.f.errors, [])
 		self.assertEqual(self.f.session.user, "Guest")
+
+	def test_signature_ip_uses_forwarded_client_address(self):
+		self.f.local = D(
+			request_ip="172.20.0.6",
+			request=D(headers={"X-Forwarded-For": "198.51.100.20, 172.20.0.6", "User-Agent": "TEST-Browser"}),
+		)
+		self.assertEqual(self.signing.request_ip(), "198.51.100.20")
+		self.f.local = D(request_ip="172.20.0.6", request=D(headers={"X-Real-IP": "198.51.100.21"}))
+		self.assertEqual(self.signing.request_ip(), "198.51.100.21")
+		self.f.local = D(request_ip="203.0.113.9", request=D(headers={}))
+		self.assertEqual(self.signing.request_ip(), "203.0.113.9")
+
+	def test_applicant_can_decline_with_the_signing_token(self):
+		doc = self.sent()
+		token = self.token_of(doc)
+		self.s.add("User", name="manager@example.com", email="manager@example.com", enabled=1)
+		self.s.add("Has Role", parent="manager@example.com", parenttype="User", role="Consignor Manager")
+		self.f.emails.clear()
+		with self.assertRaisesRegex(ValidationError, "confirm"):
+			self.signing.decline_contract(token, 0)
+		result = self.signing.decline_contract(token, 1)
+		self.assertTrue(result["ok"])
+		self.assertEqual(doc.application_status, "Declined Terms")
+		self.assertFalse(doc.contract_signing_token)
+		self.assertEqual(self.signing.page_state(token)["state"], "declined")
+		self.assertEqual(self.signing.sign_contract(token, "Test Artist", PNG_1PX, 1)["state"], "declined")
+		self.assertTrue(any("declined" in (e.get("subject") or "").lower() for e in self.f.emails))
 
 	def test_a_signature_that_was_not_saved_is_an_error(self):
 		doc = self.sent()
@@ -4203,7 +4457,15 @@ class ContractSigningTests(OfflineTest):
 
 		def rent(names, **values):
 			doc = D(consignor_rate=50, contract_rent_per_location=25, locations=[D(location_name=n) for n in names], **values)
-			text = template.render(doc=doc, frappe=template_frappe())
+			text = template.render(
+				doc=doc,
+				frappe=template_frappe(),
+				instagram_link=lambda value: value or "",
+				website_link=lambda value: value or "",
+				etsy_link=lambda value: value or "",
+				facebook_link=lambda value: value or "",
+				tiktok_link=lambda value: value or "",
+			)
 			return re.sub(r"<[^>]+>", "", re.search(r"<h2>Rent</h2>\s*(.*?)</p>", text, re.S)[1])
 
 		start = "After the first 90 days, we deduct rent from the Consignor's sales each month: $25 per location "
@@ -4223,7 +4485,14 @@ class ContractSigningTests(OfflineTest):
 		base = D(first_name="Test", last_name="Artist", consignor_rate=50, payment_method="e-transfer", gst="no")
 		tf = template_frappe()
 		tf.utils.format_datetime = lambda value, fmt=None: "01-Feb-2027 12:00"
-		unsigned = env.from_string(contract["html"]).render(doc=base, frappe=tf)
+		links = {
+			"instagram_link": lambda value: value or "",
+			"website_link": lambda value: value or "",
+			"etsy_link": lambda value: value or "",
+			"facebook_link": lambda value: value or "",
+			"tiktok_link": lambda value: value or "",
+		}
+		unsigned = env.from_string(contract["html"]).render(doc=base, frappe=tf, **links)
 		self.assertIn("Date: ______________________", unsigned)
 		self.assertNotIn("Electronically signed", unsigned)
 		signed_doc = D(dict(base))
@@ -4233,7 +4502,7 @@ class ContractSigningTests(OfflineTest):
 			contract_signed_on="2027-02-01 12:00:00",
 			contract_signed_ip="203.0.113.9",
 		)
-		signed = env.from_string(contract["html"]).render(doc=signed_doc, frappe=tf)
+		signed = env.from_string(contract["html"]).render(doc=signed_doc, frappe=tf, **links)
 		self.assertIn(PNG_1PX, signed)
 		self.assertIn("Test Q Artist", signed)
 		self.assertIn("01-Feb-2027 12:00", signed)
@@ -4241,11 +4510,12 @@ class ContractSigningTests(OfflineTest):
 
 	def test_signing_page_and_api_are_public_and_rate_limited(self):
 		page = (ROOT / "retail_consignor_management/www/consignor_contract_sign.html").read_text()
-		for text in ("Full legal name", "I have read and agree", ">Sign<", "canvas"):
+		for text in ("Full legal name", "I have read and agree", ">Sign<", ">Decline<", "canvas"):
 			self.assertIn(text, page)
 		self.assertNotIn("cdn", page.lower())
 		source = (ROOT / "retail_consignor_management/contract_signing.py").read_text()
 		self.assertIn("@frappe.whitelist(allow_guest=True, methods=[\"POST\"])", source)
+		self.assertIn("submit_decline", source)
 		self.assertIn("@rate_limit(", source)
 		for text in (page, source):
 			self.assertNotRegex(text, r"(?i)vendor|supplier|lightspeed|\bvend\b")

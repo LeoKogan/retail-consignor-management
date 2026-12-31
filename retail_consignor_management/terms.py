@@ -20,7 +20,8 @@ SETTINGS = "Consignor Settings"
 PLACEHOLDERS = ("first_name", "last_name", "brand_name")
 
 # A starting point that a manager edits in Consignor Settings. It is never sent from here.
-STARTING_SUBJECT = "{{ brand_name }} Consignor Application Follow-Up"
+STARTING_SUBJECT = "{{ brand_name }} Consignor Terms"
+OLD_STARTING_SUBJECT = "{{ brand_name }} Consignor Application Follow-Up"
 STARTING_MESSAGE = """<p>Hello {{ first_name }},</p>
 <p>Thank you for reaching out to us! We are excited to see your products, they look wonderful.</p>
 <p>We operate on a consignment basis along with a small rental fee. Here's an overview of how it works:</p>
@@ -35,7 +36,7 @@ STARTING_MESSAGE = """<p>Hello {{ first_name }},</p>
 <p>If you're interested, we would be happy to send over the contract for your review.</p>
 <p>Thank you so much, and we look forward to hearing from you soon.</p>
 <p>Kind regards,<br>The Consignment Team</p>
-<p><em><strong>Thank you for supporting local!!</strong></em></p>"""
+<p><em><strong>Thank you for supporting local!</strong></em></p>"""
 
 
 def fill_in(text, doc, escape=True):
@@ -73,7 +74,8 @@ def add_starting_text():
 	if frappe.db.get_single_value(SETTINGS, "terms_email_enabled"):
 		return
 	for fieldname, text in (("terms_email_subject", STARTING_SUBJECT), ("terms_email_message", STARTING_MESSAGE)):
-		if is_blank(frappe.db.get_single_value(SETTINGS, fieldname)):
+		current = frappe.db.get_single_value(SETTINGS, fieldname)
+		if is_blank(current) or (fieldname == "terms_email_subject" and current == OLD_STARTING_SUBJECT):
 			frappe.db.set_single_value(SETTINGS, fieldname, text, update_modified=False)
 
 
@@ -100,7 +102,10 @@ def on_step(doc):
 		)
 	elif not frappe.db.get_single_value(SETTINGS, "terms_email_enabled"):
 		frappe.msgprint(
-			_("No email was sent, because the terms email is off. Review its text and turn it on in Consignor Settings.")
+			_(
+				"No email was sent, because the terms email is off. To turn it on, open Consignor Settings, "
+				"review Terms Email Subject and Terms Email Text, tick Send the Terms Email, and save."
+			)
 		)
 	else:
 		send_terms_email(doc)
@@ -114,7 +119,12 @@ def send_terms_email(doc):
 
 	settings = frappe.get_doc(SETTINGS)
 	if not settings.get("terms_email_enabled"):
-		frappe.throw(_("The terms email is off. Review its text and turn it on in Consignor Settings."))
+		frappe.throw(
+			_(
+				"The terms email is off. Open Consignor Settings, review Terms Email Subject and "
+				"Terms Email Text, tick Send the Terms Email, and save."
+			)
+		)
 	check_settings(settings)
 	if not has_outgoing_email():
 		frappe.throw(_("The terms were not sent. Set up a default outgoing Email Account, then try again."))
