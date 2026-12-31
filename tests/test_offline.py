@@ -24,6 +24,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+from branding_helpers import ensure_seeded, seed_data  # noqa: E402
 
 
 class D(dict):
@@ -3079,7 +3081,10 @@ class PublicUrlTests(OfflineTest):
 		self.assertNotIn("craftedgoods.ca", install)
 
 	def test_standard_email_footer_is_replaced_when_it_is_still_erpnext(self):
-		from retail_consignor_management.welcome import FOOTER, brand_email_footer
+		from retail_consignor_management.welcome import brand_email_footer
+
+		FOOTER = ensure_seeded(self)["footer"]
+		self.assertEqual(FOOTER, seed_data()["previous_email_footer"])
 
 		self.s.singles[("System Settings", "disable_standard_email_footer")] = 0
 		self.s.singles[("System Settings", "email_footer_address")] = ""
@@ -3109,6 +3114,8 @@ class PublicUrlTests(OfflineTest):
 		self.f.conf = self.f.local.conf
 		user = self.s.add("User", name="new@example.com", email="new@example.com", first_name="Ann")
 		user.db_set = lambda key, value=None, update_modified=True: user.update(key if isinstance(key, dict) else {key: value})
+		self.assertEqual(welcome_subject(), "Welcome to the Consignor Portal")
+		ensure_seeded(self)
 		self.assertEqual(welcome_subject(), "Welcome to Crafted Goods")
 		send_portal_welcome(user)
 		self.assertEqual(len(self.f.emails), 1)
@@ -3118,12 +3125,13 @@ class PublicUrlTests(OfflineTest):
 
 
 class BrandingTests(OfflineTest):
-	def test_portal_uses_crafted_goods_brand_and_readable_muted_text(self):
+	def test_portal_uses_configured_brand_and_readable_muted_text(self):
 		css = (ROOT / "retail_consignor_management/public/css/consignor_portal.css").read_text(encoding="utf-8")
 		js = (ROOT / "retail_consignor_management/public/js/consignor_portal.js").read_text(encoding="utf-8")
 		portal = (ROOT / "retail_consignor_management/portal.py").read_text(encoding="utf-8")
-		self.assertIn("Crafted Goods", portal)
-		self.assertIn("crafted_logo_full.svg", js)
+		self.assertIn("brand_names()", portal)
+		self.assertIn("siteBrand.logo", js)
+		self.assertNotIn("crafted_logo_full.svg", js)
 		self.assertIn("#436581", css)
 		self.assertIn("--cx-muted: #436581", css)
 		self.assertNotIn("--cx-muted: var(--text-muted)", css)
@@ -3815,7 +3823,7 @@ class ApplicantTests(OfflineTest):
 			"get_print": mock.Mock(return_value="<html></html>"),
 			"get_traceback": lambda: "test traceback",
 			"render_template": lambda source, context: env.from_string(source).render(
-				**({"frappe": template_frappe()} | context)
+				**({"frappe": template_frappe(), "consignor_branding": lambda: ensure_seeded(self)} | context)
 			),
 			"sendmail": sendmail,
 		}.items():
@@ -3862,6 +3870,7 @@ class ApplicantTests(OfflineTest):
 			frappe=D(template_frappe(), utils=D(formatdate=lambda *args: "2027-02-01", today=lambda: "2027-02-01", format_datetime=lambda *args, **kwargs: "01-Feb-2027 12:00")),
 			instagram_link=lambda value: value or "",
 			website_link=lambda value: value or "",
+			consignor_branding=lambda: ensure_seeded(self),
 			etsy_link=lambda value: value or "",
 			facebook_link=lambda value: value or "",
 			tiktok_link=lambda value: value or "",
@@ -3920,6 +3929,7 @@ class ApplicantTests(OfflineTest):
 			frappe=D(template_frappe(), utils=D(formatdate=lambda *args: "2027-02-01", today=lambda: "2027-02-01", format_datetime=lambda *args, **kwargs: "01-Feb-2027 12:00")),
 			instagram_link=lambda value: value or "",
 			website_link=lambda value: value or "",
+			consignor_branding=lambda: ensure_seeded(self),
 			etsy_link=lambda value: value or "",
 			facebook_link=lambda value: value or "",
 			tiktok_link=lambda value: value or "",
@@ -4407,7 +4417,8 @@ class ApplicantTests(OfflineTest):
 		)
 		self.assertEqual(contract["name"], "Consignor Applicant Contract")
 		self.assertEqual(contract["standard"], "Yes")
-		self.assertIn("/assets/retail_consignor_management/images/crafted_logo_full_300.png", contract["html"])
+		self.assertIn("cb.print_logo", contract["html"])
+		self.assertNotIn("crafted_logo_full_300.png", contract["html"])
 		self.assertIn("contract-letterhead", contract["html"])
 		self.assertIn("page-break-inside: avoid", contract["html"])
 		# YYYY is the year of the week: the last days of December would show the next year.
@@ -4420,6 +4431,7 @@ class ApplicantTests(OfflineTest):
 		doc = D({name: "" for name in fields})
 		doc.update(consignor_rate=50, payment_method="e-transfer", gst="no")
 		links = {
+			"consignor_branding": lambda: ensure_seeded(self),
 			"instagram_link": lambda value: value or "",
 			"website_link": lambda value: value or "",
 			"etsy_link": lambda value: value or "",
@@ -4431,6 +4443,7 @@ class ApplicantTests(OfflineTest):
 		self.assertIn('class="contract-logo"', rendered)
 		self.assertIn("crafted_logo_full_300.png", rendered)
 		linked = Environment().from_string(contract["html"]).render(
+			consignor_branding=lambda: ensure_seeded(self),
 			doc=D({**{name: "" for name in fields}, "instagram": "crafted.shop", "website": "craftedgoods.ca", "consignor_rate": 50, "payment_method": "e-transfer", "gst": "no"}),
 			frappe=template_frappe(),
 			instagram_link=lambda value: '<a href="https://instagram.com/crafted.shop">@crafted.shop</a>' if value else "",
@@ -4803,6 +4816,7 @@ class ContractSigningTests(OfflineTest):
 				frappe=template_frappe(),
 				instagram_link=lambda value: value or "",
 				website_link=lambda value: value or "",
+				consignor_branding=lambda: ensure_seeded(self),
 				etsy_link=lambda value: value or "",
 				facebook_link=lambda value: value or "",
 				tiktok_link=lambda value: value or "",
@@ -4827,6 +4841,7 @@ class ContractSigningTests(OfflineTest):
 		tf = template_frappe()
 		tf.utils.format_datetime = lambda value, fmt=None: "01-Feb-2027 12:00"
 		links = {
+			"consignor_branding": lambda: ensure_seeded(self),
 			"instagram_link": lambda value: value or "",
 			"website_link": lambda value: value or "",
 			"etsy_link": lambda value: value or "",

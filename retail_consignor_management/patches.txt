@@ -31,3 +31,4 @@ retail_consignor_management.patches.recompute_csr_gst
 retail_consignor_management.patches.dropoff_review_statuses
 retail_consignor_management.patches.product_photos
 retail_consignor_management.patches.retry_stuck_consignor_conversions
+retail_consignor_management.patches.seed_branding

@@ -45,12 +45,22 @@ TOKEN_RE = re.compile(r"^[0-9a-f]{%d}$" % TOKEN_LENGTH)
 SIGNED_STATUSES = ("Contract Signed", "Consignor Created")
 
 MESSAGES = {
-	"invalid": "This signing link is not valid. Please use the link in the latest contract email, or contact CRAFTED for a new one.",
-	"expired": "This signing link has expired. Please contact CRAFTED and ask for a new contract link.",
+	"invalid": "This signing link is not valid. Please use the link in the latest contract email, or contact {wordmark} for a new one.",
+	"expired": "This signing link has expired. Please contact {wordmark} and ask for a new contract link.",
 	"signed": "This contract has already been signed. Thank you!",
-	"unavailable": "This contract is no longer open for signing. Please contact CRAFTED if you have questions.",
-	"declined": "You declined this contract. Please contact Crafted Goods if you have questions.",
+	"unavailable": "This contract is no longer open for signing. Please contact {wordmark} if you have questions.",
+	"declined": "You declined this contract. Please contact {brand} if you have questions.",
 }
+
+
+def branded(message):
+	"""Translate a signing message and insert this site's brand."""
+	from retail_consignor_management.branding import brand_names
+
+	if "{wordmark}" not in message and "{brand}" not in message:
+		return _(message)
+	name, short = brand_names()
+	return _(message).format(wordmark=short.upper() or "us", brand=name or "us")
 
 
 class SigningLinkError(frappe.ValidationError):
@@ -178,10 +188,10 @@ def page_state(token):
 	"""What the public signing page should show for this token."""
 	doc = find_by_token(token)
 	if not doc:
-		return {"state": "invalid", "message": _(MESSAGES["invalid"])}
+		return {"state": "invalid", "message": branded(MESSAGES["invalid"])}
 	state = link_state(doc)
 	if state != "ok":
-		return {"state": state, "message": _(MESSAGES[state])}
+		return {"state": state, "message": branded(MESSAGES[state])}
 	try:
 		contract_html = render_contract_html(doc)
 	except Exception:
@@ -193,7 +203,7 @@ def page_state(token):
 		)
 		return {
 			"state": "unavailable",
-			"message": _("The contract could not be displayed. Please contact CRAFTED."),
+			"message": branded("The contract could not be displayed. Please contact {wordmark}."),
 		}
 	return {
 		"state": "ok",
@@ -268,15 +278,15 @@ def sign_contract(token=None, signed_name=None, signature=None, agreed=None):
 	"""Record an electronic signature and create the Consignor. Idempotent."""
 	doc = find_by_token(token, for_update=True)
 	if not doc:
-		return {"ok": False, "state": "invalid", "message": _(MESSAGES["invalid"])}
+		return {"ok": False, "state": "invalid", "message": branded(MESSAGES["invalid"])}
 	lock_applicant(doc.name)
 	doc.reload()
 
 	state = link_state(doc)
 	if state == "signed":
-		return {"ok": True, "state": "signed", "already_signed": True, "message": _(MESSAGES["signed"])}
+		return {"ok": True, "state": "signed", "already_signed": True, "message": branded(MESSAGES["signed"])}
 	if state != "ok":
-		return {"ok": False, "state": state, "message": _(MESSAGES[state])}
+		return {"ok": False, "state": state, "message": branded(MESSAGES[state])}
 
 	signed_name = " ".join((signed_name or "").split())
 	if not signed_name or len(signed_name) > 140:
@@ -286,7 +296,7 @@ def sign_contract(token=None, signed_name=None, signature=None, agreed=None):
 	signature = validate_signature_image(signature)
 
 	if not frappe.db.exists("Print Format", CONTRACT_PRINT_FORMAT):
-		frappe.throw(_("The contract could not be signed right now. Please contact CRAFTED."), SigningLinkError)
+		frappe.throw(branded("The contract could not be signed right now. Please contact {wordmark}."), SigningLinkError)
 
 	signed_on = now_datetime()
 	doc.contract_signature = signature
@@ -308,7 +318,7 @@ def sign_contract(token=None, signed_name=None, signature=None, agreed=None):
 			reference_name=doc.name,
 		)
 		frappe.throw(
-			_("The signed contract could not be created. Nothing was signed. Please try again or contact CRAFTED."),
+			branded("The signed contract could not be created. Nothing was signed. Please try again or contact {wordmark}."),
 			SigningLinkError,
 		)
 
@@ -328,12 +338,12 @@ def sign_contract(token=None, signed_name=None, signature=None, agreed=None):
 	if not doc.get("contract_signed_on"):
 		# Never thank someone for a signature that wasn't saved. This undoes the whole request.
 		frappe.throw(
-			_("The signed contract could not be saved. Nothing was signed. Please try again or contact CRAFTED."),
+			branded("The signed contract could not be saved. Nothing was signed. Please try again or contact {wordmark}."),
 			SigningLinkError,
 		)
 	if doc.application_status not in SIGNED_STATUSES:
 		frappe.throw(
-			_("The signed contract could not be saved. Nothing was signed. Please try again or contact CRAFTED."),
+			branded("The signed contract could not be saved. Nothing was signed. Please try again or contact {wordmark}."),
 			SigningLinkError,
 		)
 
@@ -359,14 +369,14 @@ def decline_contract(token=None, confirmed=None):
 	"""Applicant declines the contract from the same private signing link."""
 	doc = find_by_token(token, for_update=True)
 	if not doc:
-		return {"ok": False, "state": "invalid", "message": _(MESSAGES["invalid"])}
+		return {"ok": False, "state": "invalid", "message": branded(MESSAGES["invalid"])}
 	lock_applicant(doc.name)
 	doc.reload()
 	state = link_state(doc)
 	if state == "declined":
-		return {"ok": True, "state": "declined", "message": _(MESSAGES["declined"])}
+		return {"ok": True, "state": "declined", "message": branded(MESSAGES["declined"])}
 	if state != "ok":
-		return {"ok": False, "state": state, "message": _(MESSAGES[state])}
+		return {"ok": False, "state": state, "message": branded(MESSAGES[state])}
 	if str(confirmed).strip().lower() not in ("1", "true", "yes", "on"):
 		frappe.throw(_("Please confirm that you want to decline this contract."), SigningLinkError)
 
@@ -379,11 +389,11 @@ def decline_contract(token=None, confirmed=None):
 	doc.reload()
 	if doc.application_status != "Declined Terms":
 		frappe.throw(
-			_("The decline could not be saved. Please try again or contact Crafted Goods."),
+			branded("The decline could not be saved. Please try again or contact {brand}."),
 			SigningLinkError,
 		)
 	notify_staff_of_decline(doc)
-	return {"ok": True, "state": "declined", "message": _(MESSAGES["declined"])}
+	return {"ok": True, "state": "declined", "message": branded(MESSAGES["declined"])}
 
 
 def notify_staff_of_decline(doc):
@@ -434,14 +444,23 @@ def send_signed_confirmations(doc, pdf, fname):
 	desk_link = public_url("/app/consignor-applicant/" + quote(str(doc.name), safe=""))
 	signed_on = frappe.utils.format_datetime(doc.contract_signed_on) if hasattr(frappe.utils, "format_datetime") else str(doc.contract_signed_on)
 	try:
+		from retail_consignor_management.branding import brand_names
+
+		brand, short = brand_names()
+		subject = _("Your signed {0} consignment contract").format(brand) if brand else _("Your signed consignment contract")
+		if brand:
+			thanks = _("Thank you for signing your consignment contract with {0}.").format(escape_html(brand))
+		else:
+			thanks = _("Thank you for signing your consignment contract.")
+		signature = "<br>" + escape_html(f"{short} Team") if short else ""
 		queued = frappe.sendmail(
 			recipients=[doc.email_id],
-			subject=_("Your signed Crafted Goods consignment contract"),
+			subject=subject,
 			message=_(
-				"<p>Hello {0},</p><p>Thank you for signing your consignment contract with Crafted Goods. "
+				"<p>Hello {0},</p><p>{1} "
 				"A copy of the signed contract is attached for your records.</p>"
-				"<p>Kind regards,<br>Crafted Team</p>"
-			).format(escape_html(doc.first_name or "")),
+				"<p>Kind regards,{2}</p>"
+			).format(escape_html(doc.first_name or ""), thanks, signature),
 			attachments=[{"fname": fname, "fcontent": pdf}],
 			reference_doctype=DOCTYPE,
 			reference_name=doc.name,

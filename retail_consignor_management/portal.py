@@ -923,17 +923,31 @@ def update_website_context(context):
 		path = ""
 	if not (path == "/consignor" or path.startswith("/consignor/") or path.startswith("/consignor-") or path.startswith("/consignor_")):
 		return
-	context["brand_html"] = "Crafted Goods"
+	from markupsafe import escape
+	from retail_consignor_management.branding import brand_names
+
+	site_brand, short_brand = brand_names()
+	context["brand_html"] = escape(site_brand)
+	try:
+		staff_filter = is_staff() and get_show_terminated()
+	except Exception:
+		staff_filter = False
+	if staff_filter:
+		from markupsafe import Markup
+
+		previous = context.get("head_include") or ""
+		context["head_include"] = Markup(str(previous) + '<meta name="consignor-show-terminated" content="1">')
 	user = frappe.session.user
 	if user and user != "Guest" and not is_staff() and set(frappe.get_roles(user)).intersection(("Consignor", "Consignor User")):
 		from markupsafe import Markup
 
 		# Frappe renders the banner at the top of every website page, including pages
 		# without the shared menu. Keep any existing site banner below this title.
+		label = (short_brand.upper() + " CONSIGNOR PORTAL") if short_brand else "CONSIGNOR PORTAL"
 		title = Markup(
 			'<header class="cx-portal-header"><a href="/consignor/home" class="cx-portal-title">'
-			"CRAFTED CONSIGNOR PORTAL</a></header>"
-		)
+			"{0}</a></header>"
+		).format(label)
 		existing = context.get("banner_html") or ""
 		context["banner_html"] = title + Markup(existing)
 		classes = context.get("body_class") or ""

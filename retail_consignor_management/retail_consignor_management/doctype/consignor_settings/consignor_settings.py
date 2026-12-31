@@ -86,6 +86,25 @@ class ConsignorSettings(Document):
 			validate_accounts(self, company)
 
 	def on_update(self):
+		branding_fields = (
+			"site_brand_name", "brand_short_name", "brand_website_url", "store_locations_heading",
+			"company", "legal_entity_name",
+		)
+		before = self.get_doc_before_save()
+		changed = any(self.has_value_changed(name) for name in branding_fields)
+		if before:
+			def location_values(doc):
+				return [
+					(row.get("location_name"), row.get("location_code"), row.get("address"),
+					 row.get("location_address"), row.get("footer_order"))
+					for row in (doc.get("store_locations") or [])
+				]
+			changed = changed or location_values(before) != location_values(self)
+		if changed:
+			from retail_consignor_management.welcome import brand_email_footer, brand_website_name
+
+			brand_website_name()
+			brand_email_footer()
 		if self.charge_rent and self.has_value_changed("charge_rent"):
 			from retail_consignor_management.rent import start_charging
 

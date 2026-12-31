@@ -323,6 +323,9 @@ class DropoffFlowTests(OfflineTest):
 class PortalLayoutTests(OfflineTest):
 	def setUp(self):
 		super().setUp()
+		from branding_helpers import ensure_seeded
+
+		ensure_seeded(self)
 		self.portal = importlib.import_module("retail_consignor_management.portal")
 		self.s.add("Store Consignor", name="C1", portal_user="c@example.com", first_name="Carolina", brand_name="Alijuna")
 		self.f.session.user = "c@example.com"

@@ -276,7 +276,7 @@ def validate_rent_settings(settings):
 
 
 def get_line_label(line):
-	"""How a line of a charge reads on the portal, such as: Shelf, CFM West."""
+	"""How a line of a charge reads on the portal, such as: Shelf, Main Street."""
 	return ", ".join(part for part in (line.description, get_label(line.outlet) if line.outlet else None) if part)
 
 

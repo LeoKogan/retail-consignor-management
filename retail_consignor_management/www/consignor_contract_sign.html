@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="{{ consignor_asset('css/consignor_contract_sign.css') }}">
 
 <div class="cs-wrap">
-  <div class="cs-brand">CRAFTED</div>
+  {% set cb = consignor_branding() %}{% if cb.wordmark %}<div class="cs-brand">{{ cb.wordmark | e }}</div>{% endif %}
   <h1>Sign your consignment contract</h1>
 
   {% if state != "ok" %}
@@ -135,7 +135,7 @@
       }
     } catch (e) {}
     if (data && data.exc_type === "RateLimitExceededError") return "Too many attempts. Please wait a minute and try again.";
-    return "The contract could not be signed. Please try again or contact CRAFTED.";
+    return {{ ("The contract could not be signed. Please try again or contact " ~ (consignor_branding().wordmark or "us") ~ ".") | tojson }};
   }
 
   var form = document.getElementById("cs-form");
@@ -193,7 +193,7 @@
 
   document.getElementById("cs-decline").addEventListener("click", function () {
     error.textContent = "";
-    if (!window.confirm("Decline this contract? Crafted Goods will be told, and this signing link will stop working.")) {
+    if (!window.confirm({{ ("Decline this contract? " ~ ((consignor_branding().name ~ " will be told") if consignor_branding().name else "Our team will be told") ~ ", and this signing link will stop working.") | tojson }})) {
       return;
     }
     var headers = { "Content-Type": "application/json", "Accept": "application/json" };

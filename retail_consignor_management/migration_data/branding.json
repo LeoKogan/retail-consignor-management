@@ -1,0 +1,31 @@
+{
+ "_comment": "Migration seed data. Only the upgrade patch reads this file, to preserve the previous branding of existing sites. New sites stay blank.",
+ "settings": {
+  "legal_entity_name": "2624691 ALBERTA LTD.",
+  "site_brand_name": "Crafted Goods",
+  "brand_short_name": "Crafted",
+  "brand_tagline": "Thank you for supporting local makers.",
+  "brand_website_url": "https://www.craftedgoods.ca",
+  "brand_instagram": "crafted.shop",
+  "brand_logo": "/assets/retail_consignor_management/images/crafted_logo_full.svg",
+  "brand_print_logo": "/assets/retail_consignor_management/images/crafted_logo_full_300.png",
+  "store_locations_heading": "Calgary Farmers' Market"
+ },
+ "store_locations": [
+  {
+   "location_name": "South",
+   "location_code": "CFMS",
+   "street": "510 77 Ave SE",
+   "location_address": "510 77 Ave SE, Calgary AB T2H 1C3",
+   "footer_order": 2
+  },
+  {
+   "location_name": "West",
+   "location_code": "CFMW",
+   "street": "25 Greenbriar Dr NW",
+   "location_address": "25 Greenbriar Dr NW, Calgary AB T3B 5X4",
+   "footer_order": 1
+  }
+ ],
+ "previous_email_footer": "Crafted Goods · Calgary Farmers' Market West and South · craftedgoods.ca"
+}

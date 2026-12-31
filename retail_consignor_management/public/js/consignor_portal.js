@@ -51,27 +51,38 @@ function addApplyToConsignLink(path) {
   box.appendChild(wrap);
 }
 
-// Consignor website portals use the Crafted Goods name and logo.
+// Consignor website portals use the name and logo configured for this site.
 (function () {
   try {
     var path = location.pathname || "";
     if (!(path.indexOf("/consignor") === 0)) return;
+    var data = document.getElementById("consignor-branding");
+    var siteBrand = data ? JSON.parse(data.textContent || "{}") : {};
     document.querySelectorAll(".web-footer, .footer-powered, .powered-by").forEach(function (el) {
       el.style.display = "none";
     });
-    if (!document.querySelector(".cx-crafted-footer")) {
+    if (siteBrand.footer && !document.querySelector(".cx-crafted-footer")) {
       var footer = document.createElement("div");
       footer.className = "cx-crafted-footer";
-      footer.textContent = "Crafted Goods · Calgary Farmers' Market West and South · craftedgoods.ca";
+      footer.textContent = siteBrand.footer;
       document.body.appendChild(footer);
     }
     var brand = document.querySelector(".navbar-brand");
-    if (!brand) return;
+    if (!brand || (!siteBrand.logo && !siteBrand.name)) return;
     var text = (brand.textContent || "").trim();
     if (!text || /^(frappe|erpnext|label\s*creator|consignor portal)$/i.test(text) || !brand.querySelector("img")) {
       brand.setAttribute("href", "/consignor/home");
-      brand.setAttribute("aria-label", "Crafted Goods");
-      brand.innerHTML = '<img class="cx-brand-logo" src="/assets/retail_consignor_management/images/crafted_logo_full.svg" alt="Crafted Goods">';
+      if (siteBrand.name) brand.setAttribute("aria-label", siteBrand.name);
+      if (siteBrand.logo) {
+        var image = document.createElement("img");
+        image.className = "cx-brand-logo";
+        image.setAttribute("src", siteBrand.logo);
+        image.setAttribute("alt", siteBrand.name || "");
+        brand.textContent = "";
+        brand.appendChild(image);
+      } else {
+        brand.textContent = siteBrand.name;
+      }
     }
   } catch (e) {}
 })();
@@ -255,6 +266,7 @@ function addApplyToConsignLink(path) {
     });
   });
 })();
+
 // Keep the staff "Show terminated" choice when moving between Consignor portal pages.
 (function () {
   function enabled() {

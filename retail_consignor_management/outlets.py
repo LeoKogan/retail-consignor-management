@@ -22,7 +22,7 @@ from retail_consignor_management.stock import create_ledger_entry
 
 
 def get_label(warehouse):
-	"""CFM West, for the warehouse CFM West - CGS."""
+	"""Main Street, for the warehouse Main Street - ABC."""
 	return (frappe.db.get_value("Warehouse", warehouse, "warehouse_name", cache=True) if warehouse else None) or warehouse or ""
 
 
@@ -168,7 +168,7 @@ def add_holdings(rows):
 
 
 def describe(held, total):
-	"""Lines such as {"label": "CFM West", "qty": 4}, with what no outlet has yet at the end."""
+	"""Lines such as {"label": "Main Street", "qty": 4}, with what no outlet has yet at the end."""
 	if not posting_enabled():
 		return []
 	lines = sorted(({"label": get_label(wh), "qty": qty} for wh, qty in held.items()), key=lambda line: line["label"])

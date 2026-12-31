@@ -16,8 +16,7 @@
    "fieldname": "legal_entity_name",
    "label": "Legal Entity Name",
    "fieldtype": "Data",
-   "default": "2624691 ALBERTA LTD.",
-   "description": "Shown on the consignment contract as this name operating as Crafted Goods."
+   "description": "Shown on the consignment contract. Leave empty to use the Company name."
   },
   {
    "fieldname": "enable_stock_posting",
@@ -396,6 +395,91 @@
    "fieldtype": "Check",
    "label": "SKU Format and Prefix Warning",
    "default": "1"
+  },
+  {
+   "fieldname": "branding_section",
+   "label": "Branding",
+   "fieldtype": "Section Break",
+   "description": "Used in emails, printed documents and website pages. Empty elements are left out. Phone and email come from the Company."
+  },
+  {
+   "fieldname": "site_brand_name",
+   "label": "Brand Name",
+   "fieldtype": "Data",
+   "description": "Leave empty to use the app name in Website Settings."
+  },
+  {
+   "fieldname": "brand_short_name",
+   "label": "Short Brand Name",
+   "fieldtype": "Data",
+   "description": "Used for the wordmark (in capitals) and email signatures. Leave empty to use the Brand Name."
+  },
+  {
+   "fieldname": "brand_tagline",
+   "label": "Tagline",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "brand_logo",
+   "label": "Logo",
+   "fieldtype": "Attach Image",
+   "description": "Leave empty to use the Company logo or Website Settings."
+  },
+  {
+   "fieldname": "brand_print_logo",
+   "label": "Print Logo",
+   "fieldtype": "Attach Image",
+   "description": "PNG recommended for printed documents. Leave empty to use the Logo."
+  },
+  {
+   "fieldname": "branding_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "brand_website_url",
+   "label": "Website URL",
+   "fieldtype": "Data",
+   "description": "Leave empty to use the Company website.",
+   "options": "URL"
+  },
+  {
+   "fieldname": "brand_instagram",
+   "label": "Instagram Handle",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "public_portal_url",
+   "label": "Public Portal URL",
+   "fieldtype": "Data",
+   "description": "Public address used in emailed links. Leave empty to use the site's configured host name.",
+   "options": "URL"
+  },
+  {
+   "fieldname": "store_locations_heading",
+   "label": "Store Locations Heading",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "store_locations",
+   "label": "Store Locations",
+   "fieldtype": "Table",
+   "description": "Leave empty to use the Address records linked to the Company.",
+   "options": "Consignor Store Location"
+  },
+  {
+   "fieldname": "brand_last_footer",
+   "label": "Last Generated Email Footer",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "brand_last_website_name",
+   "label": "Last Applied Website Name",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
@@ -488,8 +572,22 @@
   "consignor_check_rate",
   "consignor_check_brand",
   "consignor_check_disabled",
-  "consignor_check_sku"
+  "consignor_check_sku",
+  "branding_section",
+  "site_brand_name",
+  "brand_short_name",
+  "brand_tagline",
+  "brand_logo",
+  "brand_print_logo",
+  "branding_column",
+  "brand_website_url",
+  "brand_instagram",
+  "public_portal_url",
+  "store_locations_heading",
+  "store_locations",
+  "brand_last_footer",
+  "brand_last_website_name"
  ],
- "modified": "2026-12-30 10:00:00.000000",
+ "modified": "2026-12-31 10:45:00.000000",
  "icon": "fa fa-cog"
 }

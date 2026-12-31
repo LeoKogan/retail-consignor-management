@@ -34,11 +34,13 @@ retail_inventory_count_handlers = ["retail_consignor_management.inventory_count"
 
 update_website_context = [
 	"retail_consignor_management.portal.update_website_context",
+	"retail_consignor_management.branding.update_website_context",
 	"retail_consignor_management.assets.update_website_context",
 ]
 jinja = {
 	"methods": [
 		"retail_consignor_management.assets.consignor_asset",
+		"retail_consignor_management.branding.consignor_branding",
 		"retail_consignor_management.applicant_links.instagram_link",
 		"retail_consignor_management.applicant_links.website_link",
 		"retail_consignor_management.applicant_links.etsy_link",
