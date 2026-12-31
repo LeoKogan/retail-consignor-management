@@ -22,9 +22,9 @@ def _cache_key():
 def list_store_consignors(include_status=False):
 	if not is_staff():
 		return []
-	fields = ["name", "brand_name", "prefix", "email_id"]
-	if include_status:
-		fields += ["consignor_status", "contract_status"]
+	from retail_consignor_management.statuses import effective_status, get_status_colours
+
+	fields = ["name", "brand_name", "prefix", "email_id", "consignor_status", "contract_status"]
 	rows = frappe.get_all(
 		"Store Consignor",
 		fields=fields,
@@ -33,11 +33,22 @@ def list_store_consignors(include_status=False):
 		# cannot take the place of consignors that are still active.
 		limit_page_length=0 if include_status else 500,
 	)
+	# Look up all colours together, rather than querying for each consignor.
+	colours = get_status_colours() if rows else {}
 	for row in rows:
 		row["consignor_name"] = row.get("brand_name") or row.name
 		row["consignor_code"] = row.get("prefix")
 		row["email"] = row.get("email_id")
 		row["link_code"] = get_link_code(row.name, row.prefix)
+		status = effective_status(row)
+		row["picker_status"] = status
+		row["picker_colour"] = colours.get(status, "") if status else ""
+	# Case-insensitive order by displayed name, including a leading "The".
+	rows.sort(key=lambda row: (
+		str(row["consignor_name"] or row.name).casefold(),
+		str(row.get("consignor_code") or "").casefold(),
+		str(row.name),
+	))
 	return rows
 
 
