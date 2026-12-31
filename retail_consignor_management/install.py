@@ -98,17 +98,6 @@ def after_sync():
 
 	brand_website_name()
 	brand_email_footer()
-	if not frappe.db.get_single_value("Consignor Settings", "legal_entity_name"):
-		frappe.db.set_single_value(
-			"Consignor Settings", "legal_entity_name", "2624691 ALBERTA LTD.", update_modified=False
-		)
-	if not (frappe.db.get_single_value("Consignor Settings", "applicant_notification_email") or "").strip():
-		frappe.db.set_single_value(
-			"Consignor Settings",
-			"applicant_notification_email",
-			"shop@craftedgoods.ca",
-			update_modified=False,
-		)
 	sync_sidebar()
 
 

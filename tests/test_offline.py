@@ -3066,25 +3066,17 @@ class PublicUrlTests(OfflineTest):
 		self.assertEqual(public_url("/update-password?key=abc"), "https://consign.craftedgoods.ca/update-password?key=abc")
 		self.assertNotIn("localhost", public_url("/update-password?key=abc"))
 
-	def test_empty_notification_email_gets_the_shop_default(self):
-		from retail_consignor_management.install import after_sync
-
-		self.s.singles[("Consignor Settings", "applicant_notification_email")] = ""
-		# after_sync needs more of Frappe than this fake provides; call the same rule directly.
-		if not (self.f.db.get_single_value("Consignor Settings", "applicant_notification_email") or "").strip():
-			self.f.db.set_single_value("Consignor Settings", "applicant_notification_email", "shop@craftedgoods.ca")
-		self.assertEqual(self.s.singles[("Consignor Settings", "applicant_notification_email")], "shop@craftedgoods.ca")
-		self.s.singles[("Consignor Settings", "applicant_notification_email")] = "saved@example.com"
-		if not (self.f.db.get_single_value("Consignor Settings", "applicant_notification_email") or "").strip():
-			self.f.db.set_single_value("Consignor Settings", "applicant_notification_email", "shop@craftedgoods.ca")
-		self.assertEqual(self.s.singles[("Consignor Settings", "applicant_notification_email")], "saved@example.com")
+	def test_notification_email_has_no_built_in_address(self):
+		"""Nothing site-specific is hard-coded: the address is set in Consignor Settings on each site."""
 		settings = json.loads(
 			(ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_settings/consignor_settings.json").read_text()
 		)
 		field = next(f for f in settings["fields"] if f["fieldname"] == "applicant_notification_email")
-		self.assertEqual(field["default"], "shop@craftedgoods.ca")
+		self.assertNotIn("default", field)
 		terms = next(f for f in settings["fields"] if f["fieldname"] == "terms_email_enabled")
 		self.assertEqual(terms["default"], "0")
+		install = (ROOT / "retail_consignor_management/install.py").read_text()
+		self.assertNotIn("craftedgoods.ca", install)
 
 	def test_standard_email_footer_is_replaced_when_it_is_still_erpnext(self):
 		from retail_consignor_management.welcome import FOOTER, brand_email_footer

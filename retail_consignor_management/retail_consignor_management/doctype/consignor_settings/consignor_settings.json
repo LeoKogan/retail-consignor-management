@@ -302,7 +302,6 @@
    "label": "Applicant Notification Email",
    "fieldtype": "Data",
    "options": "Email",
-   "default": "shop@craftedgoods.ca",
    "description": "New-application notices go here. Separate multiple addresses with commas. If this is cleared, notices go to enabled users with the Consignor Manager role, or Store Manager if none have that role."
   },
   {
