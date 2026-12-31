@@ -255,3 +255,93 @@ function addApplyToConsignLink(path) {
     });
   });
 })();
+// Keep the staff "Show terminated" choice when moving between Consignor portal pages.
+(function () {
+  function enabled() {
+    var box = document.getElementById("show-terminated");
+    if (box) return !!box.checked;
+    var params = new URLSearchParams(window.location.search || "");
+    if (params.has("show_terminated")) return params.get("show_terminated") === "1";
+    return !!document.querySelector('meta[name="consignor-show-terminated"][content="1"]');
+  }
+
+  function portalUrl(value) {
+    if (!value) return null;
+    try {
+      var url = new URL(value, window.location.href);
+      if (url.origin !== window.location.origin) return null;
+      if (!/^\/consignor(?:$|[\/_-])/.test(url.pathname)) return null;
+      if (/^\/consignor-(applicant|contract-sign)/.test(url.pathname)) return null;
+      return url;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function updateLink(link) {
+    if (!link || link.hasAttribute("download")) return;
+    var href = link.getAttribute("href");
+    if (!href || href.charAt(0) === "#") return;
+    var url = portalUrl(href);
+    if (!url) return;
+    if (enabled()) {
+      url.searchParams.set("show_terminated", "1");
+    } else if (url.searchParams.has("show_terminated")) {
+      url.searchParams.set("show_terminated", "0");
+    } else {
+      return;
+    }
+    link.setAttribute("href", url.pathname + url.search + url.hash);
+  }
+
+  function updateAll() {
+    document.querySelectorAll("a[href]").forEach(updateLink);
+  }
+
+  ["click", "auxclick", "contextmenu"].forEach(function (name) {
+    document.addEventListener(name, function (event) {
+      var target = event.target;
+      var link = target && target.closest ? target.closest("a[href]") : null;
+      if (link) updateLink(link);
+    }, true);
+  });
+
+  function updateForm(form) {
+    if (!form || String(form.getAttribute("method") || form.method || "get").toLowerCase() !== "get") return;
+    if (form.classList.contains("cx-picker")) return;
+    var action = form.getAttribute("action");
+    if (action && !portalUrl(action)) return;
+    if (!action && !portalUrl(window.location.href)) return;
+    var hidden = form.querySelector('input[type="hidden"][name="show_terminated"]');
+    if (enabled()) {
+      if (!hidden) {
+        hidden = document.createElement("input");
+        hidden.type = "hidden";
+        hidden.name = "show_terminated";
+        form.appendChild(hidden);
+      }
+      hidden.value = "1";
+    } else if (hidden) {
+      hidden.parentNode.removeChild(hidden);
+    }
+  }
+
+  document.addEventListener("submit", function (event) { updateForm(event.target); }, true);
+
+  // Many filter controls call form.submit(), which does not fire a submit event.
+  var originalSubmit = window.HTMLFormElement && window.HTMLFormElement.prototype.submit;
+  if (originalSubmit) {
+    window.HTMLFormElement.prototype.submit = function () {
+      try { updateForm(this); } catch (e) {}
+      return originalSubmit.apply(this, arguments);
+    };
+  }
+
+  document.addEventListener("change", function (event) {
+    if (event.target && event.target.id === "show-terminated") updateAll();
+  }, true);
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", updateAll);
+  else updateAll();
+  window.addEventListener("pageshow", updateAll);
+})();

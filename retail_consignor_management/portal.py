@@ -91,6 +91,21 @@ def get_portal_rights():
 	}
 
 
+def get_show_terminated(remember=False):
+	"""Staff choice to show terminated consignors, carried between portal pages."""
+	if not is_staff():
+		return False
+	form = getattr(frappe, "form_dict", None) or {}
+	key = "consignor_portal_show_terminated:" + (frappe.session.user or "")
+	value = form.get("show_terminated")
+	if value is not None or form.get("picker_filter"):
+		show = str(value or "") == "1"
+		if remember:
+			frappe.cache().set_value(key, "1" if show else "0", expires_in_sec=60 * 60 * 24 * 30)
+		return show
+	return str(frappe.cache().get_value(key) or "") == "1"
+
+
 def apply_portal_context(context, consignor):
 	context.no_cache = 1
 	context.retail_menu_page = True  # the menu, from Retail Store
@@ -107,7 +122,19 @@ def apply_portal_context(context, consignor):
 	context.portal_role = (
 		"manager" if is_manager() else ("associate" if is_associate() else "consignor")
 	)
-	context.consignor_list = list_store_consignors() if is_staff() else []
+	context.consignor_list = []
+	if is_staff():
+		# Every page with the consignor picker gets the same status colours and the
+		# "Show terminated" checkbox. Terminated consignors stay hidden unless it is ticked,
+		# except the one currently open.
+		from retail_consignor_management.statuses import effective_status
+
+		context.status_filter_enabled = True
+		context.show_terminated = get_show_terminated(remember=True)
+		for row in list_store_consignors(include_status=True):
+			row["is_terminated"] = effective_status(row) == "Terminated"
+			if not row["is_terminated"] or context.show_terminated or row.name == consignor:
+				context.consignor_list.append(row)
 	context.has_pending_returns = has_pending_returns(consignor) if consignor else False
 	context.update(get_portal_rights())
 
