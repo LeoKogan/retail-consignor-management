@@ -43,6 +43,7 @@ class StoreConsignor(Document):
 		if not 0 <= flt(self.store_credit_percent) <= 100:
 			frappe.throw(_("Take as Store Credit (%) must be between 0 and 100."))
 		check_manager_fields(self)
+		self.validate_prefix()
 		validate_document(self)
 		set_balance_field(self)
 		validate_locations(self)
@@ -58,6 +59,18 @@ class StoreConsignor(Document):
 				frappe.throw(
 					_("Portal user {0} is already linked to {1}").format(self.portal_user, other)
 				)
+
+	def validate_prefix(self):
+		from retail_consignor_management.consignor_prefix import prefix_owner, validate_prefix_format
+
+		if not (self.prefix or "").strip():
+			return
+		self.prefix = validate_prefix_format(self.prefix)
+		owner = prefix_owner(self.prefix, ignore_consignor=self.name)
+		if owner and owner[0] == "Store Consignor":
+			frappe.throw(
+				_("Consignor Prefix {0} is already used by {1} {2}.").format(self.prefix, owner[0], owner[1])
+			)
 
 	def on_update(self):
 		after_consignor_saved(self)

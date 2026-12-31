@@ -10,6 +10,7 @@ frappe.ui.form.on("Consignor Applicant", {
         show_social_links(frm);
         show_terms_button(frm);
         show_contract_signing(frm);
+        show_conversion_retry(frm);
     }
 });
 
@@ -120,6 +121,27 @@ function show_terms_button(frm) {
 
 function is_consignor_manager() {
     return frappe.session.user === "Administrator" || frappe.user.has_role(["System Manager", "Consignor Manager"]);
+}
+
+function show_conversion_retry(frm) {
+    if (frm.is_new() || !is_consignor_manager()) {
+        return;
+    }
+    const signed = (frm.doc.signed_contract || "").trim();
+    const stuck = ["Contract Sent", "Contract Signed"].includes(frm.doc.application_status);
+    if (!signed || !stuck || frm.doc.consignor_id) {
+        return;
+    }
+    frm.add_custom_button(__("Retry consignor conversion"), function() {
+        frappe.call({
+            method: "retail_consignor_management.retail_consignor_management.doctype.consignor_applicant.consignor_applicant.retry_consignor_conversion",
+            args: { applicant: frm.doc.name },
+            freeze: true,
+            callback: function() {
+                frm.reload_doc();
+            },
+        });
+    }, __("Contract"));
 }
 
 function show_contract_signing(frm) {

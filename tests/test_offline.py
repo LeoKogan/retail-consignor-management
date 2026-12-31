@@ -3792,6 +3792,7 @@ class ApplicantTests(OfflineTest):
 		doc.get_signed_contract_file = lambda: cls.get_signed_contract_file(doc)
 		doc.copy_signed_contract = lambda file, consignor: cls.copy_signed_contract(doc, file, consignor)
 		doc.create_consignor = lambda: cls.create_consignor(doc)
+		doc.create_consignor_keeping_signature = lambda: cls.create_consignor_keeping_signature(doc)
 		doc.send_contract_email = lambda: cls.send_contract_email(doc)
 		cls.validate(doc)
 		cls.on_update(doc)
@@ -3845,6 +3846,49 @@ class ApplicantTests(OfflineTest):
 		self.assertIn("p{color:red;background:url(data:image/png;base64,AA)}", html)
 		self.assertIn("<b>Contract</b>", html)
 		self.assertNotIn("/assets/", html)
+
+	def test_rendered_contract_html_has_no_site_http_asset_urls(self):
+		from jinja2 import Environment
+		from retail_consignor_management.print_assets import site_asset_http_urls
+
+		contract = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/print_format/consignor_applicant_contract/consignor_applicant_contract.json").read_text()
+		)
+		body = Environment().from_string(contract["html"]).render(
+			doc=D(first_name="Test", last_name="Artist", brand_name="Test Brand", email_id="artist@example.com",
+			      phone_number="+1-403-555-0100", consignor_rate=50, payment_method="e-transfer", gst="no",
+			      address="1 Main", city="Calgary", province="Alberta", postal_code="T2P 1J9",
+			      contract_signature=PNG_1PX, contract_signed_name="Test Artist",
+			      contract_signed_on="2027-02-01 12:00:00", contract_signed_ip="203.0.113.9"),
+			frappe=D(template_frappe(), utils=D(formatdate=lambda *args: "2027-02-01", today=lambda: "2027-02-01", format_datetime=lambda *args, **kwargs: "01-Feb-2027 12:00")),
+			instagram_link=lambda value: value or "",
+			website_link=lambda value: value or "",
+			etsy_link=lambda value: value or "",
+			facebook_link=lambda value: value or "",
+			tiktok_link=lambda value: value or "",
+		)
+		host = "http://192.168.0.11:8085"
+		with tempfile.TemporaryDirectory() as sites:
+			css = Path(sites) / "assets/frappe/print.css"
+			css.parent.mkdir(parents=True)
+			css.write_text("body{background:url('/assets/frappe/logo.png')}")
+			logo = Path(sites) / "assets/frappe/logo.png"
+			logo.write_bytes(b"png")
+			image = Path(sites) / "files/letterhead.png"
+			image.parent.mkdir(parents=True)
+			image.write_bytes(b"png")
+			html = (
+				f'<link rel="stylesheet" href="{host}/assets/frappe/print.css">'
+				f'<img src="{host}/files/letterhead.png">'
+				+ body
+			)
+			with mock.patch.object(self.f, "local", D(sites_path=sites, site="test.local"), create=True):
+				rendered = self.applicant.inline_page_assets(html)
+		self.assertEqual(site_asset_http_urls(rendered, host="192.168.0.11"), [])
+		self.assertNotIn(host, rendered)
+		self.assertIn("data:image/png;base64,", rendered)
+		self.assertIn("Consignment Agreement", rendered)
+		self.assertNotRegex(rendered, r"https?://192\.168\.0\.11")
 
 	def test_contract_sent_includes_pdf(self):
 		self.mail_setup()
@@ -3937,6 +3981,47 @@ class ApplicantTests(OfflineTest):
 		self.assertTrue(self.s.find("Brand", "Test Brand"))
 		self.assertEqual(doc.application_status, "Consignor Created")
 		self.applicant.ConsignorApplicant.create_consignor(doc)
+		self.assertEqual(len(self.s.find("Store Consignor")), 1)
+		self.assertEqual(c.prefix, "TB")
+
+	def test_clashing_initials_get_a_unique_prefix(self):
+		self.s.add("Store Consignor", name="other@example.com", email_id="other@example.com", prefix="TB")
+		doc = self.signed(brand_name="Test Brand")
+		self.transition(doc, "Contract Signed")
+		prefix = self.s.find("Store Consignor", doc.consignor_id)[0].prefix
+		self.assertNotEqual(prefix.lower(), "tb")
+		self.assertTrue(prefix)
+		self.assertEqual(doc.application_status, "Consignor Created")
+
+	def test_prefix_clash_is_case_insensitive(self):
+		self.s.add("Store Consignor", name="other@example.com", email_id="other@example.com", prefix="tb")
+		doc = self.signed(brand_name="Test Brand")
+		self.transition(doc, "Contract Signed")
+		prefix = self.s.find("Store Consignor", doc.consignor_id)[0].prefix
+		self.assertNotEqual(prefix.lower(), "tb")
+		self.assertEqual(len({row.prefix.lower() for row in self.s.find("Store Consignor")}), 2)
+
+	def test_staff_can_override_the_consignor_prefix(self):
+		doc = self.signed(consignor_prefix="oak1")
+		self.applicant.validate_staff_prefix(doc)
+		self.assertEqual(doc.consignor_prefix, "OAK1")
+		self.transition(doc, "Contract Signed")
+		self.assertEqual(self.s.find("Store Consignor", doc.consignor_id)[0].prefix, "OAK1")
+
+	def test_staff_prefix_override_must_be_unique(self):
+		self.s.add("Store Consignor", name="other@example.com", email_id="other@example.com", prefix="OAK1")
+		doc = self.make(consignor_prefix="oak1")
+		with self.assertRaisesRegex(ValidationError, "already used"):
+			self.applicant.validate_staff_prefix(doc)
+
+	def test_retry_conversion_creates_the_consignor_once(self):
+		doc = self.signed()
+		doc.application_status = "Contract Signed"
+		first = self.applicant.retry_consignor_conversion(doc.name)
+		self.assertTrue(first["ok"])
+		self.assertEqual(doc.application_status, "Consignor Created")
+		again = self.applicant.retry_consignor_conversion(doc.name)
+		self.assertTrue(again["already_created"])
 		self.assertEqual(len(self.s.find("Store Consignor")), 1)
 
 	def test_manual_consignor_created_creates_consignor(self):
@@ -4366,6 +4451,7 @@ class ContractSigningTests(OfflineTest):
 		doc.get_signed_contract_file = lambda: cls.get_signed_contract_file(doc)
 		doc.copy_signed_contract = lambda file, consignor: cls.copy_signed_contract(doc, file, consignor)
 		doc.create_consignor = lambda: cls.create_consignor(doc)
+		doc.create_consignor_keeping_signature = lambda: cls.create_consignor_keeping_signature(doc)
 		doc.send_contract_email = lambda: cls.send_contract_email(doc)
 		cls.validate(doc)
 		cls.on_update(doc)
@@ -4553,6 +4639,24 @@ class ContractSigningTests(OfflineTest):
 		self.assertEqual(doc.application_status, "Contract Sent")
 		self.assertEqual(self.saved_files, [])
 		self.assertEqual(self.s.find("Store Consignor"), [])
+
+	def test_signing_keeps_the_signature_when_conversion_fails(self):
+		doc = self.sent()
+		token = self.token_of(doc)
+
+		def boom(self):
+			raise ValidationError("Consignor Prefix must be unique")
+
+		with mock.patch.object(self.applicant.ConsignorApplicant, "create_consignor", boom):
+			result = self.signing.sign_contract(token, "Test Artist", PNG_1PX, 1)
+		self.assertTrue(result["ok"])
+		self.assertIn("We'll be in touch", result["message"])
+		self.assertNotIn("Prefix", result["message"])
+		self.assertEqual(doc.contract_signed_name, "Test Artist")
+		self.assertTrue(doc.contract_signed_on)
+		self.assertEqual(doc.application_status, "Contract Signed")
+		self.assertEqual(self.s.find("Store Consignor"), [])
+		self.assertTrue(self.f.errors)
 
 	def test_pdf_failure_leaves_contract_unsigned(self):
 		doc = self.sent()

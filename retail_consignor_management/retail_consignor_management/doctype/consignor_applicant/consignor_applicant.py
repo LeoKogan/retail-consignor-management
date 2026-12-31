@@ -1,9 +1,6 @@
 # Copyright (c) 2025, Nardo and contributors
 # For license information, please see license.txt
 
-import os
-import re
-
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -14,7 +11,9 @@ from frappe.utils import escape_html, flt, today
 CONTRACT_PRINT_FORMAT = "Consignor Applicant Contract"
 
 from retail_consignor_management import application_photos, terms
+from retail_consignor_management.consignor_prefix import assert_prefix_available, unique_prefix
 from retail_consignor_management.locations import set_chosen_locations, validate_locations
+from retail_consignor_management.print_assets import inline_page_assets
 from retail_consignor_management.validation import EMAIL_RE, validate_document
 
 
@@ -154,37 +153,6 @@ def has_outgoing_email():
 	return bool(frappe.conf.get("mail_server"))
 
 
-def inline_page_assets(html):
-	"""Put the page's stylesheets inside the HTML and drop its scripts.
-
-	The PDF tool runs on the server and downloads linked files from the address the person
-	typed. A server can't always reach itself there (Docker, port forwarding), and then the
-	PDF fails after a long wait.
-	"""
-
-	def stylesheet(match):
-		tag = match.group(0)
-		href = re.search(r"""href=["']?([^"'\s>]+)""", tag)
-		if "stylesheet" not in tag or not href:
-			return tag
-		path = href.group(1).split("?")[0]
-		if not path.startswith("/assets/"):
-			return tag
-		root = os.path.realpath(os.path.join(frappe.local.sites_path, "assets"))
-		# assets/<app> are links into the apps, so check the address, not the real path
-		file = os.path.normpath(os.path.join(root, path[len("/assets/") :]))
-		if not file.startswith(root + os.sep) or not os.path.isfile(file):
-			return ""
-		with open(file, encoding="utf-8") as f:
-			css = f.read()
-		# Fonts and pictures named in the stylesheet would be downloaded the same way.
-		css = re.sub(r"""url\(\s*["']?(?!["']?data:)[^)]*\)""", "none", css)
-		return "<style>" + css.replace("</", "<\\/") + "</style>"
-
-	html = re.sub(r"<script\b[^>]*>.*?</script>", "", html, flags=re.S | re.I)
-	return re.sub(r"<link\b[^>]*>", stylesheet, html, flags=re.I)
-
-
 def print_contract(doc, no_letterhead=0):
 	"""The contract as a page, with the signature once it is signed."""
 	try:
@@ -243,6 +211,135 @@ def has_other_locations(doc):
 	return bool(before) and {r.location for r in before.get("locations") or []} != {r.location for r in doc.get("locations") or []}
 
 
+def staff_can_set_prefix():
+	user = frappe.session.user
+	if user == "Administrator":
+		return True
+	roles = frappe.get_roles(user) if hasattr(frappe, "get_roles") else []
+	return bool(set(roles).intersection(("System Manager", "Consignor Manager", "Store Manager")))
+
+
+def protect_staff_prefix(doc):
+	"""The public application form must not set the consignor prefix."""
+	if doc.flags.get("contract_signing") or frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_import:
+		return
+	if staff_can_set_prefix():
+		return
+	before = None if doc.get("__islocal") else doc.get_doc_before_save()
+	if before is not None:
+		doc.set("consignor_prefix", before.get("consignor_prefix"))
+	else:
+		doc.set("consignor_prefix", None)
+
+
+def validate_staff_prefix(doc):
+	prefix = (doc.get("consignor_prefix") or "").strip()
+	if not prefix:
+		doc.consignor_prefix = None
+		return
+	if doc.application_status == "Consignor Created":
+		return
+	doc.consignor_prefix = assert_prefix_available(prefix, ignore_applicant=doc.name)
+
+
+def conversion_traceback():
+	getter = getattr(frappe, "get_traceback", None)
+	return getter() if callable(getter) else ""
+
+
+def notify_staff_of_conversion_failure(doc, error):
+	recipients, users = staff_notification_targets()
+	subject = _("{0} signed, but the consignor could not be created").format(doc.brand_name)
+	from urllib.parse import quote
+
+	from retail_consignor_management.site_url import public_url
+
+	message = _(
+		"<p><b>{0}</b> signed the consignment contract, but creating the Store Consignor failed.</p>"
+		"<p>{1}</p>"
+		"<p>Open the applicant and use <b>Retry consignor conversion</b> after fixing the problem.</p>"
+		"<p><a href=\"{2}\">Open the Consignor Applicant</a></p>"
+	).format(
+		escape_html(doc.brand_name or ""),
+		escape_html(str(error) or _("See the Error Log.")),
+		escape_html(public_url("/app/consignor-applicant/" + quote(str(doc.name), safe=""))),
+	)
+	create_staff_notifications(users, subject, message, doc)
+	if recipients and has_outgoing_email():
+		try:
+			frappe.sendmail(
+				recipients=recipients,
+				subject=subject,
+				message=message,
+				reference_doctype=doc.doctype,
+				reference_name=doc.name,
+			)
+		except Exception:
+			frappe.log_error(
+				message=conversion_traceback(),
+				title="Consignor Conversion Failure Notice Failed",
+				reference_doctype=doc.doctype,
+				reference_name=doc.name,
+			)
+
+
+def applicant_doc(doc):
+	"""Use the controller methods even when a test double is a plain document."""
+	cls = ConsignorApplicant
+	if not callable(getattr(doc, "get_signed_contract_file", None)):
+		doc.get_signed_contract_file = lambda: cls.get_signed_contract_file(doc)
+	if not callable(getattr(doc, "copy_signed_contract", None)):
+		doc.copy_signed_contract = lambda file, consignor: cls.copy_signed_contract(doc, file, consignor)
+	if not callable(getattr(doc, "create_consignor", None)):
+		doc.create_consignor = lambda: cls.create_consignor(doc)
+	return doc
+
+
+def retry_stuck_conversions():
+	"""Idempotent: convert signed applicants that never became a Store Consignor."""
+	converted = []
+	for row in frappe.get_all(
+		"Consignor Applicant",
+		filters={"application_status": ["in", ["Contract Sent", "Contract Signed"]]},
+		fields=["name", "signed_contract", "consignor_id", "application_status"],
+		limit_page_length=0,
+	):
+		if row.get("consignor_id") or not (row.get("signed_contract") or "").strip():
+			continue
+		doc = applicant_doc(frappe.get_doc("Consignor Applicant", row.name))
+		try:
+			doc.create_consignor()
+			converted.append(doc.name)
+		except Exception:
+			frappe.log_error(
+				message=conversion_traceback(),
+				title="Retry Consignor Conversion Failed",
+				reference_doctype="Consignor Applicant",
+				reference_name=doc.name,
+			)
+	return converted
+
+
+@frappe.whitelist()
+def retry_consignor_conversion(applicant):
+	"""Staff: create or link the Store Consignor for a signed applicant."""
+	from retail_consignor_management.permissions import is_consignment_manager
+
+	if frappe.session.user == "Guest" or not is_consignment_manager():
+		frappe.throw(_("Only Consignor Managers can retry consignor conversion."), frappe.PermissionError)
+	doc = applicant_doc(frappe.get_doc("Consignor Applicant", applicant))
+	if not frappe.has_permission("Consignor Applicant", "write", doc.name):
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	if doc.application_status == "Consignor Created" and doc.get("consignor_id"):
+		return {"ok": True, "already_created": True, "consignor": doc.consignor_id}
+	if doc.application_status not in ("Contract Sent", "Contract Signed", "Consignor Created"):
+		frappe.throw(_("Retry conversion after the contract is signed."))
+	if not (doc.get("signed_contract") or "").strip():
+		frappe.throw(_("Attach the signed contract before retrying conversion."))
+	name = doc.create_consignor()
+	return {"ok": True, "already_created": False, "consignor": name}
+
+
 class ConsignorApplicant(Document):
 	def before_insert(self):
 		check_duplicate_email(self)
@@ -262,6 +359,8 @@ class ConsignorApplicant(Document):
 		self.notification_email_available = 1 if has_outgoing_email() else 0
 
 		protect_signing_fields(self)
+		protect_staff_prefix(self)
+		validate_staff_prefix(self)
 		application_photos.check_photos(self)
 		terms.check_step(self)
 		if self.application_status in ("Contract Signed", "Consignor Created") and not self.get("contract_rent_per_location"):
@@ -370,7 +469,7 @@ class ConsignorApplicant(Document):
 			elif self.application_status == "Contract Sent":
 				self.send_contract_email()
 			elif self.application_status in ("Contract Signed", "Consignor Created"):
-				self.create_consignor()
+				self.create_consignor_keeping_signature()
 
 	def send_contract_email(self):
 		"""Send the contract with its PDF and a private signing link, or raise so the save is rolled back."""
@@ -384,6 +483,8 @@ class ConsignorApplicant(Document):
 
 		if not self.get("locations"):
 			frappe.throw(_("Contract was not sent. Choose the consignor's Locations first, because the contract lists them with the rent."))
+		if self.get("consignor_prefix"):
+			assert_prefix_available(self.consignor_prefix, ignore_applicant=self.name)
 		# Not signed yet, so a contract that is sent again has today's text and rent. The rent stays with this contract.
 		terms = {"contract_has_old_rent": 0, "contract_rent_per_location": get_standard_rent()}
 		self.update(terms)
@@ -519,6 +620,39 @@ class ConsignorApplicant(Document):
 			_("The signed contract file was not found on this application. Upload it again in Signed Contract.")
 		)
 
+	def create_consignor_keeping_signature(self):
+		"""Create the consignor. After online signing, keep the signature if conversion fails."""
+		if not self.flags.get("contract_signing"):
+			return self.create_consignor()
+		savepoint = "consignor_conversion"
+		db = frappe.db
+		started = False
+		if hasattr(db, "savepoint"):
+			try:
+				db.savepoint(savepoint)
+				started = True
+			except Exception:
+				started = False
+		try:
+			return self.create_consignor()
+		except Exception as error:
+			if started and hasattr(db, "rollback"):
+				try:
+					db.rollback(save_point=savepoint)
+				except TypeError:
+					pass
+			frappe.log_error(
+				message=conversion_traceback() or str(error),
+				title="Consignor Conversion Failed After Signing",
+				reference_doctype=self.doctype,
+				reference_name=self.name,
+			)
+			if self.application_status == "Consignor Created":
+				self.db_set("application_status", "Contract Signed", update_modified=False)
+			notify_staff_of_conversion_failure(self, error)
+			self.flags.conversion_failed = True
+			return None
+
 	def create_consignor(self):
 		"""Create or link the Brand, Store Consignor, and portal User after the contract is signed."""
 		file = self.get_signed_contract_file()
@@ -547,8 +681,11 @@ class ConsignorApplicant(Document):
 				}
 			).insert(ignore_permissions=True)
 
-		names = (self.brand_name or "").split()
-		prefix = "".join(name[:1].upper() for name in names if name)
+		prefix = unique_prefix(
+			self.brand_name,
+			preferred=self.get("consignor_prefix"),
+			ignore_applicant=self.name,
+		)
 
 		values = {
 			"doctype": "Store Consignor",
