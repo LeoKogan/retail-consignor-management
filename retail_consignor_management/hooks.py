@@ -192,6 +192,11 @@ website_route_rules = [
 	{"from_route": "/consignor-product-sales", "to_route": "consignor_sales"},
 ]
 
+# Desk PDF downloads inline local assets so they do not fetch host_name.
+override_whitelisted_methods = {
+	"frappe.utils.print_format.download_pdf": "retail_consignor_management.print_pdf.download_pdf",
+}
+
 # Desk and the portal share the same consignor status colours.
 extend_bootinfo = "retail_consignor_management.statuses.extend_bootinfo"
 

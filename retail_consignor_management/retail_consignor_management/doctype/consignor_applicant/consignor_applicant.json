@@ -19,6 +19,7 @@
   "phone_number",
   "email_id",
   "brand_name",
+  "consignor_prefix",
   "consignor_category",
   "brand_description",
   "location_choices",
@@ -121,6 +122,12 @@
    "fieldtype": "Data",
    "label": "Brand Name",
    "reqd": 1
+  },
+  {
+   "description": "Optional. Leave blank to generate a unique prefix from the brand name when the consignor is created. Letters and digits only. Must not match an existing Store Consignor prefix.",
+   "fieldname": "consignor_prefix",
+   "fieldtype": "Data",
+   "label": "Consignor Prefix"
   },
   {
    "fieldname": "consignor_category",

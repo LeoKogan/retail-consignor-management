@@ -324,14 +324,26 @@ def sign_contract(token=None, signed_name=None, signature=None, agreed=None):
 	# Saving runs the existing Contract Signed logic, which creates or links the Consignor.
 	doc.save(ignore_permissions=True)
 	doc.reload()
-	if not doc.get("contract_signed_on") or doc.application_status not in SIGNED_STATUSES:
+	if not doc.get("contract_signed_on"):
 		# Never thank someone for a signature that wasn't saved. This undoes the whole request.
+		frappe.throw(
+			_("The signed contract could not be saved. Nothing was signed. Please try again or contact CRAFTED."),
+			SigningLinkError,
+		)
+	if doc.application_status not in SIGNED_STATUSES:
 		frappe.throw(
 			_("The signed contract could not be saved. Nothing was signed. Please try again or contact CRAFTED."),
 			SigningLinkError,
 		)
 
 	emailed = send_signed_confirmations(doc, pdf, fname)
+	if doc.application_status != "Consignor Created":
+		return {
+			"ok": True,
+			"state": "signed",
+			"already_signed": False,
+			"message": _("Thank you. Your contract is signed. We'll be in touch."),
+		}
 	return {
 		"ok": True,
 		"state": "signed",
