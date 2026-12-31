@@ -336,6 +336,67 @@
    "fieldtype": "Text Editor",
    "label": "Terms Email Text",
    "description": "You can use {{ first_name }}, {{ last_name }} and {{ brand_name }}."
+  },
+  {
+   "fieldname": "consignor_health_section",
+   "fieldtype": "Section Break",
+   "label": "Consignor Product Health"
+  },
+  {
+   "fieldname": "consignor_health_email_enabled",
+   "fieldtype": "Check",
+   "label": "Send Weekly Consignor Product Health Email",
+   "default": "0",
+   "description": "Off: nothing is sent. The Consignor Product Health report can always be opened in the Desk. Report only: nothing is changed."
+  },
+  {
+   "fieldname": "consignor_health_recipients",
+   "fieldtype": "Small Text",
+   "label": "Consignor Product Health Recipients",
+   "description": "Email addresses, separated by commas or lines.",
+   "depends_on": "consignor_health_email_enabled"
+  },
+  {
+   "fieldname": "consignor_health_weekday",
+   "fieldtype": "Select",
+   "label": "Weekday",
+   "default": "Monday",
+   "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday"
+  },
+  {
+   "fieldname": "consignor_health_hour",
+   "fieldtype": "Int",
+   "label": "Hour",
+   "default": "6",
+   "description": "Hour in the site's time zone, 0-23."
+  },
+  {
+   "fieldname": "consignor_health_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "consignor_check_rate",
+   "fieldtype": "Check",
+   "label": "Consignor Rate Checks",
+   "default": "1"
+  },
+  {
+   "fieldname": "consignor_check_brand",
+   "fieldtype": "Check",
+   "label": "Brand Differs from Consignor Brand",
+   "default": "1"
+  },
+  {
+   "fieldname": "consignor_check_disabled",
+   "fieldtype": "Check",
+   "label": "Products of Consignors Not Enabled for Reports",
+   "default": "1"
+  },
+  {
+   "fieldname": "consignor_check_sku",
+   "fieldtype": "Check",
+   "label": "SKU Format and Prefix Warning",
+   "default": "1"
   }
  ],
  "index_web_pages_for_search": 1,
@@ -418,7 +479,17 @@
   "terms_email_section",
   "terms_email_enabled",
   "terms_email_subject",
-  "terms_email_message"
+  "terms_email_message",
+  "consignor_health_section",
+  "consignor_health_email_enabled",
+  "consignor_health_recipients",
+  "consignor_health_weekday",
+  "consignor_health_hour",
+  "consignor_health_column",
+  "consignor_check_rate",
+  "consignor_check_brand",
+  "consignor_check_disabled",
+  "consignor_check_sku"
  ],
  "modified": "2026-12-30 10:00:00.000000",
  "icon": "fa fa-cog"

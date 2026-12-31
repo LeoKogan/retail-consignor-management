@@ -257,6 +257,10 @@ scheduler_events = {
 		"retail_consignor_management.report_emails.send_scheduled_reports",
 		"retail_consignor_management.stock_check.check_daily",
 	],
+	"hourly": [
+		# Sends the weekly Consignor Product Health email on its day and hour, if turned on.
+		"retail_consignor_management.consignor_health.run_hourly",
+	],
 }
 
 welcome_email = "retail_consignor_management.welcome.welcome_subject"
