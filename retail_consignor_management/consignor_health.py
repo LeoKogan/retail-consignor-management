@@ -91,8 +91,14 @@ def _row(check, product, consignor, detail):
 	)
 
 
+ALL_CHECKS = {"rate", "brand", "disabled", "sku"}
+
+
 def find_issues(checks=None):
-	checks = set(checks) if checks else {"rate", "brand", "disabled", "sku"}
+	# None means the caller did not choose: run every check. An empty set means none.
+	checks = set(ALL_CHECKS) if checks is None else set(checks)
+	if not checks:
+		return []
 	products = _products()
 	consignors = _consignors()
 	stock = _item_stock(products)
