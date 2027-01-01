@@ -32,8 +32,8 @@ jobs:
 
   # Takes several minutes, and this repository is private, so its minutes are limited:
   # only on pull requests, and only after the quick tests pass.
-  site-install:
-    name: Install with Retail Store on a new ERPNext site
+  site-tests:
+    name: Tests with Retail Store on a new ERPNext site
     if: github.event_name != 'push'
     needs: quick-tests
     runs-on: ubuntu-latest
@@ -70,3 +70,5 @@ jobs:
         run: bash consignor/.github/helper/install.sh "$GITHUB_WORKSPACE/retail-store" "$GITHUB_WORKSPACE/consignor"
       - name: Update the site (bench migrate)
         run: cd ~/frappe-bench && bench --site test_site migrate
+      - name: Test drop-offs, sales and payouts
+        run: cd ~/frappe-bench && bench --site test_site run-tests --module retail_consignor_management.tests.test_consignment_site
