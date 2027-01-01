@@ -29,6 +29,7 @@ from retail_consignor_management.monthly_reports import (
 )
 from retail_consignor_management.permissions import is_consignment_manager
 from retail_consignor_management.rent import charge_month_rent, get_carried_amount
+from retail_consignor_management.report_stock import report_pdf
 from retail_consignor_management.validation import EMAIL_RE
 
 DOCTYPE = "Consignor Sales Report"
@@ -297,6 +298,7 @@ def _send_report(name, resend=False):
 def queue_email(report, consignor, address):
 	"""Queue the email and log it, so it also shows in the email thread on the consignor's profile."""
 	subject, message = get_email(report, consignor)
+	pdf = report_pdf(report)
 	log = frappe.get_doc(
 		{
 			"doctype": "Communication",
@@ -318,7 +320,10 @@ def queue_email(report, consignor, address):
 		recipients=[address],
 		subject=subject,
 		message=message,
-		attachments=[{"fname": f"{report.name}.csv", "fcontent": to_csv(get_report_rows(report))}],
+		attachments=[
+			{"fname": f"{report.name}.pdf", "fcontent": pdf},
+			{"fname": f"{report.name}.csv", "fcontent": to_csv(get_report_rows(report))},
+		],
 		reference_doctype=DOCTYPE,
 		reference_name=report.name,
 		communication=log.name,
@@ -336,8 +341,27 @@ def get_store_name():
 
 
 def get_email(report, consignor):
+	from bs4 import BeautifulSoup
+
+	from retail_consignor_management.report_stock import PRINT_FORMAT, check_report_access, permitted_print
+
+	check_report_access(report)
 	month, store = get_month_label(report.month_of_sales), get_store_name()
-	lines = report.summary_of_consignor_sales or []
+	with permitted_print(report):
+		printed = frappe.get_print(DOCTYPE, report.name, PRINT_FORMAT, doc=report, no_letterhead=1)
+	content = BeautifulSoup(printed, "html.parser").select_one(".consignor-monthly-report-content")
+	if content is None:
+		frappe.throw(_("The monthly report Print Format could not be rendered."))
+	# Mail programs cut off long emails. The attached PDF has every sale.
+	sales = content.select_one(".consignor-report-sales")
+	if sales:
+		rows = sales.select("tbody > tr")
+		if len(rows) > MAX_LINES:
+			for row in rows[MAX_LINES:]:
+				row.decompose()
+			note = content.new_tag("p")
+			note.string = _("And {0} more sales. The attached files list every sale.").format(len(rows) - MAX_LINES)
+			sales.insert_after(note)
 	message = frappe.render_template(
 		"retail_consignor_management/templates/emails/consignor_monthly_report.html",
 		{
@@ -346,13 +370,11 @@ def get_email(report, consignor):
 			"month": month,
 			"store": store,
 			"note": (frappe.db.get_single_value("Consignor Settings", "report_email_message") or "").strip(),
-			"lines": lines[:MAX_LINES],
-			"more_lines": max(len(lines) - MAX_LINES, 0),
-			"fees": report.fees or [],
-			"money": money,
+			"content": str(content),
 			# Only someone with a login can open the page.
 			"link": public_url("/consignor-monthly-report-detail/" + quote(report.name, safe=""))
-			if consignor.portal_user else None,
+			if consignor.portal_user
+			else None,
 		},
 	)
 	return _("Your {0} sales report from {1}").format(month, store), message

@@ -35,6 +35,12 @@ def render_pdf(doctype, name, print_format=None, doc=None, no_letterhead=0, lang
 	return get_pdf(inline_page_assets(html))
 
 
+def _monthly_print_format():
+	from retail_consignor_management.report_stock import PRINT_FORMAT
+
+	return PRINT_FORMAT
+
+
 @frappe.whitelist(allow_guest=True)
 def download_pdf(
 	doctype: str,
@@ -49,6 +55,26 @@ def download_pdf(
 	settings: str | None = None,
 ):
 	"""Same Desk download as Frappe, with local assets inlined for this app's prints."""
+	if doctype == "Consignor Sales Report" and (not format or format == _monthly_print_format()):
+		from frappe.utils.print_format import download_pdf as frappe_download_pdf
+
+		from retail_consignor_management.report_stock import PRINT_FORMAT, permitted_print
+
+		report = frappe.get_doc(doctype, name)
+		with permitted_print(report):
+			return frappe_download_pdf(
+				doctype,
+				name,
+				format=PRINT_FORMAT,
+				doc=report,
+				no_letterhead=no_letterhead,
+				language=language,
+				letterhead=letterhead,
+				pdf_generator=None,
+				style=style,
+				settings=settings,
+			)
+
 	if not is_app_print(doctype, format):
 		from frappe.utils.print_format import download_pdf as frappe_download_pdf
 

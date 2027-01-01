@@ -122,6 +122,8 @@ Consignors sign in at `/login` and land on `/consignor/home`.
 
 Sales reports combine submitted ERPNext Sales Invoices for linked Items with **Consignor Product Sale** records. Do not record the same sale in both places. Managers generate monthly reports with `retail_consignor_management.monthly_reports.generate_monthly_report` (POST, with `consignor` and `month` as `YYYY-MM`), or for every consignor at once on `/consignor-send-reports`. That page also emails the reports, one or all, and records when and to whom. **Consignor Settings > Monthly Report Emails** can send them automatically each month. This is off by default.
 
+The portal's **Print / PDF** link, Desk printing and the PDF attached to the monthly email all use the standard Print Format **Format for Consignor Monthly Sales Report**, with the PDF generator chosen in **Print Settings**. The report ends with **Products and Stock**, which starts on a new printed page and shows each warehouse's stock at the end of the report month. The email also keeps its CSV attachment.
+
 ## Fixtures
 
 `retail_consignor_management/hooks.py` registers only the configuration fixtures shipped in `retail_consignor_management/fixtures/`. The Item and Consignor Product Custom Fields and Property Setters moved here from the `retail` app and belong to the **Retail Consignor Management** module.

@@ -40,6 +40,9 @@ update_website_context = [
 jinja = {
 	"methods": [
 		"retail_consignor_management.assets.consignor_asset",
+		"retail_consignor_management.report_stock.consignor_report_stock",
+		"retail_consignor_management.report_stock.consignor_report_print",
+		"retail_consignor_management.report_stock.consignor_report_money",
 		"retail_consignor_management.branding.consignor_branding",
 		"retail_consignor_management.applicant_links.instagram_link",
 		"retail_consignor_management.applicant_links.website_link",

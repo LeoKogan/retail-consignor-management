@@ -288,6 +288,12 @@ def make_frappe():
 	import secrets
 	f.generate_hash = lambda txt=None, length=56: secrets.token_hex((length + 1) // 2)[:length]
 	f.set_user = lambda user: setattr(f.session, "user", user)
+	def get_print(doctype, name, print_format=None, as_pdf=False, **kwargs):
+		if as_pdf:
+			return b"%PDF-test"
+		return '<html><body><div class="consignor-monthly-report-content">' + html.escape(str(name)) + "</div></body></html>"
+
+	f.get_print = get_print
 	f.msgprint = lambda *args, **kwargs: f.messages.append(args[0])
 	f.sendmail = lambda **kwargs: f.emails.append(kwargs)
 

@@ -3,6 +3,7 @@
 
 
 [pre_model_sync]
+retail_consignor_management.patches.prepare_monthly_report_print_format
 retail_consignor_management.patches.rename_vend_and_artisan_fields
 
 [post_model_sync]
@@ -36,3 +37,4 @@ retail_consignor_management.patches.consignor_settings_defaults
 retail_consignor_management.patches.enable_automatic_monthly_reports
 retail_consignor_management.patches.setup_payout_export
 retail_consignor_management.patches.sale_discount_fields
+retail_consignor_management.patches.monthly_report_print_format
