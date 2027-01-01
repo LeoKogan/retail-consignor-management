@@ -1,13 +1,12 @@
 # Copyright (c) 2026, Nardo and contributors
 # Consignor Sales: Consignor Product Sale lines with the consignor's share.
 # Share = the amount credited in the consignor ledger when the sale was made. Sales that were
-# never posted there use qty x unit_price x the current rate of the product or its consignor.
+# never posted there are shown with a share of 0, as in the monthly report.
 
 import frappe
 from frappe import _
 from frappe.utils import add_days, flt, get_first_day, getdate, today
 
-from retail_consignor_management.consignment_dropoff import _normalise_rate
 from retail_consignor_management.permissions import is_consignor, is_staff
 from retail_consignor_management.pos_integration import get_sale_remark
 
@@ -129,6 +128,7 @@ def execute(filters=None):
 			as_dict=True,
 		)
 	add_recorded_shares(invoice_rows)
+	add_imported_shares(rows)
 	rows = sorted(list(rows) + list(invoice_rows), key=lambda r: (str(r.sale_date), str(r.sku or "")))
 
 	data = []
@@ -136,8 +136,8 @@ def execute(filters=None):
 		amount = flt(r.quantity) * flt(r.unit_price)
 		r.retail_amount = flt(amount, 2)
 		if r.consignor_share is None:
-			r.consignor_rate = _normalise_rate(r.consignor_rate)
-			r.consignor_share = flt(amount * r.consignor_rate / 100, 2)
+			# Not in the ledger: shown, but with no share, as in the monthly report.
+			r.consignor_share = 0
 		elif not r.consignor_rate and amount:
 			# Entries made before the rate was recorded on them
 			r.consignor_rate = flt(r.consignor_share / amount * 100, 1)
@@ -186,28 +186,80 @@ def get_store_discount(row):
 
 def add_recorded_shares(rows):
 	"""Use the share and rate recorded at the time of sale, so a later rate change leaves past sales alone."""
+	from retail_consignor_management.ledger_sales import CANCELLED, split_remark
+
 	invoices = list({r.invoice for r in rows})
 	if not invoices:
+		return
+	recorded = {}
+	children = {}
+	for doctype in ("POS Invoice", "Sales Invoice"):
+		for line in frappe.get_all(
+			doctype + " Item",
+			filters={"parent": ["in", invoices], "parenttype": doctype},
+			fields=["name", "parent"],
+			limit_page_length=0,
+		):
+			children[line.name] = line.parent
+	for entry in frappe.get_all(
+		"Consignor Ledger Entry",
+		filters={
+			"entry_type": ["in", ["Sale", "Sale Return"]],
+			"reference_doctype": ["in", ["POS Invoice", "Sales Invoice", "POS Invoice Item", "Sales Invoice Item"]],
+			"reference_name": ["in", invoices + list(children)],
+		},
+		fields=["reference_doctype", "reference_name", "consignor", "remarks", "amount", "consignor_rate"],
+		order_by="creation asc",
+		limit_page_length=0,
+	):
+		invoice = children.get(entry.reference_name) if entry.reference_doctype.endswith(" Item") else entry.reference_name
+		if invoice:
+			recorded.setdefault((invoice, entry.consignor), []).append(entry)
+	for row in rows:
+		entries = recorded.get((row.invoice, row.consignor)) or []
+		# The remark that pos_integration writes for each invoice line
+		remark = get_sale_remark(row.item_code, flt(row.quantity))
+		entry = next((e for e in entries if e.remarks == remark), None)
+		if entry is None and row.get("docstatus") == 2:
+			entry = next((e for e in entries if e.remarks == CANCELLED + remark), None)
+		if entry is None:
+			# Same item, written with another quantity format
+			for candidate in entries:
+				_cancelled, code, _qty = split_remark(candidate.remarks)
+				if code == row.item_code:
+					entry = candidate
+					break
+		if entry is not None:
+			entries.remove(entry)
+			row.consignor_share, row.consignor_rate = flt(entry.amount, 2), flt(entry.consignor_rate)
+
+
+def add_imported_shares(rows):
+	"""Past sales imported from External POS: the share and rate of their Consignor Product Sale ledger entry."""
+	names = list({r.sale_record for r in rows if r.get("sale_record")})
+	if not names:
 		return
 	recorded = {}
 	for entry in frappe.get_all(
 		"Consignor Ledger Entry",
 		filters={
 			"entry_type": ["in", ["Sale", "Sale Return"]],
-			"reference_doctype": ["in", ["POS Invoice", "Sales Invoice"]],
-			"reference_name": ["in", invoices],
+			"reference_doctype": "Consignor Product Sale",
+			"reference_name": ["in", names],
 		},
-		fields=["reference_name", "consignor", "remarks", "amount", "consignor_rate"],
+		fields=["reference_name", "consignor", "amount", "consignor_rate"],
 		order_by="creation asc",
 		limit_page_length=0,
 	):
-		recorded.setdefault((entry.reference_name, entry.consignor, entry.remarks), []).append(entry)
+		recorded.setdefault(entry.reference_name, []).append(entry)
 	for row in rows:
-		# The remark that pos_integration writes for each invoice line
-		entries = recorded.get((row.invoice, row.consignor, get_sale_remark(row.item_code, flt(row.quantity))))
-		if entries:
-			entry = entries.pop(0)
-			row.consignor_share, row.consignor_rate = flt(entry.amount, 2), flt(entry.consignor_rate)
+		entries = recorded.get(row.sale_record)
+		if not entries:
+			continue
+		same = [e for e in entries if e.consignor == row.consignor]
+		entry = same[0] if same else entries[0]
+		entries.remove(entry)
+		row.consignor_share, row.consignor_rate = flt(entry.amount, 2), flt(entry.consignor_rate)
 
 
 def get_totals(data):

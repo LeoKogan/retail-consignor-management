@@ -1,4 +1,4 @@
-"""Generate a consignor's monthly report from recorded sales."""
+"""Generate a consignor's monthly report from the consignor ledger."""
 
 import re
 from decimal import ROUND_HALF_UP, Decimal
@@ -33,15 +33,16 @@ def get_month_range(month):
 
 
 def get_month_sales(month, consignor=None):
-	"""The month's sale lines of each consignor: {consignor: [lines]}."""
-	from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import execute
+	"""The month's sale lines of each consignor, from the consignor ledger: {consignor: [lines]}.
+
+	Each Sale or Sale Return ledger entry of the month is one line, with the share and rate
+	recorded when the sale was made. Sales without a ledger entry are kept, with a share of 0.
+	"""
+	from retail_consignor_management.ledger_sales import get_ledger_sales, log_problems
 
 	start, end = get_month_range(month)
-	_columns, rows, *_rest = execute({"from_date": str(start), "to_date": str(end), "consignor": consignor})
-	sales = {}
-	for row in rows:
-		if row.consignor:
-			sales.setdefault(row.consignor, []).append(row)
+	sales, problems = get_ledger_sales(start, end, consignor)
+	log_problems(month, problems)
 	return sales
 
 

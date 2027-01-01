@@ -82,6 +82,10 @@ class Store:
 
 def matches(actual, expected):
 	if isinstance(expected, (list, tuple)) and len(expected) == 2:
+		if isinstance(actual, (datetime.date, datetime.datetime)) or isinstance(expected[1], (datetime.date, datetime.datetime)):
+			actual = str(actual)[:10] if actual is not None else None
+			if expected[0] != "between":
+				expected = (expected[0], str(expected[1])[:10])
 		op, value = expected
 		if op == "in":
 			return actual in value
@@ -97,6 +101,8 @@ def matches(actual, expected):
 			return actual is not None and actual <= value
 		if op == ">=":
 			return actual is not None and actual >= value
+		if op == "between":
+			return actual is not None and str(value[0])[:10] <= str(actual)[:10] <= str(value[1])[:10]
 		raise AssertionError(f"Unsupported operator {op}")
 	return actual == expected
 
@@ -5188,10 +5194,8 @@ class IssueRegressionTests(OfflineTest):
 			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales",
 			sales_py,
 		)
-		self.assertIn(
-			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales",
-			monthly,
-		)
+		# Monthly reports are built from the consignor ledger, not from the sales report.
+		self.assertIn("retail_consignor_management.ledger_sales", monthly)
 		self.assertNotIn("retail_consignor_management.consignor.report", sales_py)
 		self.assertNotIn("retail_consignor_management.consignor.report", monthly)
 		old_method = re.compile(r"""(?:method\s*[:=]\s*|frappe\.call\(\s*\{\s*method\s*:\s*)['"]consignor\.""")
