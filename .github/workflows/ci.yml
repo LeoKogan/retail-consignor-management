@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # test_payout_export compares with an older version from the history
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
