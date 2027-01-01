@@ -761,7 +761,8 @@ def resolve_item_code(product):
 	"""Map a Consignor Product to its ERPNext Item (link field, product_id, then SKU)."""
 	if product.get("item") and frappe.db.exists("Item", product.item):
 		return product.item
-	if product.get("product_id"):
+	# Item.product_id belongs to retail_store; skip this match if the field is absent.
+	if product.get("product_id") and frappe.db.has_column("Item", "product_id"):
 		item = frappe.db.get_value("Item", {"product_id": product.product_id}, "name")
 		if item:
 			return item

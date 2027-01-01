@@ -89,10 +89,13 @@ has_permission = {
 }
 
 # Fixtures moved here from the retail app (LeoKogan/retail):
-# Custom Fields Item.product_id (permanent external POS/Shopify product reference),
-# Consignor Product.item and Consignor Product.product_id; Property Setters so
-# Item is named from item_code (SKU) and searchable by product_id, the hidden
-# legacy Consignor Product external product ID, and Consignor Product search fields.
+# Custom Fields Consignor Product.item and Consignor Product.product_id; Property
+# Setters for the hidden legacy Consignor Product external product ID, and
+# Consignor Product search fields.
+# Item.product_id (permanent External POS/Shopify product reference) and the Item
+# Property Setters (Item named from item_code, searchable by product_id) are owned by
+# retail_store since 2027-01-01 and are no longer shipped here. Dropping them from the
+# fixtures does not delete the existing records on a site.
 # Export only these records. Do not export unrelated Custom Fields from the site.
 fixtures = [
     {
@@ -102,7 +105,6 @@ fixtures = [
                 "name",
                 "in",
                 [
-                    "Item-product_id",
                     "Item-consignor_products_section",
                     "Item-consignor_products_html",
                     "Consignor Product-item",
@@ -136,8 +138,6 @@ fixtures = [
                 "name",
                 "in",
                 [
-                    "Item-main-autoname",
-                    "Item-main-search_fields",
                     "Consignor Product-external_product_id-hidden",
                     "Consignor Product-main-search_fields",
                 ],
