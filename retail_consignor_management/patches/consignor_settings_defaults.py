@@ -28,6 +28,8 @@ SEND_SWITCHES = {
 	"terms_email_enabled",
 	"consignor_health_email_enabled",
 }
+# enable_automatic_monthly_reports stores these, with the values the site had before.
+MONTHLY_REPORT_FIELDS = {"auto_create_reports", "auto_send_reports", "auto_send_day"}
 
 
 def unset(value, fieldtype):
@@ -55,7 +57,12 @@ def execute():
 	if not saved:
 		# Never saved: Frappe still uses every DocType default, but only while nothing is stored.
 		return
+	if store_defaults(saved, skip=SEND_SWITCHES | MONTHLY_REPORT_FIELDS) and hasattr(frappe, "clear_document_cache"):
+		frappe.clear_document_cache(SETTINGS, SETTINGS)
 
+
+def store_defaults(saved, skip):
+	"""Store the default of every unset field that isn't in skip. Returns whether anything was written."""
 	fields = json.loads(DOCTYPE_JSON.read_text(encoding="utf-8"))["fields"]
 	wrote = False
 	for field in fields:
@@ -63,13 +70,11 @@ def execute():
 		default = field.get("default")
 		if not fieldname or field.get("fieldtype") in LAYOUT or default in (None, ""):
 			continue
-		if fieldname in SEND_SWITCHES:
+		if fieldname in skip:
 			continue
 		current = saved.get(fieldname) if fieldname in saved else None
 		if fieldname in saved and not unset(current, field.get("fieldtype")):
 			continue
 		frappe.db.set_single_value(SETTINGS, fieldname, stored_value(field, default), update_modified=False)
 		wrote = True
-
-	if wrote and hasattr(frappe, "clear_document_cache"):
-		frappe.clear_document_cache(SETTINGS, SETTINGS)
+	return wrote
