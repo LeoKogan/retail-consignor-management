@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt
 
+from retail_consignor_management.accounting import cancel_entry, record_adjustment
 from retail_consignor_management.consignment_dropoff import posting_enabled
 from retail_consignor_management.outlets import check_available
 from retail_consignor_management.pos_integration import get_current_price_share
@@ -37,20 +38,29 @@ def is_stock_return(doc):
 
 
 def get_consignor_amount(doc):
-	"""The amount the whole adjustment credits to the consignor at today's prices."""
-	if is_stock_return(doc) or is_historical(doc) or adds_stock(doc) or doc.get("responsibility") != "Store":
+	"""The signed balance change at today's supply price.
+
+	Loss (Remove, Store responsible): positive credit paid to the consignor as lost ($0 revenue, $0 GST).
+	Gain (Add, Store responsible): negative clawback deducted from the consignor's balance.
+	Consignor-responsible adjustments, consignor stock returns, and historical records change no balance.
+	"""
+	if is_stock_return(doc) or is_historical(doc) or doc.get("responsibility") != "Store":
 		return 0
 	amount = 0
 	for row in doc.products or []:
 		product = frappe.get_doc("Consignor Product", row.product_name)
 		# Each line is rounded the same way as a separate sale line.
 		amount += get_current_price_share(product, cint(row.quantity))
-	return flt(amount, 2)
+	return flt(-amount if adds_stock(doc) else amount, 2)
 
 
 def get_count_remarks(doc):
 	if adds_stock(doc):
-		found = _("extra pieces found")
+		found = (
+			_("extra pieces found, deducted from balance")
+			if doc.responsibility == "Store"
+			else _("extra pieces found, not deducted")
+		)
 	elif doc.responsibility == "Store":
 		found = _("missing, paid by the store")
 	else:
@@ -139,8 +149,10 @@ class ConsignorAdjustment(Document):
 		)
 		if amount:
 			change_account_balance(self.consignor, amount)
+		self.consignor_amount = amount
 		if not legacy or flt(self.get("consignor_amount")):
 			self.db_set("consignor_amount", amount, update_modified=False)
+		record_adjustment(self)
 
 	def on_cancel(self):
 		self.db_set("status", "Cancelled", update_modified=False)
@@ -156,6 +168,7 @@ class ConsignorAdjustment(Document):
 			# Reverse only what was actually credited, once, regardless of later price changes.
 			if not any(e.remarks == remark for e in entries):
 				credited = [e for e in entries if e.entry_type in ("Damage", "Inventory Count") and flt(e.amount)]
+		cancel_entry(self)
 		reverse_portal_stock(self)
 		for entry in credited:
 			change_account_balance(entry.consignor, -flt(entry.amount))

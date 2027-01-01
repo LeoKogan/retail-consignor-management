@@ -1734,6 +1734,36 @@ class AccountingTests(OfflineTest):
 		self.accounting.record_payout(self.payout("Cash", **split))
 		self.assertEqual(self.entries()[1:], [("Cost", "Till", 50, 1)])
 
+	def adjustment(self, amount, **values):
+		fields = {"consignor": "C", "consignor_amount": amount, "date": "2027-02-06", "inventory_count": "COUNT-1"}
+		fields.update(values)
+		return self.s.add("Consignor Adjustment", **fields)
+
+	def test_adjustment_loss_and_gain_journal_entries(self):
+		loss = self.adjustment(48, stock_change="Remove")
+		gain = self.adjustment(-48, stock_change="Add")
+		damage = self.adjustment(24, inventory_count=None, stock_change="Remove")
+		unpaid = self.adjustment(0, stock_change="Remove")
+		for doc in (loss, gain, damage, unpaid):
+			self.accounting.record_adjustment(doc)
+		self.assertEqual(
+			self.entries(),
+			[("Cost", "Clearing", 48, 1), ("Clearing", "Cost", 48, 1), ("Cost", "Clearing", 24, 1)],
+		)
+		self.assertIsNone(unpaid.get("journal_entry"))
+		self.accounting.cancel_entry(loss)
+		self.accounting.cancel_entry(gain)
+		self.assertEqual(self.s.find("Journal Entry", loss.journal_entry)[0].docstatus, 2)
+		self.assertEqual(self.s.find("Journal Entry", gain.journal_entry)[0].docstatus, 2)
+		# Nothing posted when stock posting is off, record_in_accounts is off, or document is historical.
+		before = len(self.s.find("Journal Entry"))
+		self.accounting.record_adjustment(self.adjustment(48, name="HIST-ADJ-1"))
+		self.set(enable_stock_posting=0)
+		self.accounting.record_adjustment(self.adjustment(48))
+		self.set(enable_stock_posting=1, record_in_accounts=0)
+		self.accounting.record_adjustment(self.adjustment(48))
+		self.assertEqual(len(self.s.find("Journal Entry")), before)
+
 	def test_nothing_is_recorded_when_off_or_for_old_documents(self):
 		self.accounting.record_payout(self.payout(name="HIST-PAY-1"))
 		self.set(record_in_accounts=0)
@@ -5594,13 +5624,50 @@ class AdjustmentResponsibilityTests(OfflineTest):
 	def test_extra_pieces_of_a_count(self):
 		doc = self.from_count("Add")
 		doc.submit()
-		self.assertEqual([(e.entry_type, e.qty, e.amount) for e in self.ledger(doc)], [("Inventory Count", 2, 0)])
-		self.assertEqual((self.product.qty_on_hand, self.consignor.account_balance or 0), (12, 0))
+		entry_row = self.ledger(doc)[0]
+		self.assertEqual(
+			(entry_row.entry_type, entry_row.qty, entry_row.amount, entry_row.remarks),
+			("Inventory Count", 2, -48, "Year end: extra pieces found, deducted from balance"),
+		)
+		self.assertEqual((self.product.qty_on_hand, self.consignor.account_balance), (12, -48))
 		entry = self.s.find("Stock Entry")[0]
 		self.assertEqual((entry.purpose, entry["items"][0].get("t_warehouse"), entry["items"][0].get("s_warehouse")),
 		                 ("Material Receipt", self.wh, None))
 		self.cancel(doc)
-		self.assertEqual(self.product.qty_on_hand, 10)
+		self.assertEqual((self.product.qty_on_hand, self.consignor.account_balance), (10, 0))
+		# Consignor-responsible gain still adds stock without deducting from their balance.
+		unpaid = self.from_count("Add", responsibility="Consignor")
+		unpaid.submit()
+		self.assertEqual((self.product.qty_on_hand, self.consignor.account_balance), (12, 0))
+		self.assertEqual(self.ledger(unpaid)[0].amount, 0)
+
+	def test_count_loss_and_gain_post_stock_and_journal_entries_and_cancel_cleanly(self):
+		company = self.s.find("Company")[0]
+		company.update(default_expense_account="Cost")
+		self.s.singles[("Consignor Settings", "record_in_accounts")] = 1
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 1
+
+		loss = self.from_count("Remove")
+		loss.submit()
+		gain = self.from_count("Add")
+		gain.submit()
+
+		jes = self.s.find("Journal Entry")
+		self.assertEqual(len(jes), 2)
+		self.assertEqual(
+			[(j.accounts[0].account, j.accounts[1].account, j.accounts[0].debit_in_account_currency, j.docstatus) for j in jes],
+			[
+				("Cost", "2220 - Consignment Stock Clearing - TST", 48, 1),
+				("2220 - Consignment Stock Clearing - TST", "Cost", 48, 1),
+			],
+		)
+		self.assertEqual(self.consignor.account_balance, 0)  # +48 loss then -48 gain
+		self.assertEqual(self.product.qty_on_hand, 10)  # -2 then +2
+
+		self.cancel(loss)
+		self.cancel(gain)
+		self.assertEqual([j.docstatus for j in jes], [2, 2])
+		self.assertEqual(self.consignor.account_balance, 0)
 
 	def test_daily_check_alerts_managers_and_changes_nothing(self):
 		check = importlib.import_module("retail_consignor_management.stock_check")
