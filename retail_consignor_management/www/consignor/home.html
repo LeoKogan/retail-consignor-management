@@ -117,6 +117,9 @@
   <div class="cx-grid">
     <a class="cx-tile" href="/consignor-details"><strong>Details</strong><span class="cx-muted">Contact and payment</span></a>
     <a class="cx-tile" href="/consignor-products"><strong>Products</strong><span class="cx-muted">{{ product_count }} items</span></a>
+    {% if can_print_labels %}
+    <a class="cx-tile" href="/label-creator"><strong>Print labels</strong><span class="cx-muted">Labels for your products</span></a>
+    {% endif %}
     {% if can_create_product %}
     <a class="cx-tile" href="/consignor-products-create"><strong>New product</strong><span class="cx-muted">Add something new to sell</span></a>
     {% endif %}

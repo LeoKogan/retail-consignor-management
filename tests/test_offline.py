@@ -385,6 +385,7 @@ def make_frappe():
 	f.has_permission = lambda *args, **kwargs: True
 	f.get_roles = lambda user=None: f.user_roles
 	f.only_for = lambda roles: None
+	f.get_installed_apps = lambda: list(f.installed_apps)
 
 	def reset():
 		f.store = Store()
@@ -394,6 +395,7 @@ def make_frappe():
 		f.session = D(user="staff@example.com")
 		f.form_dict = D()
 		f.user_roles = ["Consignor Manager"]
+		f.installed_apps = ["frappe", "erpnext", "hrms", "retail_store"]
 		cache = {}
 		f.cache = lambda: types.SimpleNamespace(
 			get_value=cache.get,
@@ -751,6 +753,16 @@ class MenuEntryTests(OfflineTest):
 		self.assertFalse(manager_only & routes("Consignor", linked="C-1"))
 		self.assertEqual(routes("Consignor"), set())
 		self.assertEqual(routes("HR Manager"), set())
+		self.assertNotIn("/label-creator", routes("Consignor", linked="C-1"))
+		self.f.installed_apps = ["frappe", "erpnext", "hrms", "retail_store", "retail_labels"]
+		self.assertIn("/label-creator", routes("Consignor", linked="C-1"))
+		self.assertIn("/label-creator", routes("Consignor Manager"))
+		items = []
+		with mock.patch.object(menu.frappe, "get_roles", lambda *a: ["Consignor"]), \
+			mock.patch.object(menu, "get_store_consignor_for_user", lambda: "C-1"):
+			items = menu.get_menu_items()
+		titles = [i["title"] for i in items]
+		self.assertEqual(titles[titles.index("Products") + 1], "Print labels")
 
 
 class PageScriptTests(unittest.TestCase):
@@ -3188,6 +3200,89 @@ class TerminatedHomeTests(OfflineTest):
 		self.assertIn("active items", home)
 		self.assertIn("{% if consignor_name and is_terminated %}", home)
 		self.assertNotIn("157 active items", home)
+		self.assertIn("{% if can_print_labels %}", home)
+		self.assertIn('href="/label-creator"', home)
+		self.assertIn("Print labels", home)
+		self.assertIn("Labels for your products", home)
+
+
+class PrintLabelsLinkTests(OfflineTest):
+	def test_home_offers_print_labels_only_for_active_consignors_when_labels_app_is_installed(self):
+		home = importlib.import_module("retail_consignor_management.www.consignor.home")
+		self.consignment()
+		self.s.find("Store Consignor", "artist@example.com")[0].update(
+			portal_user="artist@example.com", consignor_status="Doing Business"
+		)
+		self.f.session.user = "artist@example.com"
+		self.f.user_roles = ["Consignor"]
+		self.f.get_single = lambda dt: D(minimum_payout_amount=0, enable_store_credit=0)
+
+		context = D()
+		home.get_context(context)
+		self.assertFalse(context.can_print_labels)
+
+		self.f.installed_apps = ["frappe", "erpnext", "hrms", "retail_store", "retail_labels"]
+		context = D()
+		home.get_context(context)
+		self.assertTrue(context.can_print_labels)
+		self.assertFalse(context.is_terminated)
+
+		self.s.find("Store Consignor", "artist@example.com")[0].consignor_status = "Terminated"
+		context = D()
+		home.get_context(context)
+		self.assertTrue(context.is_terminated)
+		self.assertFalse(context.can_print_labels)
+
+	def test_home_html_print_labels_tile_follows_can_print_labels(self):
+		from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader
+
+		loader = ChoiceLoader([
+			DictLoader({"templates/web.html": "{% block page_content %}{% endblock %}"}),
+			FileSystemLoader(str(ROOT / "retail_consignor_management")),
+		])
+		env = Environment(loader=loader, autoescape=True)
+		env.filters["json"] = json.dumps
+		base = dict(
+			consignor_name="artist@example.com",
+			consignor_label="Alijuna",
+			consignor_greeting="Carolina",
+			product_count=1,
+			dropoff_count=0,
+			return_count=0,
+			ledger_count=0,
+			account_balance=0,
+			sales_this_month=0,
+			sales_last_month=0,
+			total_inventory_value=0,
+			active_products=0,
+			minimum_payout=0,
+			can_request_payout=False,
+			can_create_product=True,
+			can_transfer=False,
+			can_adjust=False,
+			can_see_ledger=True,
+			can_see_sales=True,
+			is_staff=False,
+			expiring_soon=0,
+			pending_discounts=0,
+			pending_approval=0,
+			sales_trend=[],
+			recent_sales=[],
+			store_credit=0,
+			store_credit_enabled=False,
+			has_pending_returns=False,
+		)
+		shown = env.get_template("www/consignor/home.html").render(**base, can_print_labels=True, is_terminated=False)
+		self.assertIn('href="/label-creator"', shown)
+		self.assertIn("Print labels", shown)
+		self.assertIn("Labels for your products", shown)
+		hidden = env.get_template("www/consignor/home.html").render(**base, can_print_labels=False, is_terminated=False)
+		self.assertNotIn("/label-creator", hidden)
+		terminated = env.get_template("www/consignor/home.html").render(
+			**base, can_print_labels=False, is_terminated=True, consignor_status_display=D(colour="#8a3b3b", description="Ended")
+		)
+		self.assertNotIn("/label-creator", terminated)
+		self.assertIn("Terminated", terminated)
 
 
 class LandingPageTests(OfflineTest):

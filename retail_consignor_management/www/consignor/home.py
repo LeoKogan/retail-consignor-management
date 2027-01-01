@@ -1,9 +1,15 @@
 # Portal dashboard with real-time stats, charts, and account summary
 import frappe
 from frappe.utils import flt, getdate, add_months, today, get_first_day, get_last_day
+from retail_consignor_management.menu import labels_app_installed
 from retail_consignor_management.outlets import apply_warehouse_stock
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
 from retail_consignor_management.statuses import effective_status, get_status_display
+
+
+def can_print_labels(consignor, terminated=False):
+    """Active consignors can open Label Creator when that app is installed."""
+    return bool(consignor) and not terminated and labels_app_installed()
 
 
 def get_context(context):
@@ -18,6 +24,7 @@ def get_context(context):
         return
 
     apply_portal_context(context, consignor)
+    context.can_print_labels = False
 
     if not consignor:
         context.product_count = 0
@@ -45,6 +52,7 @@ def get_context(context):
     context.consignor_status = effective_status(consignor_doc)
     context.is_terminated = context.consignor_status == "Terminated"
     context.consignor_status_display = get_status_display(consignor_doc)
+    context.can_print_labels = can_print_labels(consignor, context.is_terminated)
     if context.is_terminated:
         context.account_balance = flt(consignor_doc.account_balance)
         context.store_credit = flt(consignor_doc.store_credit)

@@ -5,6 +5,11 @@ from retail_consignor_management.permissions import get_store_consignor_for_user
 from retail_consignor_management.portal import get_portal_rights
 
 
+def labels_app_installed():
+	"""True when Retail Labels is on the site, so /label-creator is a real page."""
+	return "retail_labels" in (frappe.get_installed_apps() or [])
+
+
 def get_menu_items():
 	"""Hook: retail_menu_items. What the logged-in person can open in the consignor portal."""
 	staff = is_staff()
@@ -16,6 +21,7 @@ def get_menu_items():
 		("Consignor Portal" if staff else "Home", "/consignor/home", True),
 		("Details", "/consignor-details", True),
 		("Products", "/consignor-products", True),
+		("Print labels", "/label-creator", labels_app_installed()),
 		("New product", "/consignor-products-create", rights["can_create_product"]),
 		("Consignor Stock Drop-offs", "/consignor-dropoff", True),
 		("Consignor Stock Returns", "/consignor-return", True),
