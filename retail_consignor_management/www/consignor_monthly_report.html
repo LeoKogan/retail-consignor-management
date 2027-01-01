@@ -23,6 +23,9 @@
       <h2>Monthly reports</h2>
       {% if can_send_reports %}<div class="cx-toolbar-actions"><a class="cx-btn cx-btn-secondary" href="/consignor-send-reports">Send reports by email</a></div>{% endif %}
     </div>
+    {% if not consignor_name %}
+    <div class="cx-empty">Pick a consignor above to see their monthly reports.</div>
+    {% else %}
     {% include "templates/includes/portal_list_filters.html" %}
     {% if portal_list %}
     <p class="cx-muted cx-list-summary">Totals for {{ "filtered reports" if portal_list.active else "matching reports" }} across all pages:
@@ -49,6 +52,7 @@
       </tbody>
     </table></div>
     {% include "templates/includes/portal_list_pager.html" %}
+    {% endif %}
   {% endif %}
 </div>
 {% endblock %}

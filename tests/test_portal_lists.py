@@ -327,6 +327,19 @@ class PortalListsTests(OfflineTest):
 		self.assertEqual(self.lists.cell(-2), -2)
 		self.assertEqual(self.lists.cell("Café"), "Café")
 
+	def test_pages_open_for_staff_before_a_consignor_is_picked(self):
+		fake = D(utils=D(formatdate=lambda value, fmt=None: str(value)),
+		         format=lambda value, options=None: str(value))
+		self.f.session.user = "staff@example.com"
+		self.f.user_roles = ["Consignor Manager"]
+		for kind in ("ledger", "payouts", "fees", "monthly_reports"):
+			with self.subTest(kind=kind):
+				context = self.load(kind)
+				self.assertFalse(context.consignor_name)
+				html = render("www/" + PAGES[kind][0] + ".html", **context, frappe=fake)
+				self.assertIn("Pick a consignor above to see their", html)
+				self.assertNotIn("cx-table", html)
+
 	def test_templates_render_controls_and_escape_filters(self):
 		fake = D(utils=D(formatdate=lambda value, fmt=None: str(value)),
 		         format=lambda value, options=None: str(value))

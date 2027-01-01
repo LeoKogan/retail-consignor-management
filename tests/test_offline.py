@@ -1639,7 +1639,7 @@ class RentTests(OfflineTest):
 		self.rent.charge_rent()
 		fee = self.s.find("Consignor Fee")[0]
 		text = Environment(loader=DictLoader({"page": page})).get_template("page").render(
-			can_see_ledger=True, fees=[fee], next_charge=self.rent.get_next_charge(self.s.find("Store Consignor")[0], self.settings),
+			can_see_ledger=True, consignor_name="C1", fees=[fee], next_charge=self.rent.get_next_charge(self.s.find("Store Consignor")[0], self.settings),
 			get_line_label=self.rent.get_line_label, store_name="Crafted", store_gst_number="123",
 			frappe=D(utils=D(formatdate=lambda value, fmt=None: str(value))),
 		)
