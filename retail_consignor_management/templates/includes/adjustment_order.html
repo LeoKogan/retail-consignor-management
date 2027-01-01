@@ -1,0 +1,29 @@
+{# One adjustment or count as an expandable row. Expects `r` and `focus_entry`. #}
+{% from "templates/includes/portal_order_count.html" import count as order_count %}
+{% macro money(value) %}{% if value %}{{ "-" if value < 0 else "" }}&#36;{{ "{:,.2f}".format(value | abs) }}{% else %}—{% endif %}{% endmacro %}
+<details class="cx-order"{% if focus_entry %} open{% endif %}>
+  <summary>
+    <strong>{{ r.activity | e }}</strong>
+    <span class="cx-muted">{{ r.posting_date }}{% if r.outlet_name %} · {{ r.outlet_name | e }}{% endif %}</span>
+    {% if r.note %}<span class="cx-muted">{{ r.note | truncate(80) | e }}</span>{% endif %}
+    <span class="cx-muted cx-order-count">{% if r.is_count %}{{ r.line_items | length }} product{{ "" if r.line_items | length == 1 else "s" }} · {{ r.different }} with a difference{% else %}{{ order_count(r.line_items, "qty", true) }}{% endif %}{% if r.amount %} · {{ money(r.amount) }}{% endif %}</span>
+  </summary>
+  <div class="cx-order-body">
+    <div class="cx-table-wrap"><table class="cx-table">
+      <thead><tr><th>SKU</th><th>Product</th>{% if r.is_count %}<th class="cx-num">Expected</th><th class="cx-num">Counted</th>{% endif %}<th class="cx-num">{{ "Difference" if r.is_count else "Qty change" }}</th><th class="cx-num">Amount</th><th>Details</th></tr></thead>
+      <tbody>
+      {% for it in r.line_items %}
+        <tr>
+          <td>{{ (it.product or "") | upper | e }}</td>
+          <td>{{ it.product_name | e }}</td>
+          {% if r.is_count %}<td class="cx-num">{{ it.expected if it.expected is defined else "—" }}</td><td class="cx-num">{{ it.counted if it.counted is defined else "—" }}</td>{% endif %}
+          <td class="cx-num">{{ "+" if it.qty > 0 else "" }}{{ it.qty }}</td>
+          <td class="cx-num">{{ money(it.amount) }}</td>
+          <td>{{ (it.detail or "") | e }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if r.note %}<p class="cx-muted">{{ r.note | e }}</p>{% endif %}
+  </div>
+</details>
