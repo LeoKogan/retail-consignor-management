@@ -138,6 +138,8 @@ python3 scripts/verify_fresh_install.py --retail /path/to/retail-store
 python3 -m unittest discover -s tests -v
 ```
 
+GitHub runs them on every pull request, and also installs the app with Retail Store on a new ERPNext v16 site. See `.github/workflows/ci.yml`. They need `jinja2`, `beautifulsoup4` and `pillow`.
+
 ## Consignor Status
 
 **Consignor Status** stores each status name, a short description and its colour. **Store Consignor** links to it through **Consignor Status** (consignor_status). The previous contract_status field remains synchronized for existing integrations and is hidden in Desk.
