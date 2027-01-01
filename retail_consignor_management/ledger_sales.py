@@ -34,6 +34,8 @@ def split_remark(remarks):
 	cancelled = text.startswith(CANCELLED)
 	if cancelled:
 		text = text[len(CANCELLED):]
+	# A note, such as a Consignor discount note, may follow the invoice-line reference.
+	text = text.split(" | ", 1)[0]
 	match = REMARK.match(text.strip())
 	if not match:
 		return cancelled, None, None
@@ -65,10 +67,13 @@ def get_ledger_entries(start=None, end=None, consignor=None, references=None):
 		if not references:
 			return []
 		filters["reference_name"] = ["in", list(references)]
+	fields = list(LEDGER_FIELDS)
+	if frappe.db.has_column("Consignor Ledger Entry", "discount_source"):
+		fields += ["list_price", "discount_amount", "discount_source"]
 	return frappe.get_all(
 		"Consignor Ledger Entry",
 		filters=filters,
-		fields=LEDGER_FIELDS,
+		fields=fields,
 		order_by="posting_date asc, posting_time asc, creation asc",
 		limit_page_length=0,
 	)
@@ -438,11 +443,73 @@ def _invoice_line_posted(entries, item):
 	return False
 
 
+
+def add_discount_details(lines, entries):
+	"""Show the list price, the discount and who gave it on each line, and the Consignor discount note."""
+	from retail_consignor_management.sale_discount import imported_sale_discount
+
+	by_name = {e.name: e for e in entries}
+	imported_names = [l.sale_record for l in lines if l.sale_doctype == IMPORTED_SALE and l.sale_record]
+	imported = {}
+	if imported_names:
+		imported = {
+			s.name: s
+			for s in frappe.get_all(
+				IMPORTED_SALE,
+				filters={"name": ["in", imported_names]},
+				fields=["name", "quantity", "unit_price", "store_discount"],
+				limit_page_length=0,
+			)
+		}
+	invoice_lines = {}
+	for doctype in INVOICES:
+		names = sorted({l.sale_record for l in lines if l.sale_doctype == doctype and l.sale_record})
+		if not names:
+			continue
+		for item in frappe.get_all(
+			doctype + " Item",
+			filters={"parent": ["in", names], "parenttype": doctype},
+			fields=["parent", "item_code", "qty", "price_list_rate", "net_rate", "rate"],
+			limit_page_length=0,
+		):
+			invoice_lines.setdefault((doctype, item.parent), []).append(item)
+
+	for line in lines:
+		entry = by_name.get(line.ledger_entry)
+		remarks = (entry.remarks if entry else "") or ""
+		parts = remarks.split(" | ", 1)
+		line.discount_note = parts[1] if len(parts) == 2 else ""
+		if entry and entry.get("discount_source") is not None and (entry.get("discount_source") or flt(entry.get("list_price"))):
+			line.list_price = flt(entry.get("list_price"), 2)
+			line.discount_amount = flt(entry.get("discount_amount"), 2)
+			line.discount_source = entry.get("discount_source") or ""
+			continue
+		# Older entries: work the discount out from the sale record.
+		line.list_price, line.discount_amount, line.discount_source = flt(line.unit_price, 2), 0, ""
+		if line.sale_doctype == IMPORTED_SALE and line.sale_record in imported:
+			sale = imported[line.sale_record]
+			info = imported_sale_discount(sale)
+			if flt(info.discount):
+				line.list_price = flt(info.list_price, 2)
+				line.discount_amount = flt(abs(flt(info.discount)) * (-1 if flt(line.quantity) < 0 else 1), 2)
+				line.discount_source = info.discount_source
+		elif line.sale_doctype in INVOICES:
+			_cancelled, code, _qty = split_remark(remarks)
+			candidates = invoice_lines.get((line.sale_doctype, line.sale_record), [])
+			match = [i for i in candidates if i.item_code == code] or candidates
+			if match and flt(match[0].price_list_rate) > flt(line.unit_price) + 0.005:
+				from retail_consignor_management.sale_discount import UNKNOWN
+
+				line.list_price = flt(match[0].price_list_rate, 2)
+				line.discount_amount = flt((flt(match[0].price_list_rate) - flt(line.unit_price)) * flt(line.quantity), 2)
+				line.discount_source = UNKNOWN
+
 def get_ledger_sales(start, end, consignor=None, include_unposted=True):
 	"""The period's sale lines from the ledger: {consignor: [lines]}, and the problems found."""
 	entries = get_ledger_entries(start, end, consignor)
 	lines, unmatched = build_ledger_lines(entries)
 	missing = _sales_without_ledger(start, end, consignor, None) if include_unposted else []
+	add_discount_details(lines, entries)
 	sales = {}
 	for line in sorted(lines + missing, key=lambda r: (str(r.sale_date), str(r.sku or ""))):
 		if line.consignor:

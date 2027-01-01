@@ -111,6 +111,10 @@ def save_report(consignor, month, rows):
 				"total_amount": retail,
 				"consignor_share": share,
 				"store_share": flt(retail - share, 2),
+				"list_price": flt(r.get("list_price"), 2),
+				"discount_amount": flt(r.get("discount_amount"), 2),
+				"discount_source": r.get("discount_source") or "",
+				"discount_note": r.get("discount_note") or "",
 			},
 		)
 	doc.update(

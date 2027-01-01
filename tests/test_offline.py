@@ -2742,7 +2742,7 @@ class DownloadAndSummaryTests(OfflineTest):
 			self.f.local.response = D()
 			if allowed:
 				self.downloads.download_monthly_report("CSR-1")
-				self.assertEqual(self.rows()[-1], ["SKU-1", "'=HYPERLINK(1)", "-1", "40", "-40", "-20", "-20"])
+				self.assertEqual(self.rows()[-1], ["SKU-1", "'=HYPERLINK(1)", "-1", "40", "-40", "-20", "-20", "", "", "", ""])
 			else:
 				with self.assertRaises(PermissionError_):
 					self.downloads.download_monthly_report("CSR-1")

@@ -17,9 +17,9 @@
 {% if report.carried_forward %}<p>Rent and fees were more than your sales share. The rest is carried forward and deducted from later sales. It is not a bill.</p>{% endif %}
 {% if lines %}
 <table style="border-collapse:collapse;width:100%;margin:16px 0;font-size:13px" cellpadding="0" cellspacing="0">
-<tr><th style="{{ cell }}">Product</th><th style="{{ num }}">Qty</th><th style="{{ num }}">Sales</th><th style="{{ num }}">Your share</th></tr>
+<tr><th style="{{ cell }}">Product</th><th style="{{ num }}">Qty</th><th style="{{ num }}">Sales</th><th style="{{ num }}">Your share</th><th style="{{ num }}">List price</th><th style="{{ num }}">Discount</th><th style="{{ cell }}">Discount given by</th></tr>
 {% for row in lines %}
-<tr><td style="{{ cell }}">{{ (row.product_name or "") | e }}{% if row.product_sku %}<br><span style="color:#7c7c7c">{{ row.product_sku | e }}</span>{% endif %}</td><td style="{{ num }}">{{ row.quantity_sold or 0 }}</td><td style="{{ num }}">{{ money(row.total_amount) }}</td><td style="{{ num }}">{{ money(row.consignor_share) }}</td></tr>
+<tr><td style="{{ cell }}">{{ (row.product_name or "") | e }}{% if row.product_sku %}<br><span style="color:#7c7c7c">{{ row.product_sku | e }}</span>{% endif %}</td><td style="{{ num }}">{{ row.quantity_sold or 0 }}</td><td style="{{ num }}">{{ money(row.total_amount) }}</td><td style="{{ num }}">{{ money(row.consignor_share) }}</td><td style="{{ num }}">{{ money(row.list_price or row.unit_price) }}</td><td style="{{ num }}">{% if row.discount_amount %}{{ money(row.discount_amount) }}{% endif %}</td><td style="{{ cell }}">{{ (row.discount_source or "") | e }}{% if row.discount_note %}<br><span style="color:#7c7c7c">{{ row.discount_note | e }}</span>{% endif %}</td></tr>
 {% endfor %}
 </table>
 {% if more_lines %}<p>And {{ more_lines }} more. The attached file lists every sale.</p>{% endif %}

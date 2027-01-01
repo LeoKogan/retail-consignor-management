@@ -184,6 +184,11 @@ def get_store_discount(row):
 	return discount if abs(discount) * rate / 100 > 0.01 and discount * flt(row.quantity) > 0 else 0
 
 
+def base_remark(remarks):
+	"""The invoice-line reference of a remark, without a note added after it."""
+	return (remarks or "").split(" | ", 1)[0]
+
+
 def add_recorded_shares(rows):
 	"""Use the share and rate recorded at the time of sale, so a later rate change leaves past sales alone."""
 	from retail_consignor_management.ledger_sales import CANCELLED, split_remark
@@ -219,9 +224,9 @@ def add_recorded_shares(rows):
 		entries = recorded.get((row.invoice, row.consignor)) or []
 		# The remark that pos_integration writes for each invoice line
 		remark = get_sale_remark(row.item_code, flt(row.quantity))
-		entry = next((e for e in entries if e.remarks == remark), None)
+		entry = next((e for e in entries if base_remark(e.remarks) == remark), None)
 		if entry is None and row.get("docstatus") == 2:
-			entry = next((e for e in entries if e.remarks == CANCELLED + remark), None)
+			entry = next((e for e in entries if base_remark(e.remarks) == CANCELLED + remark), None)
 		if entry is None:
 			# Same item, written with another quantity format
 			for candidate in entries:

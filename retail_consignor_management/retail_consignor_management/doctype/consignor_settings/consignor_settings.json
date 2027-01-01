@@ -87,6 +87,14 @@
    "description": "Send email to consignor when automatic discount is applied"
   },
   {
+   "fieldname": "unknown_discount_paid_on",
+   "fieldtype": "Select",
+   "label": "Discount of Unknown Source",
+   "options": "List price (as a store discount)\nDiscounted price (as a Consignor discount)",
+   "default": "List price (as a store discount)",
+   "description": "Used when a sale was discounted but nothing shows whether the store or the Consignor gave the discount, for example past sales imported from External POS. The Consignor's share is paid on the chosen price."
+  },
+  {
    "fieldname": "expiry_section",
    "fieldtype": "Section Break",
    "label": "Consignment Period & Expiry"
@@ -546,6 +554,7 @@
   "discount_tiers",
   "column_break_pricing",
   "discount_notification",
+  "unknown_discount_paid_on",
   "expiry_section",
   "default_consignment_days",
   "expiry_warning_days",

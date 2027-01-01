@@ -11,7 +11,11 @@
   "unit_price",
   "total_amount",
   "consignor_share",
-  "store_share"
+  "store_share",
+  "list_price",
+  "discount_amount",
+  "discount_source",
+  "discount_note"
  ],
  "fields": [
   {
@@ -64,6 +68,30 @@
    "fieldtype": "Currency",
    "label": "Store Share",
    "precision": "2"
+  },
+  {
+   "fieldname": "list_price",
+   "fieldtype": "Currency",
+   "label": "List Price",
+   "read_only": 1
+  },
+  {
+   "fieldname": "discount_amount",
+   "fieldtype": "Currency",
+   "label": "Discount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "discount_source",
+   "fieldtype": "Data",
+   "label": "Discount Given By",
+   "read_only": 1
+  },
+  {
+   "fieldname": "discount_note",
+   "fieldtype": "Small Text",
+   "label": "Discount Note",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,

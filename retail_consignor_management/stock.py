@@ -137,7 +137,7 @@ def change_account_balance(consignor, amount):
 	frappe.db.set_value("Store Consignor", consignor, "account_balance", flt(flt(balance) + flt(amount), 2))
 
 
-def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None, consignor_rate=None, outlet=None, original_invoice=None):
+def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None, consignor_rate=None, outlet=None, original_invoice=None, discount=None):
 	if entry_type not in ACTIVITY_LABELS:
 		frappe.throw(f"Invalid ledger type: {entry_type}")
 	doc = frappe.get_doc(
@@ -158,6 +158,14 @@ def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctyp
 			"remarks": remarks,
 		}
 	)
+	if discount:
+		# List price, discount and who gave it, when the ledger has those fields.
+		meta = getattr(doc, "meta", None)
+		if meta is None and hasattr(frappe, "get_meta"):
+			meta = frappe.get_meta("Consignor Ledger Entry")
+		for field, value in discount.items():
+			if meta is None or meta.has_field(field):
+				doc.set(field, value)
 	doc.insert(ignore_permissions=True)
 	return doc.name
 
