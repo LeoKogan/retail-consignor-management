@@ -7,6 +7,8 @@ With stock posting on, a sale already books the consignor's share as cost, and t
 Consignment Stock Clearing account:
     payout: clearing account to bank or cash
     rent:   clearing account to cost, so the cost goes down
+    loss adjustment (paid):   cost to clearing account (offsetting the Material Issue's debit to clearing)
+    gain adjustment (clawback): clearing account to cost (offsetting the Material Receipt's credit to clearing)
 Store credit: the Retail Store app moves the credit with its bonus out of the same account, and the bonus is
 then moved to cost, because the store pays it.
 With stock posting off, a sale books no cost. The payout is the cost, and it is already lower by the rent:
@@ -88,6 +90,46 @@ def record_fee(fee):
 		_post(
 			company, _require_clearing_account(company), get_cost_account(company), fee.total_amount, fee.posting_date,
 			_("Rent or fee {0} deducted from {1}").format(fee.name, fee.consignor),
+		),
+	)
+
+
+def record_adjustment(adjustment):
+	"""Book shrinkage/loss cost when the store pays for missing or damaged stock, or reverse cost on a count gain clawback.
+
+	With stock posting on, the Stock Entry moves inventory against Consignment Stock Clearing (2220):
+	    loss (amount > 0): Material Issue Dr 2220 / Cr Inventory, plus JE Dr Cost / Cr 2220
+	                       -> net Dr Cost / Cr Inventory; 2220 keeps the liability owed to the consignor ($0 revenue, $0 GST).
+	    gain (amount < 0): Material Receipt Dr Inventory / Cr 2220, plus JE Dr 2220 / Cr Cost
+	                       -> net Dr Inventory / Cr Cost; 2220 stays net 0, matching the clawback from their balance.
+	With stock posting off, the consignor's balance already reflects the credit or deduction and the payout books the cost.
+	"""
+	if not is_recorded(adjustment) or not posting_enabled():
+		return
+	amount = flt(adjustment.get("consignor_amount"), 2)
+	if not amount:
+		return
+	company = get_company()
+	clearing, cost = _require_clearing_account(company), get_cost_account(company)
+	if amount > 0:
+		debit, credit = cost, clearing
+		remark = (
+			_("Inventory count loss {0} for {1}")
+			if adjustment.get("inventory_count")
+			else _("Damaged consignment stock {0} for {1}")
+		)
+	else:
+		debit, credit = clearing, cost
+		remark = _("Inventory count gain clawback {0} for {1}")
+	_link(
+		adjustment,
+		_post(
+			company,
+			debit,
+			credit,
+			abs(amount),
+			adjustment.date,
+			remark.format(adjustment.name, adjustment.consignor),
 		),
 	)
 

@@ -114,7 +114,7 @@ def get_returns(consignor, name=None, all_rows=False):
             )
             if r.get("inventory_count"):
                 r["damage_summary"] = _("Inventory count") + ": " + (
-                    _("extra pieces found") if r.stock_change == "Add"
+                    (_("extra pieces found (deducted)") if r.responsibility == "Store" else _("extra pieces found (not deducted)")) if r.stock_change == "Add"
                     else _("missing (paid)") if r.responsibility == "Store" else _("missing (not paid)")
                 )
                 if r.status in ("Prepared", "Cancelled"):

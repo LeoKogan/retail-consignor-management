@@ -43,10 +43,17 @@ frappe.ui.form.on("Consignor Adjustment", {
 		const waiting = frm.doc.docstatus === 0;
 		let message;
 		if (frm.doc.docstatus === 2) message = __("Cancelled.");
-		else if (frm.doc.stock_change === "Add")
-			message = waiting
-				? __("A store count found extra pieces. Approving adds them to the stock. Nothing is taken from the consignor.")
-				: __("Extra pieces from a store count were added to the stock.");
+		else if (frm.doc.stock_change === "Add") {
+			const deducted = format_currency(Math.abs(frm.doc.consignor_amount || 0));
+			if (frm.doc.responsibility === "Store")
+				message = waiting
+					? __("A store count found extra pieces. Approving adds them to the stock and deducts {0} from the consignor's balance. Choose Consignor under Responsibility to deduct nothing.", [deducted])
+					: __("Extra pieces from a store count were added to the stock, and {0} was deducted from the consignor's balance.", [deducted]);
+			else
+				message = waiting
+					? __("A store count found extra pieces. Approving adds them to the stock and deducts nothing.")
+					: __("Extra pieces from a store count were added to the stock. Nothing was deducted.");
+		}
 		else if (frm.doc.responsibility === "Store")
 			message = waiting
 				? __("A store count found missing pieces. Approving removes them from the stock and credits {0} to the consignor. Choose Consignor under Responsibility to credit nothing.", [amount])

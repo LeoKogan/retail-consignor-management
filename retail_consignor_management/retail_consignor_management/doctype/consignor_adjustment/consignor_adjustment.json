@@ -116,6 +116,15 @@
    "no_copy": 1
   },
   {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Journal Entry",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
    "fieldname": "amended_from",
    "label": "Amended From",
    "fieldtype": "Link",
@@ -209,9 +218,10 @@
   "count_comparison",
   "comments",
   "consignor_return",
+  "journal_entry",
   "amended_from",
   "legacy_stock_return"
  ],
- "modified": "2026-12-31 01:00:00.000000",
+ "modified": "2027-01-01 16:45:00.000000",
  "icon": "fa fa-sliders"
 }
