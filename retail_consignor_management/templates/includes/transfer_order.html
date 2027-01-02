@@ -1,0 +1,27 @@
+{# One transfer as an expandable row. Expects `r` and `focus_entry`. #}
+{% from "templates/includes/status.html" import badge %}
+{% from "templates/includes/portal_order_count.html" import count as order_count %}
+<details class="cx-order"{% if focus_entry %} open{% endif %}>
+  <summary>
+    <strong>{{ (r.origin or "—") | e }} → {{ (r.destination or "—") | e }}</strong>
+    <span class="cx-muted">{{ r.posting_date }} · {{ r.name | e }}</span>
+    {{ badge(r.status) }}
+    <span class="cx-muted cx-order-count">{{ order_count(r.line_items, "qty") }}</span>
+  </summary>
+  <div class="cx-order-body">
+    <div class="cx-table-wrap"><table class="cx-table">
+      <thead><tr><th>SKU</th><th>Product</th>{% if r.several_routes %}<th>From</th><th>To</th>{% endif %}<th class="cx-num">Qty</th></tr></thead>
+      <tbody>
+      {% for it in r.line_items %}
+        <tr>
+          <td>{{ (it.product or "") | upper | e }}</td>
+          <td>{{ it.product_name | e }}</td>
+          {% if r.several_routes %}<td>{{ (it.origin or "—") | e }}</td><td>{{ (it.destination or "—") | e }}</td>{% endif %}
+          <td class="cx-num">{{ it.qty }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if r.archived %}<p class="cx-muted">Archived transfer. Current stock unchanged.</p>{% endif %}
+  </div>
+</details>

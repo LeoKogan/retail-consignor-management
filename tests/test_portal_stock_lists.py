@@ -293,10 +293,11 @@ class StockMovementListsTests(OfflineTest):
 			with self.subTest(kind=kind):
 				exported = self.export(kind, outlet=SOUTH, sort="date", direction="asc", page="2", per_page="10")
 				extra = "Retail price" if kind == "dropoffs" else "Reason"
-				self.assertEqual(exported[0], ["Document", "Date", "Status", "Outlet", "SKU", "Product", "Qty", extra])
+				places = ["From", "To"] if kind == "transfers" else ["Outlet"]
+				self.assertEqual(exported[0], ["Document", "Date", "Status", *places, "SKU", "Product", "Qty", extra])
 				expected = 52 + (0 if kind == "transfers" else 1)
 				self.assertEqual(len(exported) - 1, expected)
-				self.assertEqual({row[3] for row in exported[1:]}, {"CFM South"})
+				self.assertEqual({row[4 if kind == "transfers" else 3] for row in exported[1:]}, {"CFM South"})
 				self.assertEqual([row[1] for row in exported[1:]], sorted(row[1] for row in exported[1:]))
 				self.assertNotIn("OTHER", str(exported))
 				self.assertNotIn("NOT-TRANSFER", str(exported))
@@ -406,14 +407,99 @@ class StockMovementListsTests(OfflineTest):
 				self.assertIn("Start date cannot be after end date.", context.portal_list["errors"])
 				self.assertEqual(context[self.kinds[kind][1]], [])
 
-	def test_adjustments_page_keeps_its_existing_list(self):
-		self.f.form_dict = D()
+	def entry(self, name, qty, outlet, remarks, entry_type="Transfer", product="ali-cup-001", **values):
+		self.s.add("Consignor Ledger Entry", **{**dict(
+			name=name, consignor=ME, posting_date="2026-12-31", entry_type=entry_type, qty=qty, amount=0,
+			reference_doctype="Consignor Product", reference_name=product, outlet=outlet, remarks=remarks,
+			creation="2026-12-31 10:00:00", docstatus=0, owner="staff@example.com"), **values})
+
+	def move(self, name, number, product="ali-cup-001", label="Ceramic Cup", qty=1, cancelled=False, **values):
+		"""The two rows a transfer from West to South writes for each product."""
+		remarks = ("Cancelled: " if cancelled else "") + f"{label}: CFM West to CFM South · {number}"
+		for side, outlet, change in (("out", WEST, -qty), ("in", SOUTH, qty)):
+			self.entry(f"{name}-{side}", change * (-1 if cancelled else 1), outlet, remarks, product=product, **values)
+
+	IMPORTED = "external-pos-transfer:35830c4a | Trans QUE8 - Thu, Nov 26, 2026 | archived; current stock unchanged"
+
+	def test_a_transfer_is_one_row_with_its_products(self):
+		for number, title in ((self.IMPORTED, "Trans QUE8 - Thu, Nov 26, 2026"), ("MAT-STE-2026-00007", "MAT-STE-2026-00007")):
+			with self.subTest(title=title):
+				self.move(title + "-a", number, qty=2)
+				self.move(title + "-b", number, product="ali-mug-002", label="Blue Mug · large: tall")
+				found = [row for row in self.rows("transfers") if row.name == title]
+				self.assertEqual(len(found), 1)
+				row = found[0]
+				self.assertEqual((row.origin, row.destination, row.status), ("CFM West", "CFM South", "Completed"))
+				self.assertEqual([(line["product"], line["qty"]) for line in row.line_items],
+				                 [("ali-mug-002", 1), ("ali-cup-001", 2)])
+				for outlet in (WEST, SOUTH):  # found from both ends
+					self.assertIn(title, self.names("transfers", outlet=outlet))
+				context = self.load("transfers", entry=title + "-b-in")
+				self.assertEqual([r.name for r in context.recent_adjustments], [title])
+				html = self.html("transfers", context)
+				for text in ("CFM West → CFM South", "2 products · 3 units", "ALI-CUP-001", "ALI-MUG-002", '<details class="cx-order" open>'):
+					self.assertIn(text, html)
+				self.assertNotIn("35830c4a", html)
+				self.assertEqual([r[3:7] for r in self.export("transfers", q="mug", date_from="2026-12-31") if r[0] == title],
+				                 [["CFM West", "CFM South", "ALI-MUG-002", "Blue Mug"], ["CFM West", "CFM South", "ALI-CUP-001", "Ceramic Cup"]])
+
+	def test_a_cancelled_transfer_stays_one_row(self):
+		self.move("T", "MAT-STE-1", qty=2)
+		self.move("C", "MAT-STE-1", qty=2, cancelled=True, posting_date="2027-01-01")
+		row = self.rows("transfers")[0]
+		self.assertEqual((row.name, row.status, row.posting_date, row.origin, row.destination),
+		                 ("MAT-STE-1", "Cancelled", "2026-12-31", "CFM West", "CFM South"))
+		self.assertEqual([line["qty"] for line in row.line_items], [2])
+
+	def test_a_transfer_between_several_stores_names_them_per_product(self):
+		self.move("A", "MAT-STE-2")
+		remarks = "Blue Mug: CFM South to another outlet · MAT-STE-2"
+		self.entry("B-out", -1, SOUTH, remarks, product="ali-mug-002")
+		self.entry("B-in", 1, None, remarks, product="ali-mug-002")
+		row = self.rows("transfers")[0]
+		self.assertTrue(row.several_routes)
+		self.assertEqual([(line["origin"], line["destination"]) for line in row.line_items],
+		                 [("CFM South", "another outlet"), ("CFM West", "CFM South")])
+
+	def adjustments(self, **params):
+		self.f.form_dict = D(params)
 		self.f.local.request = types.SimpleNamespace(path="/consignor-adjustments")
 		context = D()
 		self.module("transfers").get_context(context)
+		return context
+
+	def test_adjustments_and_counts_are_one_row_each(self):
+		for i, (product, label) in enumerate((("ali-cup-001", "Ceramic Cup"), ("ali-mug-002", "Blue Mug"))):
+			self.entry(f"LOST-{i}", -2, WEST, f"Shelf · fell · {label} · paid by the store", "Lost", product,
+			           amount=10, creation=f"2026-12-31 10:00:0{i}.5")
+			self.entry(f"COUNT-{i}", -i, WEST, f"{label}: counted {5 - i}, expected 5"
+			           + (" · missing, paid by the store" if i else "") + " · Year end", "Inventory Count", product,
+			           amount=5 * i, creation=f"2026-12-31 11:00:0{i}")
+		# The same note later the same day is another adjustment.
+		self.entry("LOST-LATER", -1, WEST, "Shelf · fell · Blue Mug · paid by the store", "Lost", "ali-mug-002",
+		           creation="2026-12-31 15:00:00")
+		context = self.adjustments()
 		self.assertFalse(context.transfer_page)
-		self.assertFalse(context.portal_list)
-		self.assertEqual(len(context.recent_adjustments), 50)
+		rows = context.recent_adjustments
+		self.assertEqual([(r.name, len(r.line_items), r.note, r.amount) for r in rows], [
+			("LOST-LATER", 1, "Shelf · fell", 0), ("COUNT-0", 2, "Year end", 5), ("LOST-0", 2, "Shelf · fell", 20),
+			("NOT-TRANSFER", 1, "", 0)])
+		self.assertEqual([(l["expected"], l["counted"], l["qty"]) for l in rows[1].line_items], [(5, 5, 0), (5, 4, -1)])
 		html = self.html("transfers", context)
-		self.assertIn("<th>Type</th>", html)
-		self.assertNotIn("Export CSV", html)
+		for text in ("2 products · 1 with a difference · &#36;5.00", "2 products · 4 units · &#36;20.00", "Export CSV", "Missing, paid by the store"):
+			self.assertIn(text, html)
+		self.assertEqual([r.name for r in self.adjustments(entry="LOST-1").recent_adjustments], ["LOST-0"])
+		self.assertEqual([r.name for r in self.adjustments(status="Inventory count").recent_adjustments], ["COUNT-0"])
+		self.assertEqual(self.adjustments(entry="OTHER-TR-200").recent_adjustments, [])
+		# Older ledger links opened transfers on this page.
+		old = self.adjustments(entry="OWN-TR-003")
+		self.assertTrue(old.transfer_page)
+		self.assertEqual([r.name for r in old.recent_adjustments], ["OWN-TR-003"])
+
+		self.f.local.request = types.SimpleNamespace(path="/api/method/retail_consignor_management.portal_lists.export_adjustments")
+		self.f.form_dict = D()
+		self.f.local.response = D()
+		self.lists.export_adjustments()
+		exported = list(csv.reader(io.StringIO(self.f.local.response.filecontent.decode("utf-8-sig"))))
+		self.assertEqual(exported[0], ["Document", "Date", "Type", "Outlet", "SKU", "Product", "Qty", "Reason"])
+		self.assertEqual(len(exported), 7)
