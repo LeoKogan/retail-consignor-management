@@ -1,11 +1,11 @@
-"""Generate a consignor's monthly report from recorded sales."""
+"""Generate a consignor's monthly report from the consignor ledger."""
 
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
 import frappe
 from frappe import _
-from frappe.utils import flt, get_first_day, get_last_day, getdate, nowdate
+from frappe.utils import cint, flt, get_first_day, get_last_day, getdate, nowdate
 
 from retail_consignor_management.permissions import is_consignment_manager, is_manager
 from retail_consignor_management.rent import get_carried_amount, get_closing_balance, get_month_fees, set_report_fees
@@ -33,15 +33,16 @@ def get_month_range(month):
 
 
 def get_month_sales(month, consignor=None):
-	"""The month's sale lines of each consignor: {consignor: [lines]}."""
-	from retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales import execute
+	"""The month's sale lines of each consignor, from the consignor ledger: {consignor: [lines]}.
+
+	Each Sale or Sale Return ledger entry of the month is one line, with the share and rate
+	recorded when the sale was made. Sales without a ledger entry are kept, with a share of 0.
+	"""
+	from retail_consignor_management.ledger_sales import get_ledger_sales, log_problems
 
 	start, end = get_month_range(month)
-	_columns, rows, *_rest = execute({"from_date": str(start), "to_date": str(end), "consignor": consignor})
-	sales = {}
-	for row in rows:
-		if row.consignor:
-			sales.setdefault(row.consignor, []).append(row)
+	sales, problems = get_ledger_sales(start, end, consignor)
+	log_problems(month, problems)
 	return sales
 
 
@@ -75,12 +76,17 @@ def save_report(consignor, month, rows):
 	if not rows and not fees:
 		frappe.throw(_("No sales or fees found for {0} in {1}.").format(consignor, month))
 
+	# Serialize report creation for this Consignor, including a manual action and the scheduled job.
+	frappe.db.get_value("Store Consignor", consignor, "name", for_update=True)
 	existing = frappe.db.get_value(
 		"Consignor Sales Report", {"email_id": consignor, "month_of_sales": month}, "name"
 	)
 	if existing:
+		locked = frappe.db.get_value(
+			"Consignor Sales Report", existing, ["report_sent", "report_status"], as_dict=True, for_update=True
+		)
 		doc = frappe.get_doc("Consignor Sales Report", existing)
-		if doc.report_sent or doc.report_status == "Sent":
+		if doc.report_sent or doc.report_status == "Sent" or (locked and (cint(locked.report_sent) or locked.report_status == "Sent")):
 			frappe.throw(_("Monthly report {0} has already been sent.").format(existing))
 		doc.set("summary_of_consignor_sales", [])
 	else:
@@ -105,6 +111,10 @@ def save_report(consignor, month, rows):
 				"total_amount": retail,
 				"consignor_share": share,
 				"store_share": flt(retail - share, 2),
+				"list_price": flt(r.get("list_price"), 2),
+				"discount_amount": flt(r.get("discount_amount"), 2),
+				"discount_source": r.get("discount_source") or "",
+				"discount_note": r.get("discount_note") or "",
 			},
 		)
 	doc.update(

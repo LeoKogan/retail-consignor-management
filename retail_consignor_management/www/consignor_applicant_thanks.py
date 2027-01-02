@@ -12,5 +12,8 @@ def get_context(context):
 	context.no_breadcrumbs = 1
 	context.show_sidebar = 0
 	context.title = "Thank you for your application"
-	context.brand_html = "Crafted Goods"
+	from markupsafe import escape
+	from retail_consignor_management.branding import brand_names
+
+	context.brand_html = escape(brand_names()[0])
 	return context

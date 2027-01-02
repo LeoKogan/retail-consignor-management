@@ -19,7 +19,7 @@ MODULE = "Retail Consignor Management"
 
 # DocTypes provided by Frappe and ERPNext that this app links to.
 CORE_DOCTYPES = {
-	"Account", "Brand", "Company", "Country", "DocType", "Email Account", "Item",
+	"Account", "Address", "Bank Account", "Brand", "Company", "Country", "DocType", "Email Account", "Item",
 	"Item Price", "Journal Entry", "Role", "Stock Entry", "Store Inventory Count", "UOM", "User", "Warehouse", "Workflow State",
 	"Cost Center", "Supplier", "Customer", "Mode of Payment", "Branch", "Employee",
 }

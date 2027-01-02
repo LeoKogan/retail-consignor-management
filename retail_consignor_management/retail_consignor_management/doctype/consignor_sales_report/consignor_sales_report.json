@@ -218,7 +218,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-30 18:40:00.000000",
+ "modified": "2027-01-01 16:40:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Consignor Management",
  "name": "Consignor Sales Report",
@@ -279,5 +279,6 @@
  "sort_order": "DESC",
  "states": [],
  "track_changes": 1,
- "icon": "fa fa-line-chart"
+ "icon": "fa fa-line-chart",
+ "default_print_format": "Format for Consignor Monthly Sales Report"
 }

@@ -9,6 +9,8 @@ Every consignor has a Next Rent Date. It only ever moves forward, also while not
 turning rent on, or changing what one consignor pays, never charges a period that already started.
 """
 
+import calendar
+
 import frappe
 from frappe import _
 from frappe.utils import add_days, add_months, cint, flt, getdate, nowdate
@@ -135,6 +137,12 @@ def charge_rent():
 		return
 	for name in frappe.get_all("Store Consignor", pluck="name", limit_page_length=0):
 		try:
+			if cint(settings.get("auto_create_reports")) or cint(settings.get("auto_send_reports")):
+				# Frappe's daily jobs run at midnight. Keep pending rent from the month that just ended
+				# before moving this Consignor on to the current period.
+				current = getdate(nowdate()).replace(day=1)
+				last = getdate(add_days(current, -1))
+				charge_consignor(name, settings, first=last.replace(day=1), last=last)
 			charge_consignor(name, settings)
 			frappe.db.commit()
 		except Exception:
@@ -142,13 +150,39 @@ def charge_rent():
 			frappe.log_error(title=f"Rent was not charged: {name}", message=frappe.get_traceback())
 
 
-def charge_consignor(name, settings):
+def charge_month_rent(month):
+	"""Charge rent that became due in a finished month and is still pending.
+
+	The fee is posted on the day the rent became due, so the month's report includes it.
+	The existing consignor lock, next rent date and overlap check prevent double charges.
+	"""
+	settings = frappe.get_single("Consignor Settings")
+	if not cint(settings.charge_rent):
+		return []
+	first = getdate(month + "-01")
+	last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+	failed = []
+	for name in frappe.get_all("Store Consignor", pluck="name", limit_page_length=0):
+		try:
+			charge_consignor(name, settings, first=first, last=last)
+			frappe.db.commit()
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(title=f"Rent was not charged: {name}", message=frappe.get_traceback())
+			failed.append(name)
+	return failed
+
+
+def charge_consignor(name, settings, first=None, last=None):
 	"""Charge the period that is running now, if its first day has come and it isn't charged yet."""
 	# Locks the consignor, so two jobs at once can't charge the same period.
 	frappe.db.get_value("Store Consignor", name, "rent_next_date", for_update=True)
 	consignor = frappe.get_doc("Store Consignor", name)
-	today = getdate(nowdate())
+	historical = last is not None
+	today = getdate(last) if historical else getdate(nowdate())
 	if not consignor.rent_next_date:
+		if historical:
+			return None  # Never initialized: don't start charging a period that already ended.
 		consignor.rent_next_date = get_next_rent_date(consignor, settings)
 		_set_next_date(name, consignor.rent_next_date)
 	start = getdate(consignor.rent_next_date)
@@ -157,8 +191,10 @@ def charge_consignor(name, settings):
 
 	months = get_period_months(settings)
 	# When the scheduler was off for longer than a period, the periods that ended are not charged.
-	while getdate(add_months(start, months)) <= today:
+	while getdate(add_months(start, months)) <= today or (historical and start < first):
 		start = getdate(add_months(start, months))
+	if historical and start > today:
+		return None
 	end = get_period_end(start, months)
 	_set_next_date(name, add_days(end, 1))
 
@@ -172,7 +208,7 @@ def charge_consignor(name, settings):
 			"doctype": "Consignor Fee",
 			"consignor": name,
 			"fee_type": "Rent",
-			"posting_date": nowdate(),
+			"posting_date": str(start) if historical else nowdate(),
 			"period_start": start,
 			"period_end": end,
 			"gst_percent": flt(settings.rent_gst_percent),
@@ -276,7 +312,7 @@ def validate_rent_settings(settings):
 
 
 def get_line_label(line):
-	"""How a line of a charge reads on the portal, such as: Shelf, CFM West."""
+	"""How a line of a charge reads on the portal, such as: Shelf, Main Street."""
 	return ", ".join(part for part in (line.description, get_label(line.outlet) if line.outlet else None) if part)
 
 

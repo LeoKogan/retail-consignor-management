@@ -119,7 +119,9 @@ class ConsignorStatusTests(OfflineTest):
 			self.f.form_dict["show_terminated"] = show
 
 		def apply(context, consignor):
-			context.consignor_name = consignor
+			with mock.patch.object(portal, "get_portal_rights", lambda: {}), \
+				mock.patch.object(portal, "has_pending_returns", lambda _: False):
+				portal.apply_portal_context(context, consignor)
 			context.is_staff = staff
 
 		# End context loading after the status and selector have been prepared.
@@ -176,7 +178,7 @@ class ConsignorStatusTests(OfflineTest):
 		self.assertEqual([r.name for r in c.consignor_list], ["active", "ended", "ended2"])
 		self.assertIn('value="1" checked', self.render(c))
 
-		c = self.page(selected="ended")
+		c = self.page(selected="ended", show="0")
 		self.assertEqual([r.name for r in c.consignor_list], ["active", "ended"])
 		self.assertEqual(c.consignor_status_display.colour, "#dc2626")
 		# Complete the remaining context needed to render this consignor.
@@ -198,6 +200,105 @@ class ConsignorStatusTests(OfflineTest):
 		html = self.render(c)
 		self.assertNotIn("--cx-status-color:", html)
 		self.assertNotIn("<b>unsafe</b>", html)
+
+	def test_filter_is_shared_by_every_picker_page_and_persists(self):
+		from jinja2 import DictLoader, Environment, ChoiceLoader, FileSystemLoader
+
+		self.st.seed_statuses()
+		self.s.find("Consignor Status", "On Hold")[0]["colour"] = "#123456"
+		self.s.add("Store Consignor", name="active", brand_name="Active Brand", prefix="A1", consignor_status="On Hold")
+		self.s.add("Store Consignor", name="ended", brand_name="Ended Brand", prefix="E1", consignor_status="Terminated")
+		self.s.add("Store Consignor", name="ended2", brand_name="Other Ended Brand", prefix="E2", consignor_status="Terminated")
+		portal = importlib.import_module("retail_consignor_management.portal")
+
+		class Stop(Exception):
+			pass
+
+		pages = sorted(
+			path for path in (ROOT / "retail_consignor_management/www").rglob("*.html")
+			if "templates/includes/consignor_picker.html" in path.read_text()
+		)
+		self.assertGreaterEqual(len(pages), 12)
+		picker = Environment(
+			loader=FileSystemLoader(str(ROOT / "retail_consignor_management")), autoescape=True
+		).get_template("templates/includes/consignor_picker.html")
+
+		def shared(context, consignor):
+			real(context, consignor)
+			raise Stop()
+
+		real = portal.apply_portal_context
+
+		def load(path):
+			relative = path.relative_to(ROOT).with_suffix("")
+			name = ".".join(relative.parts)
+			if path.name == "home.html":
+				name = ".".join(relative.parts[:-1] + ("home",))
+				# The home route may be rendered from a different controller.
+			controller = path.with_suffix(".py")
+			if not controller.exists():
+				controller = path.parent / "index.py"
+				name = ".".join(controller.relative_to(ROOT).with_suffix("").parts)
+			return importlib.import_module(name)
+
+		patches = [
+			mock.patch.object(portal, "is_staff", lambda: True),
+			mock.patch.object(portal, "has_pending_returns", lambda _: False),
+			mock.patch.object(portal, "get_portal_rights", lambda: {}),
+		]
+		for item in patches:
+			item.start()
+			self.addCleanup(item.stop)
+
+		def context_for(module):
+			context = D()
+			with mock.patch.object(module, "apply_portal_context", shared), \
+				mock.patch.object(module, "require_consignor_user", lambda *args, **kwargs: "ended", create=True):
+				try:
+					module.get_context(context)
+				except Stop:
+					pass
+			return context
+
+		for path in pages:
+			module = load(path)
+			with self.subTest(page=path.name):
+				self.f.form_dict = D(show_terminated="0")
+				c = context_for(module)
+				self.assertTrue(c.status_filter_enabled)
+				self.assertEqual([r.name for r in c.consignor_list], ["active", "ended"])
+				html = picker.render(dict(c))
+				self.assertIn('id="show-terminated"', html)
+				self.assertIn('data-status="On Hold" data-colour="#123456"', html)
+				self.assertIn('data-status="Terminated" data-colour="#e57373"', html)
+				self.assertNotIn("Other Ended Brand", html)
+
+				self.f.form_dict = D(show_terminated="1", picker_filter="1")
+				c = context_for(module)
+				self.assertEqual([r.name for r in c.consignor_list], ["active", "ended", "ended2"])
+
+				# Moving to another page keeps the choice, including after a redirect.
+				self.f.form_dict = D()
+				c = context_for(module)
+				self.assertTrue(c.show_terminated)
+				html = picker.render(dict(c))
+				self.assertIn('value="1" checked', html)
+				self.assertIn('name="picker_filter" value="1"', html)
+
+				# Unticking the checkbox does not send show_terminated.
+				self.f.form_dict = D(picker_filter="1")
+				c = context_for(module)
+				self.assertFalse(c.show_terminated)
+				self.f.form_dict = D()
+				self.assertFalse(context_for(module).show_terminated)
+
+		css = (ROOT / "retail_consignor_management/public/css/consignor_portal.css").read_text()
+		self.assertIn(".cx-wrap .cx-combo-terminated .cx-combo-status", css)
+		self.assertIn("color: #e57373 !important", css)
+		self.assertIn("font-style: italic", css)
+		with mock.patch.object(portal, "is_staff", lambda: False):
+			self.f.form_dict = D(show_terminated="1")
+			self.assertFalse(portal.get_show_terminated(remember=True))
 
 	def test_status_validation(self):
 		module = importlib.import_module(

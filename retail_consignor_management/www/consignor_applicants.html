@@ -1,0 +1,234 @@
+{% extends "templates/web.html" %}
+{%- macro badge(status) -%}
+<span class="cx-badge {% if status in ('Accepted', 'Contract Signed', 'Consignor Created') %}cx-badge-approved{% elif status in ('Rejected', 'Declined Terms') %}cx-badge-rejected{% elif status == 'Hold' %}cx-badge-other{% else %}cx-badge-pending{% endif %}">{{ status | e }}</span>
+{%- endmacro -%}
+{% block page_content %}
+<div class="cx-wrap" id="applicants">
+{% if not doc %}
+  <div class="cx-toolbar">
+    <div>
+      <h2>Consignor applicants</h2>
+      <p class="cx-muted">Open an application to review it and move it to its next step.</p>
+    </div>
+    <div class="cx-toolbar-actions"><a class="cx-btn cx-btn-secondary" href="/consignor-applicant" target="_blank" rel="noopener">Open the application form</a></div>
+  </div>
+  <nav class="cx-actions cx-applicant-tabs" aria-label="Applications by status">
+    {% for t in tabs %}<a class="cx-btn {% if not t.active %}cx-btn-secondary{% endif %}" href="{{ t.url | e }}"{% if t.active %} aria-current="true"{% endif %}>{{ t.label | e }} ({{ t.count }})</a>{% endfor %}
+  </nav>
+  {% include "templates/includes/portal_list_filters.html" %}
+  {% if rows %}
+  <div class="cx-table-wrap"><table class="cx-table">
+    {% include "templates/includes/portal_list_head.html" %}
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a href="/consignor-applicants?applicant={{ r.name | urlencode }}">{{ (r.brand_name or r.name) | e }}</a></td>
+        <td>{{ r.person | e }}</td>
+        <td>{{ (r.email_id or "") | e }}</td>
+        <td>{{ (r.places | join(", ") or "Not chosen yet") | e }}</td>
+        <td class="cx-nowrap">{{ frappe.utils.formatdate(r.creation, "medium") }}</td>
+        <td>{{ badge(r.status) }}</td>
+        <td>{{ r.next_step | e }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% include "templates/includes/portal_list_pager.html" %}
+  {% else %}
+  <div class="cx-empty">No applications here.</div>
+  {% endif %}
+{% else %}
+  <div class="cx-toolbar">
+    <div>
+      <p class="cx-muted"><a href="/consignor-applicants">All applicants</a></p>
+      <h2>{{ (doc.brand_name or doc.name) | e }} {{ badge(doc.application_status or "Received") }}</h2>
+      <p class="cx-muted">{{ ((doc.first_name or "") ~ " " ~ (doc.last_name or "")) | e }} applied on {{ frappe.utils.formatdate(doc.creation, "medium") }}</p>
+    </div>
+    <div class="cx-toolbar-actions">
+      {% if consignor_link %}<a class="cx-btn" href="/consignor-details?consignor={{ consignor_link | urlencode }}">Open the consignor</a>{% endif %}
+      {% if open_in_desk %}<a class="cx-btn cx-btn-secondary" href="/app/consignor-applicant/{{ doc.name | urlencode }}">Open in Desk</a>{% endif %}
+    </div>
+  </div>
+
+  {% if steps %}
+  <ol class="cx-steps">
+    {% for s in steps %}<li data-state="{{ s.state }}"{% if s.state == "current" %} aria-current="step"{% endif %}>{{ s.name | e }}{% if s.state == "skipped" %} <span>(skipped)</span>{% endif %}</li>{% endfor %}
+  </ol>
+  {% endif %}
+  <div class="cx-alert" id="applicant-result" role="status" hidden></div>
+
+  {% if actions %}
+  <div class="cx-card">
+    <h4>Next step</h4>
+    {% if emails_muted %}<div class="cx-alert">Email is switched off on this site. Emails from here wait in the Email Queue, and would go out if email is switched on later.</div>{% endif %}
+    {% if doc.application_status == "Contract Sent" %}
+    <p>{% if signing_status == "awaiting" %}Waiting for the applicant to sign online. The link works until {{ frappe.utils.formatdate(doc.contract_signing_expires_on, "medium") }}.
+      {% elif signing_status == "expired" %}The signing link has expired. Send the contract again for a new one.
+      {% else %}There is no signing link yet. Send the contract again to make one.{% endif %}</p>
+    {% endif %}
+    <ul class="cx-next-steps">
+      {% for a in actions %}
+      <li>
+        <button type="button" class="cx-btn {% if not a.main %}cx-btn-secondary{% endif %}{% if a.danger %} cx-btn-danger{% endif %}"
+          data-kind="{{ a.kind }}" data-to="{{ (a.to or '') | e }}" data-question="{{ (a.label ~ '? ' ~ a.effect) | e if a.confirm else '' }}"{% if a.blocked %} disabled{% endif %}>{{ a.label | e }}</button>
+        <span class="cx-muted">{{ (a.blocked or a.effect) | e }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    <input type="file" id="signed-contract" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" aria-label="Signed contract" hidden>
+  </div>
+  {% endif %}
+
+  <div class="cx-details-grid">
+    <div class="cx-card">
+      <h4>Contract details</h4>
+      {% if editable %}
+      <form id="contract-details">
+        <fieldset>
+          <legend>Locations</legend>
+          {% for value, label in stores %}<label class="cx-check"><input type="checkbox" name="location" value="{{ value | e }}"{% if value in chosen %} checked{% endif %}> {{ label | e }}</label>
+          {% else %}<p class="cx-muted">No stores are set up in Consignor Settings.</p>{% endfor %}
+        </fieldset>
+        {% if doc.location_choices and not chosen %}<p class="cx-muted">The applicant chose: {{ doc.location_choices | e }}</p>{% endif %}
+        <label for="consignor-rate">Consignor's share of each sale (%)</label>
+        <input id="consignor-rate" name="consignor_rate" type="number" min="1" max="100" step="any" value="{{ '%g' | format(rate) }}" required>
+        <label for="consignor-prefix">Consignor code</label>
+        <input id="consignor-prefix" name="consignor_prefix" type="text" maxlength="20" value="{{ (doc.consignor_prefix or '') | e }}" placeholder="Made from the brand name if empty">
+        <label for="consignor-category">Category</label>
+        <select id="consignor-category" name="consignor_category">
+          <option value="">None</option>
+          {% for c in categories %}<option value="{{ c | e }}"{% if c == doc.consignor_category %} selected{% endif %}>{{ c | e }}</option>{% endfor %}
+        </select>
+        <p class="cx-form-actions"><button class="cx-btn cx-btn-secondary" type="submit">Save contract details</button></p>
+      </form>
+      {% else %}
+      <dl>
+        <dt class="cx-muted">Locations</dt><dd>{% for row in doc.locations %}{{ (row.location_name or row.location) | e }}{% if not loop.last %}, {% endif %}{% else %}Not chosen{% endfor %}</dd>
+        <dt class="cx-muted">Consignor's share of each sale</dt><dd>{% if doc.consignor_rate %}{{ "%g" | format(doc.consignor_rate) }}%{% else %}Not set{% endif %}</dd>
+        <dt class="cx-muted">Consignor code</dt><dd>{{ (doc.consignor_prefix or "Made from the brand name") | e }}</dd>
+        {% if doc.consignor_category %}<dt class="cx-muted">Category</dt><dd>{{ doc.consignor_category | e }}</dd>{% endif %}
+        {% if doc.signed_contract %}<dt class="cx-muted">Signed contract</dt><dd><a href="{{ doc.signed_contract | e }}" target="_blank" rel="noopener">Open</a>{% if doc.contract_signed_on %}, signed online on {{ frappe.utils.formatdate(doc.contract_signed_on, "medium") }}{% endif %}</dd>{% endif %}
+      </dl>
+      {% if can_write and doc.application_status in ("Contract Sent", "Contract Received") %}<p class="cx-muted">The contract went out with these. To change them, put the application on hold, then send the contract again.</p>{% endif %}
+      {% endif %}
+    </div>
+    <div class="cx-card">
+      <h4>Applicant</h4>
+      <dl>
+        <dt class="cx-muted">Name</dt><dd>{{ ((doc.first_name or "") ~ " " ~ (doc.last_name or "")) | e }}</dd>
+        <dt class="cx-muted">Email</dt><dd><a href="mailto:{{ (doc.email_id or '') | e }}">{{ (doc.email_id or "-") | e }}</a></dd>
+        <dt class="cx-muted">Phone</dt><dd><a href="tel:{{ (doc.phone_number or '') | e }}">{{ (doc.phone_number or "-") | e }}</a></dd>
+        {% if doc.company_name %}<dt class="cx-muted">Company</dt><dd>{{ doc.company_name | e }}</dd>{% endif %}
+        <dt class="cx-muted">Address</dt><dd>{{ [doc.address, doc.city, doc.province, doc.postal_code] | select | join(", ") | e }}</dd>
+        <dt class="cx-muted">Payment method</dt><dd>{{ (doc.payment_method or "-") | e }}</dd>
+        <dt class="cx-muted">Collects GST</dt><dd>{% if doc.gst == "yes" %}Yes{% if doc.gst_number %} ({{ doc.gst_number | e }}){% endif %}{% else %}No{% endif %}</dd>
+      </dl>
+    </div>
+    <div class="cx-card">
+      <h4>Brand</h4>
+      <p class="cx-email-body">{{ (doc.brand_description or "No description.") | e }}</p>
+      {% if socials %}<dl>
+        {% for label, value, url in socials %}<dt class="cx-muted">{{ label }}</dt><dd class="cx-long-value">{% if url %}<a href="{{ url | e }}" target="_blank" rel="noopener noreferrer">{{ value | e }}</a>{% else %}{{ value | e }}{% endif %}</dd>{% endfor %}
+      </dl>{% endif %}
+    </div>
+  </div>
+
+  {% if photos %}
+  <h3>Product photos</h3>
+  <div class="cx-applicant-photos">
+    {% for image in photos %}<a href="{{ image | e }}" target="_blank" rel="noopener"><img src="{{ image | e }}" alt="Product photo {{ loop.index }}" loading="lazy"></a>{% endfor %}
+  </div>
+  {% endif %}
+
+  <h3>Notes</h3>
+  {% if can_write %}
+  <form id="note-form" class="cx-card">
+    <label for="applicant-note">Only staff see notes</label>
+    <textarea id="applicant-note" rows="2" maxlength="5000" required></textarea>
+    <p class="cx-form-actions"><button class="cx-btn cx-btn-secondary" type="submit">Add note</button></p>
+  </form>
+  {% endif %}
+  {% for n in notes %}
+  <div class="cx-card cx-note"><div class="cx-email-body">{{ n.text | e }}</div><div class="cx-muted">{{ n.by | e }}, {{ frappe.utils.format_datetime(n.creation, "medium") }}</div></div>
+  {% else %}
+  {% if not can_write %}<div class="cx-empty">No notes yet.</div>{% endif %}
+  {% endfor %}
+{% endif %}
+</div>
+{% if doc %}
+<script>
+frappe.ready(function(){
+  var page=document.getElementById("applicants"), result=document.getElementById("applicant-result");
+  var base={applicant:{{ doc.name | json }}, current_status:{{ (doc.application_status or "Received") | json }}};
+  var KEY="cx-applicant-result", METHOD="/api/method/retail_consignor_management.";
+  function show(text){ result.textContent=text; result.hidden=!text; if(text) result.scrollIntoView({block:"nearest"}); }
+  // The page reloads after each action, so the result is kept for the next view.
+  var kept=sessionStorage.getItem(KEY);
+  if(kept){ sessionStorage.removeItem(KEY); show(kept); }
+  function problem(data){
+    try {
+      var text=JSON.parse(data._server_messages || "[]").map(function(m){ return JSON.parse(m).message || ""; }).join(" ");
+      if(text) return new DOMParser().parseFromString(text, "text/html").body.textContent;
+    } catch(e) {}
+    return "That didn't work, and nothing was changed. Reload the page and try again.";
+  }
+  function call(method, args, done){
+    var open=Array.prototype.filter.call(page.querySelectorAll("button"), function(b){ return !b.disabled; });
+    var data=new FormData();
+    Object.keys(base).forEach(function(k){ data.append(k, base[k]); });
+    Object.keys(args).forEach(function(k){ data.append(k, args[k]); });
+    open.forEach(function(b){ b.disabled=true; });
+    show("Working…");
+    fetch(METHOD+method, {method:"POST", body:data, headers:{"X-Frappe-CSRF-Token":frappe.csrf_token, "Accept":"application/json"}})
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(body){ if(!r.ok) throw new Error(problem(body)); return body.message || {}; }); })
+      .then(done)
+      .catch(function(e){ open.forEach(function(b){ b.disabled=false; }); show(e.message); });
+  }
+  function reload(fallback){
+    return function(m){ sessionStorage.setItem(KEY, m.message || fallback || "Now at "+m.status+"."); location.reload(); };
+  }
+  var file=document.getElementById("signed-contract");
+  var run={
+    move:function(b){ call("applicants.move", {status:b.getAttribute("data-to")}, reload()); },
+    terms:function(){ call("applicants.send_terms", {}, reload()); },
+    resend:function(){ call("applicants.resend_contract", {}, reload()); },
+    convert:function(){ call("applicants.create_consignor", {}, reload()); },
+    upload:function(){ file.value=""; file.click(); },
+    link:function(){
+      call("contract_signing.get_signing_link", {}, function(m){
+        page.querySelectorAll("button[data-kind]").forEach(function(b){ b.disabled=false; });
+        if(!m.link){ show("The signing link doesn't work any more. Send the contract again."); return; }
+        navigator.clipboard ? navigator.clipboard.writeText(m.link).then(function(){ show("Signing link copied."); }, function(){ show(m.link); }) : show(m.link);
+      });
+    }
+  };
+  page.querySelectorAll("button[data-kind]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var question=b.getAttribute("data-question");
+      if(question && !confirm(question)) return;
+      run[b.getAttribute("data-kind")](b);
+    });
+  });
+  if(file) file.addEventListener("change", function(){
+    if(!file.files[0]) return;
+    if(!confirm("Use "+file.files[0].name+" as the signed contract and create the consignor?")) return;
+    call("applicants.upload_contract", {file:file.files[0]}, reload());
+  });
+  var details=document.getElementById("contract-details");
+  if(details) details.addEventListener("submit", function(e){
+    e.preventDefault();
+    var places=Array.prototype.map.call(details.querySelectorAll("[name=location]:checked"), function(i){ return i.value; });
+    call("applicants.save_terms", {
+      locations:JSON.stringify(places), consignor_rate:details.consignor_rate.value,
+      consignor_prefix:details.consignor_prefix.value, consignor_category:details.consignor_category.value
+    }, reload("Contract details saved."));
+  });
+  var note=document.getElementById("note-form");
+  if(note) note.addEventListener("submit", function(e){
+    e.preventDefault();
+    call("applicants.add_note", {note:document.getElementById("applicant-note").value}, reload());
+  });
+});
+</script>
+{% endif %}
+{% endblock %}

@@ -24,6 +24,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+from branding_helpers import ensure_seeded, seed_data  # noqa: E402
 
 
 class D(dict):
@@ -48,6 +50,7 @@ class Store:
 	def __init__(self):
 		self.rows = {}
 		self.singles = {}
+		self.defaults = {}
 		self.counter = 0
 
 	def add(self, doctype, **values):
@@ -79,6 +82,10 @@ class Store:
 
 def matches(actual, expected):
 	if isinstance(expected, (list, tuple)) and len(expected) == 2:
+		if isinstance(actual, (datetime.date, datetime.datetime)) or isinstance(expected[1], (datetime.date, datetime.datetime)):
+			actual = str(actual)[:10] if actual is not None else None
+			if expected[0] != "between":
+				expected = (expected[0], str(expected[1])[:10])
 		op, value = expected
 		if op == "in":
 			return actual in value
@@ -94,6 +101,8 @@ def matches(actual, expected):
 			return actual is not None and actual <= value
 		if op == ">=":
 			return actual is not None and actual >= value
+		if op == "between":
+			return actual is not None and str(value[0])[:10] <= str(actual)[:10] <= str(value[1])[:10]
 		raise AssertionError(f"Unsupported operator {op}")
 	return actual == expected
 
@@ -203,11 +212,23 @@ class DB:
 			return values if as_dict else tuple(values.values())
 		return row.get(field)
 
+	def get_values(self, doctype, filters=None, fieldname="name", as_dict=False, for_update=False, order_by=None, **kwargs):
+		rows = self.s.find(doctype, filters)
+		if as_dict:
+			return [D(r) for r in rows]
+		return [tuple(r.get(f) for f in fieldname) if isinstance(fieldname, (list, tuple)) else r.get(fieldname) for r in rows]
+
 	def get_singles_dict(self, doctype):
 		return D({field: value for (dt, field), value in self.s.singles.items() if dt == doctype})
 
 	def set_single_value(self, doctype, field, value, **kwargs):
 		self.s.singles[(doctype, field)] = value
+
+	def get_default(self, key, parent=None):
+		return self.s.defaults.get(key)
+
+	def set_default(self, key, value, parent=None):
+		self.s.defaults[key] = value
 
 	def set_value(self, doctype, name, field, value=None, **kwargs):
 		row = self.s.find(doctype, name)[0]
@@ -267,6 +288,12 @@ def make_frappe():
 	import secrets
 	f.generate_hash = lambda txt=None, length=56: secrets.token_hex((length + 1) // 2)[:length]
 	f.set_user = lambda user: setattr(f.session, "user", user)
+	def get_print(doctype, name, print_format=None, as_pdf=False, **kwargs):
+		if as_pdf:
+			return b"%PDF-test"
+		return '<html><body><div class="consignor-monthly-report-content">' + html.escape(str(name)) + "</div></body></html>"
+
+	f.get_print = get_print
 	f.msgprint = lambda *args, **kwargs: f.messages.append(args[0])
 	f.sendmail = lambda **kwargs: f.emails.append(kwargs)
 
@@ -364,6 +391,7 @@ def make_frappe():
 	f.has_permission = lambda *args, **kwargs: True
 	f.get_roles = lambda user=None: f.user_roles
 	f.only_for = lambda roles: None
+	f.get_installed_apps = lambda: list(f.installed_apps)
 
 	def reset():
 		f.store = Store()
@@ -373,6 +401,7 @@ def make_frappe():
 		f.session = D(user="staff@example.com")
 		f.form_dict = D()
 		f.user_roles = ["Consignor Manager"]
+		f.installed_apps = ["frappe", "erpnext", "hrms", "retail_store"]
 		cache = {}
 		f.cache = lambda: types.SimpleNamespace(
 			get_value=cache.get,
@@ -726,10 +755,25 @@ class MenuEntryTests(OfflineTest):
 		self.assertTrue(manager_only <= routes("Consignor Manager"))
 		self.assertEqual(manager_only & routes("Store Manager"), {"/consignor-transfer"})
 		self.assertFalse({"/consignor-ledger", "/consignor-payout", "/consignor-sales"} & routes("Store Associate"))
+		with mock.patch.object(menu.frappe, "has_permission", lambda *a, **k: True):
+			self.assertIn("/consignor-applicants", routes("Consignor Manager"))
+			self.assertNotIn("/consignor-applicants", routes("Consignor", linked="C-1"))
+		with mock.patch.object(menu.frappe, "has_permission", lambda *a, **k: False):
+			self.assertNotIn("/consignor-applicants", routes("Store Manager"))
 		self.assertIn("/consignor-ledger", routes("Consignor", linked="C-1"))
 		self.assertFalse(manager_only & routes("Consignor", linked="C-1"))
 		self.assertEqual(routes("Consignor"), set())
 		self.assertEqual(routes("HR Manager"), set())
+		self.assertNotIn("/label-creator", routes("Consignor", linked="C-1"))
+		self.f.installed_apps = ["frappe", "erpnext", "hrms", "retail_store", "retail_labels"]
+		self.assertIn("/label-creator", routes("Consignor", linked="C-1"))
+		self.assertIn("/label-creator", routes("Consignor Manager"))
+		items = []
+		with mock.patch.object(menu.frappe, "get_roles", lambda *a: ["Consignor"]), \
+			mock.patch.object(menu, "get_store_consignor_for_user", lambda: "C-1"):
+			items = menu.get_menu_items()
+		titles = [i["title"] for i in items]
+		self.assertEqual(titles[titles.index("Products") + 1], "Print labels")
 
 
 class PageScriptTests(unittest.TestCase):
@@ -741,6 +785,95 @@ class PageScriptTests(unittest.TestCase):
 				source = re.sub(r"\{\{.*?\}\}", "0", re.sub(r"\{%.*?%\}", "", script, flags=re.S), flags=re.S)
 				result = subprocess.run(["node", "--check", "-"], input=source, capture_output=True, text=True)
 				self.assertEqual(result.returncode, 0, f"{page.name}: {result.stderr}")
+		for path in (
+			app / "retail_consignor_management/doctype/consignor_applicant/consignor_applicant.js",
+			app / "retail_consignor_management/doctype/store_consignor/store_consignor.js",
+			app / "public/js/consignor_portal.js",
+		):
+			result = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
+			self.assertEqual(result.returncode, 0, f"{path.name}: {result.stderr}")
+
+	def test_desk_social_links_cover_all_five_fields(self):
+		for rel in (
+			"retail_consignor_management/retail_consignor_management/doctype/consignor_applicant/consignor_applicant.js",
+			"retail_consignor_management/retail_consignor_management/doctype/store_consignor/store_consignor.js",
+		):
+			js = (ROOT / rel).read_text(encoding="utf-8")
+			for field in ("instagram", "website", "etsy", "facebook", "tiktok"):
+				self.assertIn(f'["{field}"', js)
+			self.assertIn('__("Social")', js)
+			self.assertIn("cx-social-open", js)
+			self.assertIn(".control-input", js)
+
+	def test_apply_to_consign_link_is_once_in_the_nav_and_on_root_sign_in(self):
+		js = (ROOT / "retail_consignor_management/public/js/consignor_portal.js").read_text(encoding="utf-8")
+		self.assertIn('path === "/"', js)
+		self.assertIn('path === "/login"', js)
+		self.assertNotIn('querySelectorAll(".navbar-nav, .nav, .footer-links, .web-footer")', js)
+		self.assertIn("alreadyLinked(navbar)", js)
+
+	@unittest.skipUnless(shutil.which("node"), "node is not installed")
+	def test_web_form_client_script_validates_every_social_field(self):
+		web = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/web_form/consignor_applicant/consignor_applicant.json").read_text()
+		)
+		script = web["client_script"]
+		self.assertIn('[["etsy", "Etsy"], ["facebook", "Facebook"], ["tiktok", "TikTok"]].forEach', script)
+		self.assertNotIn('["etsy", "Etsy"], ["facebook", "Facebook"], ["tiktok", "TikTok"].forEach', script)
+		start = script.index('[["etsy"')
+		end = script.index("var website", start)
+		loop = script[start:end]
+		source = (
+			'const values = {etsy: "bad shop!", facebook: "has space", tiktok: "also bad"};\n'
+			"function getv(field) { return values[field] || ''; }\n"
+			'let message = "";\n'
+			+ loop
+			+ "if (!message.includes('Etsy') || !message.includes('Facebook') || !message.includes('TikTok')) {\n"
+			"  console.error(message); process.exit(1);\n"
+			"}\n"
+		)
+		result = subprocess.run(["node", "-e", source], capture_output=True, text=True)
+		self.assertEqual(result.returncode, 0, result.stderr)
+
+	@unittest.skipUnless(shutil.which("node"), "node is not installed")
+	def test_signing_page_clears_the_name_error_on_input(self):
+		page = (ROOT / "retail_consignor_management/www/consignor_contract_sign.html").read_text(encoding="utf-8")
+		self.assertIn('nameInput.addEventListener("input"', page)
+		self.assertIn("Please type your full legal name.", page)
+		script = re.search(r"<script>(.*?)</script>", page, re.S).group(1)
+		script = re.sub(r"\{\{.*?\}\}", "0", re.sub(r"\{%.*?%\}", "", script, flags=re.S), flags=re.S)
+		source = r"""
+const listeners = {};
+function el(id) {
+  return {
+    id,
+    value: "",
+    textContent: "",
+    hidden: false,
+    disabled: false,
+    style: {},
+    addEventListener(type, fn) { (listeners[id] ||= []).push([type, fn]); },
+    getContext() { return { setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {}, moveTo() {}, lineTo() {}, stroke() {}, drawImage() {}, fillRect() {} }; },
+    getBoundingClientRect() { return { width: 100, height: 40, left: 0, top: 0 }; },
+    setPointerCapture() {},
+    toDataURL() { return "data:image/png;base64,xx"; },
+  };
+}
+const nodes = {};
+global.document = { getElementById(id) { return nodes[id] ||= el(id); } };
+global.window = { devicePixelRatio: 1, addEventListener() {}, confirm() { return false; } };
+""" + script + r"""
+const form = document.getElementById("cs-form");
+const name = document.getElementById("cs-name");
+const error = document.getElementById("cs-error");
+listeners["cs-form"].find(([type]) => type === "submit")[1]({ preventDefault() {} });
+if (error.textContent !== "Please type your full legal name.") { console.error("missing name error", error.textContent); process.exit(1); }
+name.value = "Ann Artist";
+listeners["cs-name"].find(([type]) => type === "input")[1]();
+if (error.textContent !== "") { console.error("name error stayed", error.textContent); process.exit(1); }
+"""
+		result = subprocess.run(["node", "-e", source], capture_output=True, text=True)
+		self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
 
 class ProductTests(OfflineTest):
@@ -1189,7 +1322,8 @@ class StoreCreditTests(OfflineTest):
 		self.s.add("Consignor Payout", name="A", consignor_name="Ash", payment_method="e-Transfer", payout_amount=100,
 		           payout_as_store_credit=0, store_credit_amount=40)
 		self.s.add("Consignor Payout", name="B", consignor_name="Birch", payment_method="e-Transfer", payout_amount=70)  # from before
-		self.assertEqual([r.money for r in self.payouts._rows(["A", "B"], "etransfer")], [60, 70])
+		export = importlib.import_module("retail_consignor_management.payout_export")
+		self.assertEqual([r.money for r in export.load_payouts(["A", "B"], submitted_only=False)], [60, 70])
 
 	def test_batch_uses_the_consignors_own_part(self):
 		batch = importlib.import_module(
@@ -1510,7 +1644,7 @@ class RentTests(OfflineTest):
 		self.rent.charge_rent()
 		fee = self.s.find("Consignor Fee")[0]
 		text = Environment(loader=DictLoader({"page": page})).get_template("page").render(
-			can_see_ledger=True, fees=[fee], next_charge=self.rent.get_next_charge(self.s.find("Store Consignor")[0], self.settings),
+			can_see_ledger=True, consignor_name="C1", fees=[fee], next_charge=self.rent.get_next_charge(self.s.find("Store Consignor")[0], self.settings),
 			get_line_label=self.rent.get_line_label, store_name="Crafted", store_gst_number="123",
 			frappe=D(utils=D(formatdate=lambda value, fmt=None: str(value))),
 		)
@@ -1604,6 +1738,36 @@ class AccountingTests(OfflineTest):
 		self.set(enable_stock_posting=0)
 		self.accounting.record_payout(self.payout("Cash", **split))
 		self.assertEqual(self.entries()[1:], [("Cost", "Till", 50, 1)])
+
+	def adjustment(self, amount, **values):
+		fields = {"consignor": "C", "consignor_amount": amount, "date": "2027-02-06", "inventory_count": "COUNT-1"}
+		fields.update(values)
+		return self.s.add("Consignor Adjustment", **fields)
+
+	def test_adjustment_loss_and_gain_journal_entries(self):
+		loss = self.adjustment(48, stock_change="Remove")
+		gain = self.adjustment(-48, stock_change="Add")
+		damage = self.adjustment(24, inventory_count=None, stock_change="Remove")
+		unpaid = self.adjustment(0, stock_change="Remove")
+		for doc in (loss, gain, damage, unpaid):
+			self.accounting.record_adjustment(doc)
+		self.assertEqual(
+			self.entries(),
+			[("Cost", "Clearing", 48, 1), ("Clearing", "Cost", 48, 1), ("Cost", "Clearing", 24, 1)],
+		)
+		self.assertIsNone(unpaid.get("journal_entry"))
+		self.accounting.cancel_entry(loss)
+		self.accounting.cancel_entry(gain)
+		self.assertEqual(self.s.find("Journal Entry", loss.journal_entry)[0].docstatus, 2)
+		self.assertEqual(self.s.find("Journal Entry", gain.journal_entry)[0].docstatus, 2)
+		# Nothing posted when stock posting is off, record_in_accounts is off, or document is historical.
+		before = len(self.s.find("Journal Entry"))
+		self.accounting.record_adjustment(self.adjustment(48, name="HIST-ADJ-1"))
+		self.set(enable_stock_posting=0)
+		self.accounting.record_adjustment(self.adjustment(48))
+		self.set(enable_stock_posting=1, record_in_accounts=0)
+		self.accounting.record_adjustment(self.adjustment(48))
+		self.assertEqual(len(self.s.find("Journal Entry")), before)
 
 	def test_nothing_is_recorded_when_off_or_for_old_documents(self):
 		self.accounting.record_payout(self.payout(name="HIST-PAY-1"))
@@ -2631,7 +2795,7 @@ class DownloadAndSummaryTests(OfflineTest):
 			self.f.local.response = D()
 			if allowed:
 				self.downloads.download_monthly_report("CSR-1")
-				self.assertEqual(self.rows()[-1], ["SKU-1", "'=HYPERLINK(1)", "-1", "40", "-40", "-20", "-20"])
+				self.assertEqual(self.rows()[-1], ["SKU-1", "'=HYPERLINK(1)", "-1", "40", "-40", "-20", "-20", "", "", "", ""])
 			else:
 				with self.assertRaises(PermissionError_):
 					self.downloads.download_monthly_report("CSR-1")
@@ -2793,18 +2957,30 @@ class ReportEmailTests(OfflineTest):
 					call()
 		self.assertEqual(self.f.emails, [])
 
-	def test_automatic_sending_is_off_by_default_and_sends_once(self):
+	def clock(self, day, hour=12):
+		import datetime
+		from zoneinfo import ZoneInfo
+
+		now = datetime.datetime(2027, 2, day, hour, tzinfo=ZoneInfo("America/Edmonton"))
+		patcher = mock.patch.object(self.emails, "get_store_datetime", lambda: now)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def test_automatic_sending_is_on_by_default_can_be_turned_off_and_sends_once(self):
 		path = ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_settings/consignor_settings.json"
 		fields = {f["fieldname"]: f for f in json.loads(path.read_text())["fields"]}
-		self.assertEqual(fields["auto_send_reports"]["default"], "0")
+		self.assertEqual(fields["auto_send_reports"]["default"], "1")
+		self.assertEqual(fields["auto_send_day"]["default"], "1")
 		report = self.add("a")
 		self.settings.auto_send_reports = 0
+		self.clock(1)
 		self.emails.send_scheduled_reports()
 		self.assertEqual(self.f.emails, [])
-		self.settings.update(auto_send_reports=1, auto_send_day=2)
-		self.emails.send_scheduled_reports()  # today is the 1st
+		self.settings.update(auto_send_reports=1, auto_send_day=3)
+		self.clock(2)
+		self.emails.send_scheduled_reports()
 		self.assertEqual(self.f.emails, [])
-		self.settings.auto_send_day = 1
+		self.clock(3)
 		self.emails.send_scheduled_reports()
 		self.assertEqual((len(self.f.emails), self.settings.auto_sent_month), (1, "2027-01"))
 		report.update(report_sent=0, report_status="New")
@@ -2813,7 +2989,13 @@ class ReportEmailTests(OfflineTest):
 
 	def test_turning_it_on_late_waits_for_next_month(self):
 		self.add("a")
+		self.clock(1, 4)
 		self.emails.validate_settings(self.settings)
+		self.assertFalse(self.settings.auto_sent_month)  # before 5:00 AM on the 1st, today's run still sends
+		self.clock(1, 12)
+		self.emails.validate_settings(self.settings)
+		self.assertEqual(self.settings.auto_sent_month, "2027-01")
+		self.clock(2)
 		self.emails.send_scheduled_reports()
 		self.assertEqual(self.f.emails, [])
 
@@ -2964,38 +3146,44 @@ class PublicUrlTests(OfflineTest):
 		self.assertEqual(public_url("/update-password?key=abc"), "https://consign.craftedgoods.ca/update-password?key=abc")
 		self.assertNotIn("localhost", public_url("/update-password?key=abc"))
 
-	def test_empty_notification_email_gets_the_shop_default(self):
-		from retail_consignor_management.install import after_sync
-
-		self.s.singles[("Consignor Settings", "applicant_notification_email")] = ""
-		# after_sync needs more of Frappe than this fake provides; call the same rule directly.
-		if not (self.f.db.get_single_value("Consignor Settings", "applicant_notification_email") or "").strip():
-			self.f.db.set_single_value("Consignor Settings", "applicant_notification_email", "shop@craftedgoods.ca")
-		self.assertEqual(self.s.singles[("Consignor Settings", "applicant_notification_email")], "shop@craftedgoods.ca")
-		self.s.singles[("Consignor Settings", "applicant_notification_email")] = "saved@example.com"
-		if not (self.f.db.get_single_value("Consignor Settings", "applicant_notification_email") or "").strip():
-			self.f.db.set_single_value("Consignor Settings", "applicant_notification_email", "shop@craftedgoods.ca")
-		self.assertEqual(self.s.singles[("Consignor Settings", "applicant_notification_email")], "saved@example.com")
+	def test_notification_email_has_no_built_in_address(self):
+		"""Nothing site-specific is hard-coded: the address is set in Consignor Settings on each site."""
 		settings = json.loads(
 			(ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_settings/consignor_settings.json").read_text()
 		)
 		field = next(f for f in settings["fields"] if f["fieldname"] == "applicant_notification_email")
-		self.assertEqual(field["default"], "shop@craftedgoods.ca")
+		self.assertNotIn("default", field)
 		terms = next(f for f in settings["fields"] if f["fieldname"] == "terms_email_enabled")
 		self.assertEqual(terms["default"], "0")
+		install = (ROOT / "retail_consignor_management/install.py").read_text()
+		self.assertNotIn("craftedgoods.ca", install)
 
 	def test_standard_email_footer_is_replaced_when_it_is_still_erpnext(self):
-		from retail_consignor_management.welcome import FOOTER, brand_email_footer
+		from retail_consignor_management.welcome import brand_email_footer
+
+		FOOTER = ensure_seeded(self)["footer"]
+		self.assertEqual(FOOTER, seed_data()["previous_email_footer"])
 
 		self.s.singles[("System Settings", "disable_standard_email_footer")] = 0
 		self.s.singles[("System Settings", "email_footer_address")] = ""
+		self.s.defaults["disable_standard_email_footer"] = "0"
 		brand_email_footer()
 		self.assertEqual(self.s.singles[("System Settings", "disable_standard_email_footer")], 1)
+		self.assertEqual(self.s.defaults["disable_standard_email_footer"], 1)
 		self.assertEqual(self.s.singles[("System Settings", "email_footer_address")], FOOTER)
+		self.assertEqual(self.s.defaults["email_footer_address"], FOOTER)
+		# A previous migrate could write the single and leave the default Frappe reads at 0.
+		self.s.singles[("System Settings", "disable_standard_email_footer")] = 1
+		self.s.defaults["disable_standard_email_footer"] = "0"
+		brand_email_footer()
+		self.assertEqual(self.s.defaults["disable_standard_email_footer"], 1)
 		self.s.singles[("System Settings", "email_footer_address")] = "Our own footer"
 		self.s.singles[("System Settings", "disable_standard_email_footer")] = 0
+		self.s.defaults["disable_standard_email_footer"] = "0"
+		self.s.defaults["email_footer_address"] = "Our own footer"
 		brand_email_footer()
 		self.assertEqual(self.s.singles[("System Settings", "email_footer_address")], "Our own footer")
+		self.assertEqual(self.s.defaults["email_footer_address"], "Our own footer")
 
 	def test_welcome_email_is_branded_and_uses_the_public_url(self):
 		from retail_consignor_management.welcome import send_portal_welcome, welcome_subject
@@ -3004,6 +3192,8 @@ class PublicUrlTests(OfflineTest):
 		self.f.conf = self.f.local.conf
 		user = self.s.add("User", name="new@example.com", email="new@example.com", first_name="Ann")
 		user.db_set = lambda key, value=None, update_modified=True: user.update(key if isinstance(key, dict) else {key: value})
+		self.assertEqual(welcome_subject(), "Welcome to the Consignor Portal")
+		ensure_seeded(self)
 		self.assertEqual(welcome_subject(), "Welcome to Crafted Goods")
 		send_portal_welcome(user)
 		self.assertEqual(len(self.f.emails), 1)
@@ -3013,12 +3203,13 @@ class PublicUrlTests(OfflineTest):
 
 
 class BrandingTests(OfflineTest):
-	def test_portal_uses_crafted_goods_brand_and_readable_muted_text(self):
+	def test_portal_uses_configured_brand_and_readable_muted_text(self):
 		css = (ROOT / "retail_consignor_management/public/css/consignor_portal.css").read_text(encoding="utf-8")
 		js = (ROOT / "retail_consignor_management/public/js/consignor_portal.js").read_text(encoding="utf-8")
 		portal = (ROOT / "retail_consignor_management/portal.py").read_text(encoding="utf-8")
-		self.assertIn("Crafted Goods", portal)
-		self.assertIn("crafted_logo_full.svg", js)
+		self.assertIn("brand_names()", portal)
+		self.assertIn("siteBrand.logo", js)
+		self.assertNotIn("crafted_logo_full.svg", js)
 		self.assertIn("#436581", css)
 		self.assertIn("--cx-muted: #436581", css)
 		self.assertNotIn("--cx-muted: var(--text-muted)", css)
@@ -3026,6 +3217,7 @@ class BrandingTests(OfflineTest):
 		self.assertIn('"Products"', js)
 		self.assertIn('"Ledger"', js)
 		self.assertTrue((ROOT / "retail_consignor_management/public/images/crafted_logo_full.svg").is_file())
+		self.assertTrue((ROOT / "retail_consignor_management/public/images/crafted_logo_full_300.png").is_file())
 		self.assertTrue((ROOT / "retail_consignor_management/public/fonts/Syne-700.ttf").is_file())
 		self.assertTrue((ROOT / "retail_consignor_management/public/fonts/DMSans-400.ttf").is_file())
 
@@ -3049,6 +3241,89 @@ class TerminatedHomeTests(OfflineTest):
 		self.assertIn("active items", home)
 		self.assertIn("{% if consignor_name and is_terminated %}", home)
 		self.assertNotIn("157 active items", home)
+		self.assertIn("{% if can_print_labels %}", home)
+		self.assertIn('href="/label-creator"', home)
+		self.assertIn("Print labels", home)
+		self.assertIn("Labels for your products", home)
+
+
+class PrintLabelsLinkTests(OfflineTest):
+	def test_home_offers_print_labels_only_for_active_consignors_when_labels_app_is_installed(self):
+		home = importlib.import_module("retail_consignor_management.www.consignor.home")
+		self.consignment()
+		self.s.find("Store Consignor", "artist@example.com")[0].update(
+			portal_user="artist@example.com", consignor_status="Doing Business"
+		)
+		self.f.session.user = "artist@example.com"
+		self.f.user_roles = ["Consignor"]
+		self.f.get_single = lambda dt: D(minimum_payout_amount=0, enable_store_credit=0)
+
+		context = D()
+		home.get_context(context)
+		self.assertFalse(context.can_print_labels)
+
+		self.f.installed_apps = ["frappe", "erpnext", "hrms", "retail_store", "retail_labels"]
+		context = D()
+		home.get_context(context)
+		self.assertTrue(context.can_print_labels)
+		self.assertFalse(context.is_terminated)
+
+		self.s.find("Store Consignor", "artist@example.com")[0].consignor_status = "Terminated"
+		context = D()
+		home.get_context(context)
+		self.assertTrue(context.is_terminated)
+		self.assertFalse(context.can_print_labels)
+
+	def test_home_html_print_labels_tile_follows_can_print_labels(self):
+		from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader
+
+		loader = ChoiceLoader([
+			DictLoader({"templates/web.html": "{% block page_content %}{% endblock %}"}),
+			FileSystemLoader(str(ROOT / "retail_consignor_management")),
+		])
+		env = Environment(loader=loader, autoescape=True)
+		env.filters["json"] = json.dumps
+		base = dict(
+			consignor_name="artist@example.com",
+			consignor_label="Alijuna",
+			consignor_greeting="Carolina",
+			product_count=1,
+			dropoff_count=0,
+			return_count=0,
+			ledger_count=0,
+			account_balance=0,
+			sales_this_month=0,
+			sales_last_month=0,
+			total_inventory_value=0,
+			active_products=0,
+			minimum_payout=0,
+			can_request_payout=False,
+			can_create_product=True,
+			can_transfer=False,
+			can_adjust=False,
+			can_see_ledger=True,
+			can_see_sales=True,
+			is_staff=False,
+			expiring_soon=0,
+			pending_discounts=0,
+			pending_approval=0,
+			sales_trend=[],
+			recent_sales=[],
+			store_credit=0,
+			store_credit_enabled=False,
+			has_pending_returns=False,
+		)
+		shown = env.get_template("www/consignor/home.html").render(**base, can_print_labels=True, is_terminated=False)
+		self.assertIn('href="/label-creator"', shown)
+		self.assertIn("Print labels", shown)
+		self.assertIn("Labels for your products", shown)
+		hidden = env.get_template("www/consignor/home.html").render(**base, can_print_labels=False, is_terminated=False)
+		self.assertNotIn("/label-creator", hidden)
+		terminated = env.get_template("www/consignor/home.html").render(
+			**base, can_print_labels=False, is_terminated=True, consignor_status_display=D(colour="#8a3b3b", description="Ended")
+		)
+		self.assertNotIn("/label-creator", terminated)
+		self.assertIn("Terminated", terminated)
 
 
 class LandingPageTests(OfflineTest):
@@ -3685,6 +3960,7 @@ class ApplicantTests(OfflineTest):
 		doc.get_signed_contract_file = lambda: cls.get_signed_contract_file(doc)
 		doc.copy_signed_contract = lambda file, consignor: cls.copy_signed_contract(doc, file, consignor)
 		doc.create_consignor = lambda: cls.create_consignor(doc)
+		doc.create_consignor_keeping_signature = lambda: cls.create_consignor_keeping_signature(doc)
 		doc.send_contract_email = lambda: cls.send_contract_email(doc)
 		cls.validate(doc)
 		cls.on_update(doc)
@@ -3708,7 +3984,7 @@ class ApplicantTests(OfflineTest):
 			"get_print": mock.Mock(return_value="<html></html>"),
 			"get_traceback": lambda: "test traceback",
 			"render_template": lambda source, context: env.from_string(source).render(
-				**({"frappe": template_frappe()} | context)
+				**({"frappe": template_frappe(), "consignor_branding": lambda: ensure_seeded(self)} | context)
 			),
 			"sendmail": sendmail,
 		}.items():
@@ -3738,6 +4014,160 @@ class ApplicantTests(OfflineTest):
 		self.assertIn("p{color:red;background:url(data:image/png;base64,AA)}", html)
 		self.assertIn("<b>Contract</b>", html)
 		self.assertNotIn("/assets/", html)
+
+	def test_rendered_contract_html_has_no_site_http_asset_urls(self):
+		from jinja2 import Environment
+		from retail_consignor_management.print_assets import site_asset_http_urls
+
+		contract = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/print_format/consignor_applicant_contract/consignor_applicant_contract.json").read_text()
+		)
+		body = Environment().from_string(contract["html"]).render(
+			doc=D(first_name="Test", last_name="Artist", brand_name="Test Brand", email_id="artist@example.com",
+			      phone_number="+1-403-555-0100", consignor_rate=50, payment_method="e-transfer", gst="no",
+			      address="1 Main", city="Calgary", province="Alberta", postal_code="T2P 1J9",
+			      contract_signature=PNG_1PX, contract_signed_name="Test Artist",
+			      contract_signed_on="2027-02-01 12:00:00", contract_signed_ip="203.0.113.9"),
+			frappe=D(template_frappe(), utils=D(formatdate=lambda *args: "2027-02-01", today=lambda: "2027-02-01", format_datetime=lambda *args, **kwargs: "01-Feb-2027 12:00")),
+			instagram_link=lambda value: value or "",
+			website_link=lambda value: value or "",
+			consignor_branding=lambda: ensure_seeded(self),
+			etsy_link=lambda value: value or "",
+			facebook_link=lambda value: value or "",
+			tiktok_link=lambda value: value or "",
+		)
+		host = "http://192.168.0.11:8085"
+		logo_path = "/assets/retail_consignor_management/images/crafted_logo_full_300.png"
+		self.assertIn(logo_path, body)
+		self.assertIn("contract-letterhead", body)
+		self.assertIn("2624691 ALBERTA LTD. operating as Crafted Goods", body)
+		# Frappe expands relative asset URLs with host_name before the PDF tool runs.
+		body = body.replace(f'src="{logo_path}"', f'src="{host}{logo_path}"')
+		self.assertIn(host + logo_path, body)
+		with tempfile.TemporaryDirectory() as sites:
+			css = Path(sites) / "assets/frappe/print.css"
+			css.parent.mkdir(parents=True)
+			css.write_text("body{background:url('/assets/frappe/logo.png')}")
+			logo = Path(sites) / "assets/frappe/logo.png"
+			logo.write_bytes(b"png")
+			brand = Path(sites) / "assets/retail_consignor_management/images/crafted_logo_full_300.png"
+			brand.parent.mkdir(parents=True)
+			brand.write_bytes((ROOT / "retail_consignor_management/public/images/crafted_logo_full_300.png").read_bytes())
+			image = Path(sites) / "files/letterhead.png"
+			image.parent.mkdir(parents=True)
+			image.write_bytes(b"png")
+			html = (
+				f'<link rel="stylesheet" href="{host}/assets/frappe/print.css">'
+				f'<img src="{host}/files/letterhead.png">'
+				+ body
+			)
+			with mock.patch.object(self.f, "local", D(sites_path=sites, site="test.local"), create=True):
+				rendered = self.applicant.inline_page_assets(html)
+		self.assertEqual(site_asset_http_urls(rendered, host="192.168.0.11"), [])
+		self.assertNotIn(host, rendered)
+		self.assertIn("data:image/png;base64,", rendered)
+		self.assertIn("Consignment Agreement", rendered)
+		self.assertIn('class="contract-logo"', rendered)
+		self.assertNotIn(logo_path, rendered)
+		self.assertNotRegex(rendered, r"https?://192\.168\.0\.11")
+		# The Crafted Goods PNG is inlined, not left as a site URL the renderer would fetch.
+		import base64
+
+		png = (ROOT / "retail_consignor_management/public/images/crafted_logo_full_300.png").read_bytes()
+		self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+		self.assertIn("data:image/png;base64," + base64.b64encode(png).decode("ascii"), rendered)
+
+	def _contract_html_with_hosted_logo(self, host):
+		from jinja2 import Environment
+
+		contract = json.loads(
+			(ROOT / "retail_consignor_management/retail_consignor_management/print_format/consignor_applicant_contract/consignor_applicant_contract.json").read_text()
+		)
+		body = Environment().from_string(contract["html"]).render(
+			doc=D(first_name="Test", last_name="Artist", brand_name="Test Brand", email_id="artist@example.com",
+			      phone_number="+1-403-555-0100", consignor_rate=50, payment_method="e-transfer", gst="no",
+			      address="1 Main", city="Calgary", province="Alberta", postal_code="T2P 1J9"),
+			frappe=D(template_frappe(), utils=D(formatdate=lambda *args: "2027-02-01", today=lambda: "2027-02-01", format_datetime=lambda *args, **kwargs: "01-Feb-2027 12:00")),
+			instagram_link=lambda value: value or "",
+			website_link=lambda value: value or "",
+			consignor_branding=lambda: ensure_seeded(self),
+			etsy_link=lambda value: value or "",
+			facebook_link=lambda value: value or "",
+			tiktok_link=lambda value: value or "",
+		)
+		logo_path = "/assets/retail_consignor_management/images/crafted_logo_full_300.png"
+		return body.replace(f'src="{logo_path}"', f'src="{host}{logo_path}"'), logo_path
+
+	def _inline_logo_sites(self, sites):
+		brand = Path(sites) / "assets/retail_consignor_management/images/crafted_logo_full_300.png"
+		brand.parent.mkdir(parents=True)
+		brand.write_bytes((ROOT / "retail_consignor_management/public/images/crafted_logo_full_300.png").read_bytes())
+		return brand
+
+	def test_signing_pdf_inlines_the_contract_logo(self):
+		from retail_consignor_management.print_assets import site_asset_http_urls
+
+		host = "http://192.168.0.11:8085"
+		html, logo_path = self._contract_html_with_hosted_logo(host)
+		captured = {}
+
+		def get_pdf(page):
+			captured["html"] = page
+			return b"%PDF-logo"
+
+		pdf_module = types.ModuleType("frappe.utils.pdf")
+		pdf_module.get_pdf = get_pdf
+		doc = self.make()
+		with tempfile.TemporaryDirectory() as sites:
+			self._inline_logo_sites(sites)
+			with mock.patch.dict(sys.modules, {"frappe.utils.pdf": pdf_module}):
+				with mock.patch.object(self.applicant, "print_contract", return_value=html):
+					with mock.patch.object(self.f, "local", D(sites_path=sites, site="test.local"), create=True):
+						pdf = self.applicant.make_contract_pdf(doc)
+		self.assertEqual(pdf, b"%PDF-logo")
+		rendered = captured["html"]
+		self.assertEqual(site_asset_http_urls(rendered, host="192.168.0.11"), [])
+		self.assertNotIn(host, rendered)
+		self.assertNotIn(logo_path, rendered)
+		self.assertIn("data:image/png;base64,", rendered)
+		self.assertIn('class="contract-logo"', rendered)
+		self.assertNotRegex(rendered, r"https?://192\.168\.0\.11")
+
+	def test_desk_pdf_inlines_the_contract_logo(self):
+		from retail_consignor_management.print_assets import site_asset_http_urls
+
+		print_pdf = importlib.import_module("retail_consignor_management.print_pdf")
+		host = "http://192.168.0.11:8085"
+		html, logo_path = self._contract_html_with_hosted_logo(host)
+		captured = {}
+
+		def get_pdf(page):
+			captured["html"] = page
+			return b"%PDF-desk-logo"
+
+		pdf_module = types.ModuleType("frappe.utils.pdf")
+		pdf_module.get_pdf = get_pdf
+		print_utils = types.ModuleType("frappe.utils.print_utils")
+		print_utils.get_print = lambda *args, **kwargs: html
+		doc = self.make()
+		with tempfile.TemporaryDirectory() as sites:
+			self._inline_logo_sites(sites)
+			with mock.patch.dict(sys.modules, {"frappe.utils.pdf": pdf_module, "frappe.utils.print_utils": print_utils}):
+				with mock.patch.object(self.f, "local", D(sites_path=sites, site="test.local"), create=True):
+					pdf = print_pdf.render_pdf(
+						"Consignor Applicant",
+						doc.name,
+						print_format="Consignor Applicant Contract",
+						doc=doc,
+					)
+		self.assertEqual(pdf, b"%PDF-desk-logo")
+		rendered = captured["html"]
+		self.assertEqual(site_asset_http_urls(rendered, host="192.168.0.11"), [])
+		self.assertNotIn(host, rendered)
+		self.assertNotIn(logo_path, rendered)
+		self.assertIn("data:image/png;base64,", rendered)
+		self.assertIn('class="contract-logo"', rendered)
+		self.assertNotRegex(rendered, r"https?://192\.168\.0\.11")
 
 	def test_contract_sent_includes_pdf(self):
 		self.mail_setup()
@@ -3831,6 +4261,47 @@ class ApplicantTests(OfflineTest):
 		self.assertEqual(doc.application_status, "Consignor Created")
 		self.applicant.ConsignorApplicant.create_consignor(doc)
 		self.assertEqual(len(self.s.find("Store Consignor")), 1)
+		self.assertEqual(c.prefix, "TB")
+
+	def test_clashing_initials_get_a_unique_prefix(self):
+		self.s.add("Store Consignor", name="other@example.com", email_id="other@example.com", prefix="TB")
+		doc = self.signed(brand_name="Test Brand")
+		self.transition(doc, "Contract Signed")
+		prefix = self.s.find("Store Consignor", doc.consignor_id)[0].prefix
+		self.assertNotEqual(prefix.lower(), "tb")
+		self.assertTrue(prefix)
+		self.assertEqual(doc.application_status, "Consignor Created")
+
+	def test_prefix_clash_is_case_insensitive(self):
+		self.s.add("Store Consignor", name="other@example.com", email_id="other@example.com", prefix="tb")
+		doc = self.signed(brand_name="Test Brand")
+		self.transition(doc, "Contract Signed")
+		prefix = self.s.find("Store Consignor", doc.consignor_id)[0].prefix
+		self.assertNotEqual(prefix.lower(), "tb")
+		self.assertEqual(len({row.prefix.lower() for row in self.s.find("Store Consignor")}), 2)
+
+	def test_staff_can_override_the_consignor_prefix(self):
+		doc = self.signed(consignor_prefix="oak1")
+		self.applicant.validate_staff_prefix(doc)
+		self.assertEqual(doc.consignor_prefix, "OAK1")
+		self.transition(doc, "Contract Signed")
+		self.assertEqual(self.s.find("Store Consignor", doc.consignor_id)[0].prefix, "OAK1")
+
+	def test_staff_prefix_override_must_be_unique(self):
+		self.s.add("Store Consignor", name="other@example.com", email_id="other@example.com", prefix="OAK1")
+		doc = self.make(consignor_prefix="oak1")
+		with self.assertRaisesRegex(ValidationError, "already used"):
+			self.applicant.validate_staff_prefix(doc)
+
+	def test_retry_conversion_creates_the_consignor_once(self):
+		doc = self.signed()
+		doc.application_status = "Contract Signed"
+		first = self.applicant.retry_consignor_conversion(doc.name)
+		self.assertTrue(first["ok"])
+		self.assertEqual(doc.application_status, "Consignor Created")
+		again = self.applicant.retry_consignor_conversion(doc.name)
+		self.assertTrue(again["already_created"])
+		self.assertEqual(len(self.s.find("Store Consignor")), 1)
 
 	def test_manual_consignor_created_creates_consignor(self):
 		doc = self.signed()
@@ -3917,12 +4388,15 @@ class ApplicantTests(OfflineTest):
 		terms.send_terms_email(doc)
 		self.assertEqual(len(self.f.emails), 2)
 
-	def test_terms_need_a_consignor_manager(self):
+	def test_terms_need_a_manager(self):
 		self.terms_setup(terms_email_enabled=1)
-		self.f.user_roles = ["Store Manager"]
+		self.f.user_roles = ["Store Associate"]
 		with self.assertRaises(PermissionError_):
 			self.transition(self.make(), "Terms Shared")
 		self.assertEqual(self.f.emails, [])
+		self.f.user_roles = ["Store Manager"]
+		self.transition(self.make(), "Terms Shared")
+		self.assertEqual(len(self.f.emails), 1)
 
 	def test_import_and_migration_send_no_terms(self):
 		self.terms_setup(terms_email_enabled=1)
@@ -4107,6 +4581,10 @@ class ApplicantTests(OfflineTest):
 		)
 		self.assertEqual(contract["name"], "Consignor Applicant Contract")
 		self.assertEqual(contract["standard"], "Yes")
+		self.assertIn("cb.print_logo", contract["html"])
+		self.assertNotIn("crafted_logo_full_300.png", contract["html"])
+		self.assertIn("contract-letterhead", contract["html"])
+		self.assertIn("page-break-inside: avoid", contract["html"])
 		# YYYY is the year of the week: the last days of December would show the next year.
 		self.assertNotIn("YYYY", contract["html"])
 		self.assertEqual(contract["module"], meta["module"])
@@ -4117,6 +4595,7 @@ class ApplicantTests(OfflineTest):
 		doc = D({name: "" for name in fields})
 		doc.update(consignor_rate=50, payment_method="e-transfer", gst="no")
 		links = {
+			"consignor_branding": lambda: ensure_seeded(self),
 			"instagram_link": lambda value: value or "",
 			"website_link": lambda value: value or "",
 			"etsy_link": lambda value: value or "",
@@ -4125,7 +4604,10 @@ class ApplicantTests(OfflineTest):
 		}
 		rendered = Environment().from_string(contract["html"]).render(doc=doc, frappe=template_frappe(), **links)
 		self.assertIn("2624691 ALBERTA LTD. operating as Crafted Goods", rendered)
+		self.assertIn('class="contract-logo"', rendered)
+		self.assertIn("crafted_logo_full_300.png", rendered)
 		linked = Environment().from_string(contract["html"]).render(
+			consignor_branding=lambda: ensure_seeded(self),
 			doc=D({**{name: "" for name in fields}, "instagram": "crafted.shop", "website": "craftedgoods.ca", "consignor_rate": 50, "payment_method": "e-transfer", "gst": "no"}),
 			frappe=template_frappe(),
 			instagram_link=lambda value: '<a href="https://instagram.com/crafted.shop">@crafted.shop</a>' if value else "",
@@ -4153,6 +4635,23 @@ class ApplicantTests(OfflineTest):
 		rejected = next(n for n in json.loads((app / "fixtures/notification.json").read_text()) if n["name"] == "Consignor Applicant Rejected")
 		self.assertEqual(rejected["subject"], "{{ doc.brand_name }} Consignor Application Update")
 		self.assertNotEqual(rejected["subject"], "{{ brand_name }} Consignor Terms")
+		staff = next(n for n in json.loads((app / "fixtures/notification.json").read_text()) if n["name"] == "New Consignor Application")
+		from jinja2 import Environment
+		from urllib.parse import quote
+
+		env = Environment()
+		env.filters["urlencode"] = lambda value: quote(str(value), safe="")
+		empty = env.from_string(staff["message"]).render(
+			doc=D(name="APP-1", brand_name="Clay", first_name="Ann", last_name="Artist", instagram="", website="", etsy="", facebook="", tiktok="", email_id="ann@example.com", phone_number="403", address="1 St", city="Calgary", province="AB", postal_code="T1T 1T1", brand_description="Mugs")
+		)
+		self.assertNotIn("Instagram:", empty)
+		self.assertNotIn("None", empty)
+		filled = env.from_string(staff["message"]).render(
+			doc=D(name="APP-1", brand_name="Clay", first_name="Ann", last_name="Artist", instagram="clay.shop", website="clay.example", etsy="ClayShop", facebook="clay.shop", tiktok="@clay.shop", email_id="ann@example.com", phone_number="403", address="1 St", city="Calgary", province="AB", postal_code="T1T 1T1", brand_description="Mugs")
+		)
+		for label in ("Instagram:", "Web:", "Etsy:", "Facebook:", "TikTok:"):
+			self.assertIn(label, filled)
+		self.assertIn("clay.shop", filled)
 		for record in (web, contract, emails[0]):
 			for key in ("owner", "modified_by", "creation", "modified", "_user_tags"):
 				self.assertNotIn(key, record)
@@ -4242,6 +4741,7 @@ class ContractSigningTests(OfflineTest):
 		doc.get_signed_contract_file = lambda: cls.get_signed_contract_file(doc)
 		doc.copy_signed_contract = lambda file, consignor: cls.copy_signed_contract(doc, file, consignor)
 		doc.create_consignor = lambda: cls.create_consignor(doc)
+		doc.create_consignor_keeping_signature = lambda: cls.create_consignor_keeping_signature(doc)
 		doc.send_contract_email = lambda: cls.send_contract_email(doc)
 		cls.validate(doc)
 		cls.on_update(doc)
@@ -4430,6 +4930,24 @@ class ContractSigningTests(OfflineTest):
 		self.assertEqual(self.saved_files, [])
 		self.assertEqual(self.s.find("Store Consignor"), [])
 
+	def test_signing_keeps_the_signature_when_conversion_fails(self):
+		doc = self.sent()
+		token = self.token_of(doc)
+
+		def boom(self):
+			raise ValidationError("Consignor Prefix must be unique")
+
+		with mock.patch.object(self.applicant.ConsignorApplicant, "create_consignor", boom):
+			result = self.signing.sign_contract(token, "Test Artist", PNG_1PX, 1)
+		self.assertTrue(result["ok"])
+		self.assertIn("We'll be in touch", result["message"])
+		self.assertNotIn("Prefix", result["message"])
+		self.assertEqual(doc.contract_signed_name, "Test Artist")
+		self.assertTrue(doc.contract_signed_on)
+		self.assertEqual(doc.application_status, "Contract Signed")
+		self.assertEqual(self.s.find("Store Consignor"), [])
+		self.assertTrue(self.f.errors)
+
 	def test_pdf_failure_leaves_contract_unsigned(self):
 		doc = self.sent()
 		token = self.token_of(doc)
@@ -4462,6 +4980,7 @@ class ContractSigningTests(OfflineTest):
 				frappe=template_frappe(),
 				instagram_link=lambda value: value or "",
 				website_link=lambda value: value or "",
+				consignor_branding=lambda: ensure_seeded(self),
 				etsy_link=lambda value: value or "",
 				facebook_link=lambda value: value or "",
 				tiktok_link=lambda value: value or "",
@@ -4486,6 +5005,7 @@ class ContractSigningTests(OfflineTest):
 		tf = template_frappe()
 		tf.utils.format_datetime = lambda value, fmt=None: "01-Feb-2027 12:00"
 		links = {
+			"consignor_branding": lambda: ensure_seeded(self),
 			"instagram_link": lambda value: value or "",
 			"website_link": lambda value: value or "",
 			"etsy_link": lambda value: value or "",
@@ -4813,10 +5333,8 @@ class IssueRegressionTests(OfflineTest):
 			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales",
 			sales_py,
 		)
-		self.assertIn(
-			"retail_consignor_management.retail_consignor_management.report.consignor_sales.consignor_sales",
-			monthly,
-		)
+		# Monthly reports are built from the consignor ledger, not from the sales report.
+		self.assertIn("retail_consignor_management.ledger_sales", monthly)
 		self.assertNotIn("retail_consignor_management.consignor.report", sales_py)
 		self.assertNotIn("retail_consignor_management.consignor.report", monthly)
 		old_method = re.compile(r"""(?:method\s*[:=]\s*|frappe\.call\(\s*\{\s*method\s*:\s*)['"]consignor\.""")
@@ -4843,13 +5361,16 @@ class IssueRegressionTests(OfflineTest):
 		self.assertNotIn("amount", fields)
 		self.assertNotIn("etransfer_code", fields)
 		self.assertEqual(methods[:2], ["e-Transfer", "Direct Deposit"])
-		self.assertIn('"payout_amount"', payout_py)
-		self.assertIn('"etransfer_email"', payout_py)
-		self.assertIn('wanted = "e-Transfer" if kind == "etransfer" else "Direct Deposit"', payout_py)
-		self.assertNotIn('"period"', payout_py)
-		self.assertNotIn('"etransfer_code"', payout_py)
-		self.assertNotRegex(payout_py, r'payment_method.*=.*"e-transfer"')
-		self.assertNotRegex(payout_py, r'==.*"EFT"')
+		# The export itself lives in payout_export.py and the seeded Payout Export Formats.
+		export_py = payout_py + (ROOT / "retail_consignor_management/payout_export.py").read_text() + (ROOT / "retail_consignor_management/patches/setup_payout_export.py").read_text()
+		self.assertIn('"payout_amount"', export_py)
+		self.assertIn('"etransfer_email"', export_py)
+		self.assertIn('"payment_method": "e-Transfer"', export_py)
+		self.assertIn('"payment_method": "Direct Deposit"', export_py)
+		self.assertNotIn('"period"', export_py)
+		self.assertNotIn('"etransfer_code"', export_py)
+		self.assertNotRegex(export_py, r'payment_method.*=.*"e-transfer"')
+		self.assertNotRegex(export_py, r'==.*"EFT"')
 
 	def test_product_approval_uses_stock_settings_item_group(self):
 		product_py = (
@@ -5111,13 +5632,50 @@ class AdjustmentResponsibilityTests(OfflineTest):
 	def test_extra_pieces_of_a_count(self):
 		doc = self.from_count("Add")
 		doc.submit()
-		self.assertEqual([(e.entry_type, e.qty, e.amount) for e in self.ledger(doc)], [("Inventory Count", 2, 0)])
-		self.assertEqual((self.product.qty_on_hand, self.consignor.account_balance or 0), (12, 0))
+		entry_row = self.ledger(doc)[0]
+		self.assertEqual(
+			(entry_row.entry_type, entry_row.qty, entry_row.amount, entry_row.remarks),
+			("Inventory Count", 2, -48, "Year end: extra pieces found, deducted from balance"),
+		)
+		self.assertEqual((self.product.qty_on_hand, self.consignor.account_balance), (12, -48))
 		entry = self.s.find("Stock Entry")[0]
 		self.assertEqual((entry.purpose, entry["items"][0].get("t_warehouse"), entry["items"][0].get("s_warehouse")),
 		                 ("Material Receipt", self.wh, None))
 		self.cancel(doc)
-		self.assertEqual(self.product.qty_on_hand, 10)
+		self.assertEqual((self.product.qty_on_hand, self.consignor.account_balance), (10, 0))
+		# Consignor-responsible gain still adds stock without deducting from their balance.
+		unpaid = self.from_count("Add", responsibility="Consignor")
+		unpaid.submit()
+		self.assertEqual((self.product.qty_on_hand, self.consignor.account_balance), (12, 0))
+		self.assertEqual(self.ledger(unpaid)[0].amount, 0)
+
+	def test_count_loss_and_gain_post_stock_and_journal_entries_and_cancel_cleanly(self):
+		company = self.s.find("Company")[0]
+		company.update(default_expense_account="Cost")
+		self.s.singles[("Consignor Settings", "record_in_accounts")] = 1
+		self.s.singles[("Consignor Settings", "enable_stock_posting")] = 1
+
+		loss = self.from_count("Remove")
+		loss.submit()
+		gain = self.from_count("Add")
+		gain.submit()
+
+		jes = self.s.find("Journal Entry")
+		self.assertEqual(len(jes), 2)
+		self.assertEqual(
+			[(j.accounts[0].account, j.accounts[1].account, j.accounts[0].debit_in_account_currency, j.docstatus) for j in jes],
+			[
+				("Cost", "2220 - Consignment Stock Clearing - TST", 48, 1),
+				("2220 - Consignment Stock Clearing - TST", "Cost", 48, 1),
+			],
+		)
+		self.assertEqual(self.consignor.account_balance, 0)  # +48 loss then -48 gain
+		self.assertEqual(self.product.qty_on_hand, 10)  # -2 then +2
+
+		self.cancel(loss)
+		self.cancel(gain)
+		self.assertEqual([j.docstatus for j in jes], [2, 2])
+		self.assertEqual(self.consignor.account_balance, 0)
 
 	def test_daily_check_alerts_managers_and_changes_nothing(self):
 		check = importlib.import_module("retail_consignor_management.stock_check")

@@ -47,7 +47,15 @@ class ConsignorPickerTests(OfflineTest):
              mock.patch.object(self.portal, "has_pending_returns", lambda _: False), \
              mock.patch.object(self.portal, "get_portal_rights", lambda: {}):
             self.portal.apply_portal_context(context, None)
-        self.assertEqual([r.name for r in context.consignor_list], [r.name for r in rows])
+        self.assertEqual([r.name for r in context.consignor_list], [r.name for r in rows if r.name != "06"])
+        self.f.form_dict["show_terminated"] = "1"
+        shown = D()
+        with mock.patch.object(self.portal, "is_manager", lambda: True), \
+             mock.patch.object(self.portal, "is_associate", lambda: False), \
+             mock.patch.object(self.portal, "has_pending_returns", lambda _: False), \
+             mock.patch.object(self.portal, "get_portal_rights", lambda: {}):
+            self.portal.apply_portal_context(shown, None)
+        self.assertEqual([r.name for r in shown.consignor_list], [r.name for r in rows])
 
     def test_every_status_has_a_shared_colour(self):
         self.st.seed_statuses()

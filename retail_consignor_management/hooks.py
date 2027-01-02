@@ -34,11 +34,16 @@ retail_inventory_count_handlers = ["retail_consignor_management.inventory_count"
 
 update_website_context = [
 	"retail_consignor_management.portal.update_website_context",
+	"retail_consignor_management.branding.update_website_context",
 	"retail_consignor_management.assets.update_website_context",
 ]
 jinja = {
 	"methods": [
 		"retail_consignor_management.assets.consignor_asset",
+		"retail_consignor_management.report_stock.consignor_report_stock",
+		"retail_consignor_management.report_stock.consignor_report_print",
+		"retail_consignor_management.report_stock.consignor_report_money",
+		"retail_consignor_management.branding.consignor_branding",
 		"retail_consignor_management.applicant_links.instagram_link",
 		"retail_consignor_management.applicant_links.website_link",
 		"retail_consignor_management.applicant_links.etsy_link",
@@ -87,10 +92,13 @@ has_permission = {
 }
 
 # Fixtures moved here from the retail app (LeoKogan/retail):
-# Custom Fields Item.product_id (permanent external POS/Shopify product reference),
-# Consignor Product.item and Consignor Product.product_id; Property Setters so
-# Item is named from item_code (SKU) and searchable by product_id, the hidden
-# legacy Consignor Product external product ID, and Consignor Product search fields.
+# Custom Fields Consignor Product.item and Consignor Product.product_id; Property
+# Setters for the hidden legacy Consignor Product external product ID, and
+# Consignor Product search fields.
+# Item.product_id (permanent External POS/Shopify product reference) and the Item
+# Property Setters (Item named from item_code, searchable by product_id) are owned by
+# retail_store since 2027-01-01 and are no longer shipped here. Dropping them from the
+# fixtures does not delete the existing records on a site.
 # Export only these records. Do not export unrelated Custom Fields from the site.
 fixtures = [
     {
@@ -100,7 +108,6 @@ fixtures = [
                 "name",
                 "in",
                 [
-                    "Item-product_id",
                     "Item-consignor_products_section",
                     "Item-consignor_products_html",
                     "Consignor Product-item",
@@ -111,6 +118,18 @@ fixtures = [
                     "Consignor Adjustment-custom_stock_entry",
                     "Stock Entry-custom_dropoff",
                     "Stock Entry-custom_consignor_adjustment",
+                    "Bank Account-custom_payout_file_section",
+                    "Bank Account-custom_originator_id",
+                    "Bank Account-custom_originator_short_name",
+                    "Bank Account-custom_originator_long_name",
+                    "Bank Account-custom_institution_number",
+                    "Bank Account-custom_payout_file_column",
+                    "Bank Account-custom_etransfer_agreement_id",
+                    "Bank Account-custom_file_creation_number",
+                    "Bank Account-custom_eft_file_date",
+                    "Bank Account-custom_eft_due_date",
+                    "Bank Account-custom_eft_data_centre",
+                    "Bank Account-custom_eft_service_id",
                 ],
             ]
         ],
@@ -122,8 +141,6 @@ fixtures = [
                 "name",
                 "in",
                 [
-                    "Item-main-autoname",
-                    "Item-main-search_fields",
                     "Consignor Product-external_product_id-hidden",
                     "Consignor Product-main-search_fields",
                 ],
@@ -174,6 +191,7 @@ website_route_rules = [
 	{"from_route": "/consignor-home", "to_route": "consignor_home"},
 	{"from_route": "/consignor-applicant-thanks", "to_route": "consignor_applicant_thanks"},
 	{"from_route": "/consignor-contract-sign", "to_route": "consignor_contract_sign"},
+	{"from_route": "/consignor-applicants", "to_route": "consignor_applicants"},
 	{"from_route": "/consignor-details", "to_route": "consignor_details"},
 	{"from_route": "/consignor-products", "to_route": "consignor_products"},
 	{"from_route": "/consignor-products-create", "to_route": "consignor_products_create"},
@@ -191,6 +209,11 @@ website_route_rules = [
 	{"from_route": "/consignor-send-reports", "to_route": "consignor_send_reports"},
 	{"from_route": "/consignor-product-sales", "to_route": "consignor_sales"},
 ]
+
+# Desk PDF downloads inline local assets so they do not fetch host_name.
+override_whitelisted_methods = {
+	"frappe.utils.print_format.download_pdf": "retail_consignor_management.print_pdf.download_pdf",
+}
 
 # Desk and the portal share the same consignor status colours.
 extend_bootinfo = "retail_consignor_management.statuses.extend_bootinfo"
@@ -252,6 +275,18 @@ scheduler_events = {
 		"retail_consignor_management.report_emails.send_scheduled_reports",
 		"retail_consignor_management.stock_check.check_daily",
 	],
+	"hourly": [
+		# Sends the weekly Consignor Product Health email on its day and hour, if turned on.
+		"retail_consignor_management.consignor_health.run_hourly",
+	],
+	"cron": {
+		# Frappe cron uses the site's System Settings time zone. Check every 15 minutes around the
+		# turn of the month; the job itself runs on the 1st from 5:00 AM in the store's time zone
+		# (America/Edmonton, unless consignor_store_time_zone is set in site config), once a month.
+		"*/15 * 1,2,28-31 * *": [
+			"retail_consignor_management.report_emails.create_monthly_reports",
+		],
+	},
 }
 
 welcome_email = "retail_consignor_management.welcome.welcome_subject"

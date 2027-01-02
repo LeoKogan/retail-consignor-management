@@ -1,0 +1,201 @@
+{
+ "name": "Payout Export Format",
+ "autoname": "field:format_name",
+ "allow_rename": 1,
+ "track_changes": 1,
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "print": 1,
+   "report": 1,
+   "share": 1,
+   "email": 1
+  }
+ ],
+ "fields": [
+  {
+   "fieldname": "format_name",
+   "fieldtype": "Data",
+   "label": "Format Name",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "file_type",
+   "fieldtype": "Select",
+   "label": "File Type",
+   "options": "CSV\nExcel (.xlsx)\nFixed-width text",
+   "default": "CSV",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "bank_account",
+   "fieldtype": "Link",
+   "label": "Bank Account",
+   "options": "Bank Account",
+   "in_list_view": 1,
+   "description": "The store's company Bank Account with the bank file details. Blank uses Default Payout Bank Account in Consignor Settings."
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break",
+   "label": "Column Break Main"
+  },
+  {
+   "fieldname": "payment_methods",
+   "fieldtype": "Table",
+   "label": "Payment Methods",
+   "options": "Payout Export Format Method",
+   "description": "Payouts paid with these methods use this format by default. Leave empty to allow any method."
+  },
+  {
+   "fieldname": "file_section",
+   "fieldtype": "Section Break",
+   "label": "File Layout"
+  },
+  {
+   "fieldname": "include_header_row",
+   "fieldtype": "Check",
+   "label": "Include Header Row",
+   "default": "1",
+   "depends_on": "eval:doc.file_type!='Fixed-width text'"
+  },
+  {
+   "fieldname": "delimiter",
+   "fieldtype": "Select",
+   "label": "Delimiter",
+   "options": "Comma\nSemicolon\nTab\nPipe",
+   "default": "Comma",
+   "depends_on": "eval:doc.file_type=='CSV'"
+  },
+  {
+   "fieldname": "sheet_name",
+   "fieldtype": "Data",
+   "label": "Sheet Name",
+   "default": "Sheet1",
+   "depends_on": "eval:doc.file_type=='Excel (.xlsx)'"
+  },
+  {
+   "fieldname": "column_break_file",
+   "fieldtype": "Column Break",
+   "label": "Column Break File"
+  },
+  {
+   "fieldname": "date_format",
+   "fieldtype": "Data",
+   "label": "Date Format",
+   "default": "YYYY-MM-DD",
+   "description": "For example YYYY-MM-DD, DD/MM/YYYY, MMMM YYYY or 0YYDDD (Julian)."
+  },
+  {
+   "fieldname": "amount_format",
+   "fieldtype": "Select",
+   "label": "Amount Format",
+   "options": "Decimal (12.30)\nCents (1230)",
+   "default": "Decimal (12.30)"
+  },
+  {
+   "fieldname": "line_ending",
+   "fieldtype": "Select",
+   "label": "Line Ending",
+   "options": "LF\nCRLF",
+   "default": "LF",
+   "depends_on": "eval:doc.file_type!='Excel (.xlsx)'"
+  },
+  {
+   "fieldname": "filename_pattern",
+   "fieldtype": "Data",
+   "label": "File Name",
+   "description": "Jinja, without the extension. Variables: yyyy, mm, month_name, yymmdd, format_name. Blank: date and format name."
+  },
+  {
+   "fieldname": "fixed_width_section",
+   "fieldtype": "Section Break",
+   "label": "Fixed-width Header and Trailer",
+   "depends_on": "eval:doc.file_type=='Fixed-width text'"
+  },
+  {
+   "fieldname": "record_length",
+   "fieldtype": "Int",
+   "label": "Record Length",
+   "depends_on": "eval:doc.file_type=='Fixed-width text'",
+   "description": "Each line is padded with spaces to this length. 0 = no fixed length."
+  },
+  {
+   "fieldname": "header_template",
+   "fieldtype": "Code",
+   "label": "Header Records",
+   "options": "Jinja",
+   "depends_on": "eval:doc.file_type=='Fixed-width text'",
+   "description": "One line per header record. Jinja variables: bank (the Bank Account), count, total_cents, total_amount."
+  },
+  {
+   "fieldname": "trailer_template",
+   "fieldtype": "Code",
+   "label": "Trailer Records",
+   "options": "Jinja",
+   "depends_on": "eval:doc.file_type=='Fixed-width text'",
+   "description": "One line per trailer record. Jinja variables: bank, count, total_cents, total_amount."
+  },
+  {
+   "fieldname": "columns_section",
+   "fieldtype": "Section Break",
+   "label": "Columns"
+  },
+  {
+   "fieldname": "columns",
+   "fieldtype": "Table",
+   "label": "Columns",
+   "options": "Payout Export Format Column",
+   "reqd": 1
+  }
+ ],
+ "actions": [],
+ "links": [],
+ "states": [],
+ "creation": "2026-12-31 15:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "index_web_pages_for_search": 1,
+ "module": "Retail Consignor Management",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "field_order": [
+  "format_name",
+  "enabled",
+  "file_type",
+  "bank_account",
+  "column_break_main",
+  "payment_methods",
+  "file_section",
+  "include_header_row",
+  "delimiter",
+  "sheet_name",
+  "column_break_file",
+  "date_format",
+  "amount_format",
+  "line_ending",
+  "filename_pattern",
+  "fixed_width_section",
+  "record_length",
+  "header_template",
+  "trailer_template",
+  "columns_section",
+  "columns"
+ ]
+}

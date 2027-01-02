@@ -10,62 +10,22 @@
       </div>
       <div class="cx-toolbar-actions">
         <a class="cx-btn cx-btn-secondary" href="/api/method/retail_consignor_management.downloads.download_monthly_report?name={{ report.name | urlencode }}">Download CSV</a>
-        <button class="cx-btn cx-btn-secondary" type="button" onclick="window.print()">Print</button>
+        <a class="cx-btn cx-btn-secondary" target="_blank" rel="noopener" href="{{ report_pdf_url | e }}">Print / PDF</a>
       </div>
     </div>
     <div class="cx-card">
-      <dl>
-        <dt class="cx-muted">Consignor</dt><dd>{{ report.consignor_name | e }}</dd>
-        <dt class="cx-muted">Report date</dt><dd>{{ report.report_date }}</dd>
-        <dt class="cx-muted">Total sales</dt><dd>{{ frappe.format(report.total_month_sales, {"fieldtype":"Currency"}) }}</dd>
-        <dt class="cx-muted">GST</dt><dd>{{ frappe.format(report.total_gst or 0, {"fieldtype":"Currency"}) }}</dd>
-        <dt class="cx-muted">{{ "Sales share" if report.fees or report.carried_from_before else "Payment" }}</dt><dd>{{ frappe.format(report.total_payment_to_consignor, {"fieldtype":"Currency"}) }}</dd>
-        {% if report.fees or report.carried_from_before %}
-        <dt class="cx-muted">Less rent and fees</dt><dd>{{ frappe.format(report.total_fees or 0, {"fieldtype":"Currency"}) }}</dd>
-        {% if report.carried_from_before %}<dt class="cx-muted">Less carried from earlier months</dt><dd>{{ frappe.format(report.carried_from_before or 0, {"fieldtype":"Currency"}) }}</dd>{% endif %}
-        <dt class="cx-muted">Payout</dt><dd><strong>{{ frappe.format(report.total_after_fees or 0, {"fieldtype":"Currency"}) }}</strong></dd>
-        {% if report.carried_forward %}<dt class="cx-muted">Carried forward</dt><dd>{{ frappe.format(report.carried_forward or 0, {"fieldtype":"Currency"}) }}</dd>{% endif %}
-        {% endif %}
-        <dt class="cx-muted">Closing balance</dt><dd><strong>{{ frappe.format(report.closing_balance or 0, {"fieldtype":"Currency"}) }}</strong></dd>
-        <dt class="cx-muted">Payment method</dt><dd>{{ report.consignor_payment_method or "" }}</dd>
-      </dl>
+      {% with doc=report %}
+        {% include "templates/includes/monthly_report_content.html" %}
+      {% endwith %}
     </div>
-    <div class="cx-table-wrap"><table class="cx-table">
-      <thead><tr><th>Product</th><th>SKU</th><th class="cx-num">Qty</th><th class="cx-num">Unit price</th><th class="cx-num">Sales</th><th class="cx-num">Consignor share</th></tr></thead>
-      <tbody>
-        {% for row in report.summary_of_consignor_sales %}
-        <tr>
-          <td>{{ (row.product_name or "") | e }}</td>
-          <td>{{ (row.product_sku or "") | e }}</td>
-          <td class="cx-num">{{ row.quantity_sold or 0 }}</td>
-          <td class="cx-num">{{ frappe.format(row.unit_price or 0, {"fieldtype":"Currency"}) }}</td>
-          <td class="cx-num">{{ frappe.format(row.total_amount or 0, {"fieldtype":"Currency"}) }}</td>
-          <td class="cx-num">{{ frappe.format(row.consignor_share or 0, {"fieldtype":"Currency"}) }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table></div>
-    {% if report.fees %}
-    <h3>Rent and fees</h3>
-    <div class="cx-table-wrap"><table class="cx-table">
-      <thead><tr><th>Date</th><th>Description</th><th class="cx-num">Amount</th></tr></thead>
-      <tbody>
-        {% for fee in report.fees %}
-        <tr>
-          <td class="cx-nowrap">{{ fee.posting_date }}</td>
-          <td>{{ (fee.description or "") | e }}</td>
-          <td class="cx-num">{{ frappe.format(fee.amount or 0, {"fieldtype":"Currency"}) }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table></div>
-    {% endif %}
-    {% if report.carried_forward %}<p class="cx-muted">Rent and fees were more than the sales share. The rest is carried forward and deducted from later sales. It is not a bill.</p>{% endif %}
   {% else %}
     <div class="cx-toolbar">
       <h2>Monthly reports</h2>
       {% if can_send_reports %}<div class="cx-toolbar-actions"><a class="cx-btn cx-btn-secondary" href="/consignor-send-reports">Send reports by email</a></div>{% endif %}
     </div>
+    {% if not consignor_name %}
+    <div class="cx-empty">Pick a consignor above to see their monthly reports.</div>
+    {% else %}
     {% include "templates/includes/portal_list_filters.html" %}
     {% if portal_list %}
     <p class="cx-muted cx-list-summary">Totals for {{ "filtered reports" if portal_list.active else "matching reports" }} across all pages:
@@ -92,6 +52,7 @@
       </tbody>
     </table></div>
     {% include "templates/includes/portal_list_pager.html" %}
+    {% endif %}
   {% endif %}
 </div>
 {% endblock %}

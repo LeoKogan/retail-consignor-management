@@ -12,7 +12,7 @@ import frappe
 from frappe import _
 from frappe.utils import escape_html, now_datetime
 
-from retail_consignor_management.permissions import is_consignment_manager
+from retail_consignor_management.permissions import is_manager
 
 DOCTYPE = "Consignor Applicant"
 STATUS = "Terms Shared"
@@ -80,8 +80,8 @@ def add_starting_text():
 
 
 def require_manager():
-	if not is_consignment_manager():
-		frappe.throw(_("Only a Consignor Manager can share the terms."), frappe.PermissionError)
+	if not is_manager():
+		frappe.throw(_("Only store managers and consignor managers can share the terms."), frappe.PermissionError)
 
 
 def check_step(doc):
@@ -148,7 +148,7 @@ def send_terms_email(doc):
 
 @frappe.whitelist(methods=["POST"])
 def send_terms(applicant):
-	"""Consignor Manager: send the terms on purpose, also a second time."""
+	"""Managers: send the terms on purpose, also a second time."""
 	require_manager()
 	doc = frappe.get_doc(DOCTYPE, applicant)
 	doc.check_permission("write")

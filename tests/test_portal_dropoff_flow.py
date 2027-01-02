@@ -323,6 +323,9 @@ class DropoffFlowTests(OfflineTest):
 class PortalLayoutTests(OfflineTest):
 	def setUp(self):
 		super().setUp()
+		from branding_helpers import ensure_seeded
+
+		ensure_seeded(self)
 		self.portal = importlib.import_module("retail_consignor_management.portal")
 		self.s.add("Store Consignor", name="C1", portal_user="c@example.com", first_name="Carolina", brand_name="Alijuna")
 		self.f.session.user = "c@example.com"
@@ -357,6 +360,9 @@ class PortalLayoutTests(OfflineTest):
 		js = (ROOT / "retail_consignor_management/public/js/consignor_portal.js").read_text(encoding="utf-8")
 		self.assertIn("Apply to consign", js)
 		self.assertIn("/consignor-applicant", js)
+		self.assertIn('path === "/"', js)
+		root = self.website("/")
+		self.assertTrue(any((item.get("url") if isinstance(item, dict) else getattr(item, "url", None)) == "/consignor-applicant" for item in root.top_bar_items))
 
 	def test_header_leaves_staff_guests_and_other_pages_alone(self):
 		self.assertFalse(self.website("/register").get("banner_html"))

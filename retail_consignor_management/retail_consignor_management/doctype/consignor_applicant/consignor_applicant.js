@@ -2,32 +2,15 @@
 // For license information, please see license.txt
 frappe.ui.form.on("Consignor Applicant", {
     setup: function(frm) {
-        if (frappe.user.has_role(["System Manager", "Consignor Manager"])) set_location_query(frm);
+        if (frappe.user.has_role(["System Manager", "Consignor Manager", "Store Manager"])) set_location_query(frm);
     },
     refresh: function(frm) {
-        if (frm.doc.instagram && frm.doc.instagram.trim() !== "") {
-            const raw = frm.doc.instagram.trim().replace(/^@/, "");
-            const handle = "@" + raw;
-            frm.add_custom_button('<i class="fa fa-instagram" style="color:purple"></i> ' + frappe.utils.escape_html(handle), function() {
-                window.open("https://www.instagram.com/" + encodeURIComponent(raw), "_blank", "noopener");
-            }, __("Social"));
-        }
-
-        if (frm.doc.website && frm.doc.website.trim() !== "") {
-            let url = frm.doc.website.trim();
-            if (!/^https?:\/\//i.test(url)) {
-                url = "http://" + url;
-            }
-            const displayUrl = url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
-            frm.add_custom_button('<i class="fa fa-globe" style="color:blue"></i> ' + frappe.utils.escape_html(displayUrl), function() {
-                window.open(url, "_blank", "noopener");
-            }, __("Social"));
-        }
-
+        add_social_menu(frm);
         show_photos(frm);
         show_social_links(frm);
         show_terms_button(frm);
         show_contract_signing(frm);
+        show_conversion_retry(frm);
     }
 });
 
@@ -41,32 +24,55 @@ const SIGNING_LABELS = {
     not_sent: [__("Contract not sent yet"), "gray"],
 };
 
+const SOCIAL_FIELDS = [
+    ["instagram", "Instagram", "fa-instagram", (value) => "https://www.instagram.com/" + encodeURIComponent(value.replace(/^@/, "")), (value) => "@" + value.replace(/^@/, "")],
+    ["website", "Web", "fa-globe", (value) => /^https?:\/\//i.test(value) ? value : "http://" + value, (value) => value],
+    ["etsy", "Etsy", "fa-shopping-bag", (value) => /^https?:\/\//i.test(value) ? value : "https://www.etsy.com/shop/" + encodeURIComponent(value.replace(/^shop\//i, "")), (value) => value],
+    ["facebook", "Facebook", "fa-facebook", (value) => /^https?:\/\//i.test(value) ? value : "https://www.facebook.com/" + encodeURIComponent(value.replace(/^@/, "")), (value) => value],
+    ["tiktok", "TikTok", "fa-music", (value) => /^https?:\/\//i.test(value) ? value : "https://www.tiktok.com/@" + encodeURIComponent(value.replace(/^@/, "")), (value) => value],
+];
+
+function add_social_menu(frm) {
+    SOCIAL_FIELDS.forEach(function (item) {
+        const value = (frm.doc[item[0]] || "").trim();
+        if (!value) return;
+        const href = item[3](value);
+        const label = item[4](value);
+        frm.add_custom_button(
+            '<i class="fa ' + item[2] + '"></i> ' + frappe.utils.escape_html(label),
+            function () {
+                window.open(href, "_blank", "noopener");
+            },
+            __("Social")
+        );
+    });
+}
+
 function show_social_links(frm) {
-    const instagram = (frm.doc.instagram || "").trim().replace(/^@/, "");
-    if (instagram && frm.fields_dict.instagram) {
-        const href = "https://instagram.com/" + encodeURIComponent(instagram);
-        frm.fields_dict.instagram.$wrapper.find(".control-value, .like-disabled-input").html(
-            '<a href="' + href + '" target="_blank" rel="noopener noreferrer">@' + frappe.utils.escape_html(instagram) + "</a>"
-        );
-    }
-    const website = (frm.doc.website || "").trim();
-    if (website && frm.fields_dict.website) {
-        const href = /^https?:\/\//i.test(website) ? website : "http://" + website;
-        frm.fields_dict.website.$wrapper.find(".control-value, .like-disabled-input").html(
-            '<a href="' + frappe.utils.escape_html(href) + '" target="_blank" rel="noopener noreferrer">' + frappe.utils.escape_html(website) + "</a>"
-        );
-    }
-    [
-        ["etsy", (value) => /^https?:\/\//i.test(value) ? value : "https://www.etsy.com/shop/" + encodeURIComponent(value.replace(/^shop\//i, ""))],
-        ["facebook", (value) => /^https?:\/\//i.test(value) ? value : "https://www.facebook.com/" + encodeURIComponent(value.replace(/^@/, ""))],
-        ["tiktok", (value) => /^https?:\/\//i.test(value) ? value : "https://www.tiktok.com/@" + encodeURIComponent(value.replace(/^@/, ""))],
-    ].forEach(([field, toUrl]) => {
+    SOCIAL_FIELDS.forEach(function (item) {
+        const field = item[0];
+        const control = frm.fields_dict[field];
+        if (!control || !control.$wrapper) return;
+        control.$wrapper.find(".cx-social-open").remove();
         const value = (frm.doc[field] || "").trim();
-        if (!value || !frm.fields_dict[field]) return;
-        const href = toUrl(value);
-        frm.fields_dict[field].$wrapper.find(".control-value, .like-disabled-input").html(
-            '<a href="' + frappe.utils.escape_html(href) + '" target="_blank" rel="noopener noreferrer">' + frappe.utils.escape_html(value) + "</a>"
-        );
+        if (!value) return;
+        const href = item[3](value);
+        const label = item[4](value);
+        const anchor =
+            '<a href="' + frappe.utils.escape_html(href) + '" target="_blank" rel="noopener noreferrer">' +
+            frappe.utils.escape_html(label) +
+            "</a>";
+        control.$wrapper.find(".control-value, .like-disabled-input").html(anchor);
+        const $open = $(
+            '<a class="cx-social-open btn btn-xs btn-default" target="_blank" rel="noopener noreferrer"></a>'
+        )
+            .attr({ href: href, title: __("Open {0}", [__(item[1])]) })
+            .html('<i class="fa fa-external-link" aria-hidden="true"></i>');
+        const $input = control.$wrapper.find(".control-input");
+        if ($input.length) {
+            $input.css({ display: "flex", alignItems: "center", gap: "6px" });
+            $input.append($open);
+        }
     });
 }
 
@@ -89,7 +95,7 @@ function show_photos(frm) {
 }
 
 function show_terms_button(frm) {
-    if (frm.is_new() || !is_consignor_manager() || frm.doc.application_status !== "Terms Shared") {
+    if (frm.is_new() || !is_manager() || frm.doc.application_status !== "Terms Shared") {
         return;
     }
     const sent_on = frm.doc.terms_email_sent_on;
@@ -113,12 +119,33 @@ function show_terms_button(frm) {
     }, __("Terms"));
 }
 
-function is_consignor_manager() {
-    return frappe.session.user === "Administrator" || frappe.user.has_role(["System Manager", "Consignor Manager"]);
+function is_manager() {
+    return frappe.session.user === "Administrator" || frappe.user.has_role(["System Manager", "Consignor Manager", "Store Manager"]);
+}
+
+function show_conversion_retry(frm) {
+    if (frm.is_new() || !is_manager()) {
+        return;
+    }
+    const signed = (frm.doc.signed_contract || "").trim();
+    const stuck = ["Contract Sent", "Contract Signed"].includes(frm.doc.application_status);
+    if (!signed || !stuck || frm.doc.consignor_id) {
+        return;
+    }
+    frm.add_custom_button(__("Retry consignor conversion"), function() {
+        frappe.call({
+            method: "retail_consignor_management.retail_consignor_management.doctype.consignor_applicant.consignor_applicant.retry_consignor_conversion",
+            args: { applicant: frm.doc.name },
+            freeze: true,
+            callback: function() {
+                frm.reload_doc();
+            },
+        });
+    }, __("Contract"));
 }
 
 function show_contract_signing(frm) {
-    if (frm.is_new() || !is_consignor_manager()) {
+    if (frm.is_new() || !is_manager()) {
         return;
     }
     frappe.call({

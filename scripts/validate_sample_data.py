@@ -49,6 +49,8 @@ ERPNEXT_SCHEMAS = {
 	},
 	"Item": {
 		"fields": [
+			# Item.product_id is a Custom Field owned by retail_store (no longer a fixture here).
+			{"fieldname": "product_id", "label": "Product ID", "fieldtype": "Data"},
 			{"fieldname": "item_code", "label": "Item Code", "fieldtype": "Data"},
 			{"fieldname": "item_name", "label": "Item Name", "fieldtype": "Data"},
 			{"fieldname": "item_group", "label": "Item Group", "fieldtype": "Link"},

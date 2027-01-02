@@ -1,9 +1,11 @@
+from urllib.parse import urlencode
+
 import frappe
 
 from retail_consignor_management import portal_lists as lists
 from frappe import _
 
-from retail_consignor_management.permissions import is_staff
+from retail_consignor_management.report_stock import PRINT_FORMAT, check_report_access, get_report_stock
 from retail_consignor_management.portal import apply_portal_context, require_consignor_user
 
 no_cache = 1
@@ -17,10 +19,12 @@ def get_context(context):
 	name = (frappe.form_dict.get("report_number") or frappe.form_dict.get("name") or "").strip()
 	if name:
 		report = frappe.get_doc("Consignor Sales Report", name)
-		if report.email_id != consignor:
-			if not (is_staff() and frappe.has_permission("Consignor Sales Report", "read", doc=report)):
-				frappe.throw(_("Not permitted"), frappe.PermissionError)
+		check_report_access(report)
+		context.consignor_stock = get_report_stock(report)
 		context.report = report
+		context.report_pdf_url = "/api/method/frappe.utils.print_format.download_pdf?" + urlencode(
+			{"doctype": "Consignor Sales Report", "name": report.name, "format": PRINT_FORMAT}
+		)
 		return
 	if consignor:
 		context.reports = frappe.get_all(

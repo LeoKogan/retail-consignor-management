@@ -17,6 +17,9 @@
   "qty_holding",
   "amount",
   "consignor_rate",
+  "list_price",
+  "discount_amount",
+  "discount_source",
   "column_break_ref",
   "reference_doctype",
   "reference_name",
@@ -100,6 +103,27 @@
    "read_only": 1,
    "depends_on": "eval:['Sale', 'Sale Return'].includes(doc.entry_type)",
    "description": "The rate used for this sale."
+  },
+  {
+   "fieldname": "list_price",
+   "fieldtype": "Currency",
+   "label": "List Price",
+   "read_only": 1,
+   "description": "Unit price before any discount"
+  },
+  {
+   "fieldname": "discount_amount",
+   "fieldtype": "Currency",
+   "label": "Discount",
+   "read_only": 1,
+   "description": "Discount on the line"
+  },
+  {
+   "fieldname": "discount_source",
+   "fieldtype": "Select",
+   "label": "Discount Given By",
+   "options": "\nStore\nConsignor\nStore and Consignor\nUnknown",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_ref",

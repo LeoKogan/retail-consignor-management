@@ -1,12 +1,17 @@
 # Copyright (c) 2026, Nardo and contributors
 """Emails consignors their monthly report.
 
-A manager creates the reports of a finished month, reads them and sends them, one or all at once.
+Reports of a finished month are created automatically on the 1st, or by a manager.
+They are sent automatically when that is turned on, or by a manager, one or all at once.
 What is sent is the saved report. Sending marks it in the same database transaction that queues the
 email, so a report is only sent a second time when a manager asks for that.
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
@@ -23,12 +28,16 @@ from retail_consignor_management.monthly_reports import (
 	save_report,
 )
 from retail_consignor_management.permissions import is_consignment_manager
-from retail_consignor_management.rent import get_carried_amount
+from retail_consignor_management.rent import charge_month_rent, get_carried_amount
+from retail_consignor_management.report_stock import report_pdf
 from retail_consignor_management.validation import EMAIL_RE
 
 DOCTYPE = "Consignor Sales Report"
 MAX_LINES = 100  # sale lines in the email itself, so mail programs don't cut it off; the file has them all
-DEFAULT_SEND_DAY = 5
+DEFAULT_SEND_DAY = 1
+STORE_TIME_ZONE = "America/Edmonton"
+MONTHLY_REPORT_HOUR = 5
+_automatic_store_date = ContextVar("automatic_store_date", default=None)
 
 
 def require_manager():
@@ -44,8 +53,15 @@ def get_month_label(month):
 	return f"{get_month_range(month)[0]:%B %Y}"
 
 
+def get_store_datetime():
+	"""Current time at the store, independent of the site's System Settings time zone."""
+	zone = (frappe.conf or {}).get("consignor_store_time_zone") or STORE_TIME_ZONE
+	return datetime.now(timezone.utc).astimezone(ZoneInfo(zone))
+
+
 def is_finished(month):
-	return getdate(today()) > get_month_range(month)[1]
+	day = _automatic_store_date.get() or getdate(today())
+	return getdate(day) > get_month_range(month)[1]
 
 
 def check_finished(month):
@@ -282,6 +298,7 @@ def _send_report(name, resend=False):
 def queue_email(report, consignor, address):
 	"""Queue the email and log it, so it also shows in the email thread on the consignor's profile."""
 	subject, message = get_email(report, consignor)
+	pdf = report_pdf(report)
 	log = frappe.get_doc(
 		{
 			"doctype": "Communication",
@@ -303,7 +320,10 @@ def queue_email(report, consignor, address):
 		recipients=[address],
 		subject=subject,
 		message=message,
-		attachments=[{"fname": f"{report.name}.csv", "fcontent": to_csv(get_report_rows(report))}],
+		attachments=[
+			{"fname": f"{report.name}.pdf", "fcontent": pdf},
+			{"fname": f"{report.name}.csv", "fcontent": to_csv(get_report_rows(report))},
+		],
 		reference_doctype=DOCTYPE,
 		reference_name=report.name,
 		communication=log.name,
@@ -321,8 +341,27 @@ def get_store_name():
 
 
 def get_email(report, consignor):
+	from bs4 import BeautifulSoup
+
+	from retail_consignor_management.report_stock import PRINT_FORMAT, check_report_access, permitted_print
+
+	check_report_access(report)
 	month, store = get_month_label(report.month_of_sales), get_store_name()
-	lines = report.summary_of_consignor_sales or []
+	with permitted_print(report):
+		printed = frappe.get_print(DOCTYPE, report.name, PRINT_FORMAT, doc=report, no_letterhead=1)
+	content = BeautifulSoup(printed, "html.parser").select_one(".consignor-monthly-report-content")
+	if content is None:
+		frappe.throw(_("The monthly report Print Format could not be rendered."))
+	# Mail programs cut off long emails. The attached PDF has every sale.
+	sales = content.select_one(".consignor-report-sales")
+	if sales:
+		rows = sales.select("tbody > tr")
+		if len(rows) > MAX_LINES:
+			for row in rows[MAX_LINES:]:
+				row.decompose()
+			note = content.new_tag("p")
+			note.string = _("And {0} more sales. The attached files list every sale.").format(len(rows) - MAX_LINES)
+			sales.insert_after(note)
 	message = frappe.render_template(
 		"retail_consignor_management/templates/emails/consignor_monthly_report.html",
 		{
@@ -331,32 +370,118 @@ def get_email(report, consignor):
 			"month": month,
 			"store": store,
 			"note": (frappe.db.get_single_value("Consignor Settings", "report_email_message") or "").strip(),
-			"lines": lines[:MAX_LINES],
-			"more_lines": max(len(lines) - MAX_LINES, 0),
-			"fees": report.fees or [],
-			"money": money,
+			"content": str(content),
 			# Only someone with a login can open the page.
 			"link": public_url("/consignor-monthly-report-detail/" + quote(report.name, safe=""))
-			if consignor.portal_user else None,
+			if consignor.portal_user
+			else None,
 		},
 	)
 	return _("Your {0} sales report from {1}").format(month, store), message
 
 
-# Automatic sending, off by default
+# Automatic creation and sending
 
 
-def send_scheduled_reports():
-	"""Daily job: from the chosen day, send last month's reports once. Failed ones are tried again the next day."""
-	settings = frappe.get_single("Consignor Settings")
-	if not cint(settings.auto_send_reports) or getdate(today()).day < get_send_day(settings):
+@contextmanager
+def _monthly_lock(wait=0):
+	"""Keep automatic creation and the daily sending job from creating the same reports at once."""
+	cache = getattr(frappe, "cache", None)
+	if cache is None or not hasattr(cache, "lock"):
+		yield True
 		return
-	month = get_previous_month()
-	if (settings.auto_sent_month or "") >= month:
-		return
+	lock = cache.lock(
+		cache.make_key("retail_consignor_management:monthly-reports"), timeout=3 * 60 * 60,
+		blocking_timeout=wait or None,
+	)
+	acquired = lock.acquire(blocking=bool(wait))
 	try:
+		if acquired:
+			# Read what the previous job committed.
+			frappe.db.commit()
+		yield acquired
+	finally:
+		if acquired:
+			try:
+				frappe.db.commit()
+			finally:
+				try:
+					lock.release()
+				except Exception:
+					frappe.log_error(title="Monthly report lock was not released", message=frappe.get_traceback())
+
+
+@contextmanager
+def _system_context():
+	previous = frappe.session.user
+	if previous != "Administrator":
+		frappe.set_user("Administrator")
+	try:
+		yield
+	finally:
+		if previous != "Administrator":
+			frappe.set_user(previous)
+
+
+def _switch_on(settings, field):
+	value = settings.get(field)
+	return bool(cint(1 if value in (None, "") else value))
+
+
+def create_monthly_reports():
+	"""Scheduled job: on the 1st from 5:00 AM store time, prepare last month's reports once.
+
+	Sends them in the same run only when automatic sending is on and the send day is the 1st.
+	Otherwise a manager sends them, or the daily sending job does on the chosen day.
+	"""
+	now = get_store_datetime()
+	if now.day != 1 or now.hour < MONTHLY_REPORT_HOUR:
+		return
+	month = f"{now.date() - timedelta(days=1):%Y-%m}"
+	settings = frappe.get_single("Consignor Settings")
+	send = _switch_on(settings, "auto_send_reports") and now.day >= get_send_day(settings)
+	if not _switch_on(settings, "auto_create_reports") and not send:
+		return
+	if (settings.get("auto_created_month") or "") >= month:
+		return
+	with _system_context(), _monthly_lock() as acquired:
+		if not acquired:
+			return  # Another automatic job is running; the next check tries again.
+		settings = frappe.get_single("Consignor Settings")
+		create = _switch_on(settings, "auto_create_reports")
+		send = _switch_on(settings, "auto_send_reports") and now.day >= get_send_day(settings)
+		if (not create and not send) or (settings.get("auto_created_month") or "") >= month:
+			return
+		token = _automatic_store_date.set(now.date())
+		try:
+			check_month(month)
+			check_finished(month)
+			rent_failed = charge_month_rent(month)
+			prepared = _prepare_reports(month) if create else None
+			frappe.db.set_single_value("Consignor Settings", "auto_created_month", month, update_modified=False)
+			frappe.db.commit()
+			if send:
+				settings = frappe.get_single("Consignor Settings")
+				if (settings.get("auto_sent_month") or "") < month and not rent_failed:
+					_send_automatic(month, prepared)
+			frappe.db.commit()
+			return prepared
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(title="Monthly reports were not created", message=frappe.get_traceback())
+			# Don't repeat the same error at every check; the daily sending job retries the next day.
+			frappe.db.set_single_value("Consignor Settings", "auto_created_month", month, update_modified=False)
+			frappe.db.commit()
+		finally:
+			_automatic_store_date.reset(token)
+
+
+def _send_automatic(month, prepared=None):
+	try:
+		check_finished(month)
 		check_email_account()
-		prepared = _prepare_reports(month)
+		if prepared is None:
+			prepared = _prepare_reports(month)
 		result = _send_reports(month)
 	except Exception:
 		frappe.db.rollback()
@@ -364,6 +489,41 @@ def send_scheduled_reports():
 		return
 	if not prepared["failed"] and not result["failed"]:
 		frappe.db.set_single_value("Consignor Settings", "auto_sent_month", month, update_modified=False)
+
+
+def send_scheduled_reports():
+	"""Daily job: from the chosen day, send last month's reports once. Failed ones are tried again the next day.
+
+	The 1st is handled by create_monthly_reports at 5:00 AM store time.
+	"""
+	settings = frappe.get_single("Consignor Settings")
+	now = get_store_datetime()
+	if not _switch_on(settings, "auto_send_reports") or now.day < get_send_day(settings) or now.day == 1:
+		return
+	month = f"{now.date().replace(day=1) - timedelta(days=1):%Y-%m}"
+	if (settings.auto_sent_month or "") >= month:
+		return
+	with _system_context(), _monthly_lock(wait=120) as acquired:
+		if not acquired:
+			frappe.log_error(
+				title="Monthly reports were not sent",
+				message="Another monthly report job is running. The daily job will try again tomorrow.",
+			)
+			return
+		settings = frappe.get_single("Consignor Settings")
+		if not _switch_on(settings, "auto_send_reports") or (settings.auto_sent_month or "") >= month:
+			return
+		token = _automatic_store_date.set(now.date())
+		try:
+			check_finished(month)
+			if charge_month_rent(month):
+				return
+			_send_automatic(month)
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(title="Monthly reports were not sent", message=frappe.get_traceback())
+		finally:
+			_automatic_store_date.reset(token)
 
 
 def get_send_day(settings):
@@ -377,6 +537,9 @@ def validate_settings(settings):
 	settings.auto_send_day = get_send_day(settings)
 	if not 1 <= settings.auto_send_day <= 28:
 		frappe.throw(_("Day of the Month to Send must be from 1 to 28."))
-	if settings.has_value_changed("auto_send_reports") and getdate(today()).day >= settings.auto_send_day:
-		# Turned on after this month's day: last month was the manager's to send.
-		settings.auto_sent_month = get_previous_month()
+	if settings.has_value_changed("auto_send_reports"):
+		now = get_store_datetime()
+		before_first_run = now.day == 1 and now.hour < MONTHLY_REPORT_HOUR
+		if now.day >= settings.auto_send_day and not before_first_run:
+			previous = now.date().replace(day=1) - timedelta(days=1)
+			settings.auto_sent_month = f"{previous:%Y-%m}"

@@ -85,10 +85,27 @@ def get_portal_rights():
 		"can_create_return": can_move_stock(),
 		"can_transfer": can_move_stock(),
 		"can_send_reports": consignment_manager,
+		# Applications hold personal data: only for those who can read them in Desk.
+		"can_see_applicants": staff and bool(frappe.has_permission("Consignor Applicant", "read")),
 		"can_see_ledger": manager or not staff,
 		"can_see_sales": manager or not staff or "Sales Associate" in frappe.get_roles(),
 		"can_create_product": manager or not staff,
 	}
+
+
+def get_show_terminated(remember=False):
+	"""Staff choice to show terminated consignors, carried between portal pages."""
+	if not is_staff():
+		return False
+	form = getattr(frappe, "form_dict", None) or {}
+	key = "consignor_portal_show_terminated:" + (frappe.session.user or "")
+	value = form.get("show_terminated")
+	if value is not None or form.get("picker_filter"):
+		show = str(value or "") == "1"
+		if remember:
+			frappe.cache().set_value(key, "1" if show else "0", expires_in_sec=60 * 60 * 24 * 30)
+		return show
+	return str(frappe.cache().get_value(key) or "") == "1"
 
 
 def apply_portal_context(context, consignor):
@@ -107,7 +124,19 @@ def apply_portal_context(context, consignor):
 	context.portal_role = (
 		"manager" if is_manager() else ("associate" if is_associate() else "consignor")
 	)
-	context.consignor_list = list_store_consignors() if is_staff() else []
+	context.consignor_list = []
+	if is_staff():
+		# Every page with the consignor picker gets the same status colours and the
+		# "Show terminated" checkbox. Terminated consignors stay hidden unless it is ticked,
+		# except the one currently open.
+		from retail_consignor_management.statuses import effective_status
+
+		context.status_filter_enabled = True
+		context.show_terminated = get_show_terminated(remember=True)
+		for row in list_store_consignors(include_status=True):
+			row["is_terminated"] = effective_status(row) == "Terminated"
+			if not row["is_terminated"] or context.show_terminated or row.name == consignor:
+				context.consignor_list.append(row)
 	context.has_pending_returns = has_pending_returns(consignor) if consignor else False
 	context.update(get_portal_rights())
 
@@ -896,17 +925,31 @@ def update_website_context(context):
 		path = ""
 	if not (path == "/consignor" or path.startswith("/consignor/") or path.startswith("/consignor-") or path.startswith("/consignor_")):
 		return
-	context["brand_html"] = "Crafted Goods"
+	from markupsafe import escape
+	from retail_consignor_management.branding import brand_names
+
+	site_brand, short_brand = brand_names()
+	context["brand_html"] = escape(site_brand)
+	try:
+		staff_filter = is_staff() and get_show_terminated()
+	except Exception:
+		staff_filter = False
+	if staff_filter:
+		from markupsafe import Markup
+
+		previous = context.get("head_include") or ""
+		context["head_include"] = Markup(str(previous) + '<meta name="consignor-show-terminated" content="1">')
 	user = frappe.session.user
 	if user and user != "Guest" and not is_staff() and set(frappe.get_roles(user)).intersection(("Consignor", "Consignor User")):
 		from markupsafe import Markup
 
 		# Frappe renders the banner at the top of every website page, including pages
 		# without the shared menu. Keep any existing site banner below this title.
+		label = (short_brand.upper() + " CONSIGNOR PORTAL") if short_brand else "CONSIGNOR PORTAL"
 		title = Markup(
 			'<header class="cx-portal-header"><a href="/consignor/home" class="cx-portal-title">'
-			"CRAFTED CONSIGNOR PORTAL</a></header>"
-		)
+			"{0}</a></header>"
+		).format(label)
 		existing = context.get("banner_html") or ""
 		context["banner_html"] = title + Markup(existing)
 		classes = context.get("body_class") or ""

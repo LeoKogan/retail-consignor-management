@@ -71,7 +71,7 @@ def get_activity_link(entry, consignor=None):
 		"Consignor Adjustment": ("consignor-return", {"name": entry.reference_name}),
 		"Consignor Payout": ("consignor-payout", {"name": entry.reference_name}),
 		"Consignor Fee": ("consignor-fees", {"name": entry.reference_name}),
-		"Consignor Product": ("consignor-adjustments", {"entry": entry.name}),
+		"Consignor Product": ("consignor-transfer" if entry.get("entry_type") == "Transfer" else "consignor-adjustments", {"entry": entry.name}),
 		"POS Invoice": ("consignor-sales", {"invoice": entry.reference_name}),
 		"Consignor Product Sale": ("consignor-sales", {"invoice": entry.reference_name}),
 		"Sales Invoice": ("consignor-sales", {"invoice": entry.reference_name}),
@@ -83,13 +83,61 @@ def get_activity_link(entry, consignor=None):
 	return "/" + page + "?" + urlencode(params)
 
 
+def reverse_balance_postings(doc, remarks, separate_types=False):
+	"""Reverse the net amount a fee or payout actually posted, keeping both rows in the ledger.
+
+	Historical documents inserted without submitting have no ledger rows and change no balance.
+	The reversing rows bring each net amount to zero, so repeating the cancellation does nothing.
+	"""
+	# Serialize cancellations of the same document and changes to the same consignor.
+	frappe.db.get_value(doc.doctype, doc.name, "name", for_update=True)
+	if doc.get("consignor"):
+		frappe.db.get_value("Store Consignor", doc.consignor, "name", for_update=True)
+	# A locking read sees the latest committed rows, even if this transaction read earlier data.
+	entries = frappe.db.get_values(
+		"Consignor Ledger Entry",
+		{"reference_doctype": doc.doctype, "reference_name": doc.name},
+		["name", "consignor", "entry_type", "amount", "outlet", "consignor_rate"],
+		as_dict=True,
+		order_by="creation asc",
+		for_update=True,
+	) or []
+	groups = {}
+	for entry in entries:
+		consignor = entry.consignor or doc.consignor
+		key = (consignor, entry.entry_type if separate_types else None)
+		group = groups.setdefault(key, {"first": entry, "amount": 0.0})
+		group["amount"] += flt(entry.amount)
+
+	reversed_rows = []
+	for (consignor, _entry_type), group in groups.items():
+		amount = flt(-group["amount"], 2)
+		if not amount:
+			continue
+		first = group["first"]
+		change_account_balance(consignor, amount)
+		create_ledger_entry(
+			consignor=consignor,
+			entry_type=first.entry_type,
+			amount=amount,
+			reference_doctype=doc.doctype,
+			reference_name=doc.name,
+			remarks=remarks(first.entry_type),
+			posting_date=nowdate(),
+			outlet=first.get("outlet"),
+			consignor_rate=first.get("consignor_rate"),
+		)
+		reversed_rows.append({"consignor": consignor, "entry_type": first.entry_type, "amount": amount})
+	return reversed_rows
+
+
 def change_account_balance(consignor, amount):
 	"""Change what the store owes a consignor."""
 	balance = frappe.db.get_value("Store Consignor", consignor, "account_balance", for_update=True)
 	frappe.db.set_value("Store Consignor", consignor, "account_balance", flt(flt(balance) + flt(amount), 2))
 
 
-def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None, consignor_rate=None, outlet=None, original_invoice=None):
+def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctype=None, reference_name=None, remarks=None, posting_date=None, consignor_rate=None, outlet=None, original_invoice=None, discount=None):
 	if entry_type not in ACTIVITY_LABELS:
 		frappe.throw(f"Invalid ledger type: {entry_type}")
 	doc = frappe.get_doc(
@@ -110,6 +158,14 @@ def create_ledger_entry(consignor, entry_type, qty=0, amount=0, reference_doctyp
 			"remarks": remarks,
 		}
 	)
+	if discount:
+		# List price, discount and who gave it, when the ledger has those fields.
+		meta = getattr(doc, "meta", None)
+		if meta is None and hasattr(frappe, "get_meta"):
+			meta = frappe.get_meta("Consignor Ledger Entry")
+		for field, value in discount.items():
+			if meta is None or meta.has_field(field):
+				doc.set(field, value)
 	doc.insert(ignore_permissions=True)
 	return doc.name
 

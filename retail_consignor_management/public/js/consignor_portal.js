@@ -13,8 +13,8 @@ function addApplyToConsignLink(path) {
   function alreadyLinked(root) {
     return root && root.querySelector('a[href="' + href + '"]');
   }
-  document.querySelectorAll(".navbar-nav, .nav, .footer-links, .web-footer").forEach(function (nav) {
-    if (alreadyLinked(nav)) return;
+  function addNavLink(nav) {
+    if (!nav || alreadyLinked(nav)) return;
     var item = document.createElement(nav.classList.contains("navbar-nav") || nav.classList.contains("nav") ? "li" : "div");
     if (item.tagName === "LI") item.className = "nav-item";
     var link = document.createElement("a");
@@ -23,8 +23,26 @@ function addApplyToConsignLink(path) {
     if (item.tagName === "LI") link.className = "nav-link";
     item.appendChild(link);
     nav.appendChild(item);
+  }
+  // The website context already puts this on the top bar. Adding it to every
+  // .navbar-nav and .nav listed the same link on the left and the right.
+  var navbar = document.querySelector(".navbar");
+  if (navbar) {
+    if (!alreadyLinked(navbar)) {
+      addNavLink(
+        navbar.querySelector(".navbar-nav.ml-auto, .navbar-nav.ms-auto") ||
+          navbar.querySelector(".navbar-nav, .nav")
+      );
+    }
+  } else {
+    addNavLink(document.querySelector(".navbar-nav, .nav"));
+  }
+  document.querySelectorAll(".footer-links, .web-footer").forEach(function (footer) {
+    if (alreadyLinked(footer) || alreadyLinked(footer.parentNode)) return;
+    addNavLink(footer);
   });
-  if (path !== "/login") return;
+  var signIn = path === "/login" || path === "/" || document.querySelector(".for-login, .login-content, .login-box");
+  if (!signIn) return;
   var box = document.querySelector(".for-login, .login-content, .page-card, .login-box, .page_content, form");
   if (!box || alreadyLinked(box)) return;
   var wrap = document.createElement("p");
@@ -33,27 +51,38 @@ function addApplyToConsignLink(path) {
   box.appendChild(wrap);
 }
 
-// Consignor website portals use the Crafted Goods name and logo.
+// Consignor website portals use the name and logo configured for this site.
 (function () {
   try {
     var path = location.pathname || "";
     if (!(path.indexOf("/consignor") === 0)) return;
+    var data = document.getElementById("consignor-branding");
+    var siteBrand = data ? JSON.parse(data.textContent || "{}") : {};
     document.querySelectorAll(".web-footer, .footer-powered, .powered-by").forEach(function (el) {
       el.style.display = "none";
     });
-    if (!document.querySelector(".cx-crafted-footer")) {
+    if (siteBrand.footer && !document.querySelector(".cx-crafted-footer")) {
       var footer = document.createElement("div");
       footer.className = "cx-crafted-footer";
-      footer.textContent = "Crafted Goods · Calgary Farmers' Market West and South · craftedgoods.ca";
+      footer.textContent = siteBrand.footer;
       document.body.appendChild(footer);
     }
     var brand = document.querySelector(".navbar-brand");
-    if (!brand) return;
+    if (!brand || (!siteBrand.logo && !siteBrand.name)) return;
     var text = (brand.textContent || "").trim();
     if (!text || /^(frappe|erpnext|label\s*creator|consignor portal)$/i.test(text) || !brand.querySelector("img")) {
       brand.setAttribute("href", "/consignor/home");
-      brand.setAttribute("aria-label", "Crafted Goods");
-      brand.innerHTML = '<img class="cx-brand-logo" src="/assets/retail_consignor_management/images/crafted_logo_full.svg" alt="Crafted Goods">';
+      if (siteBrand.name) brand.setAttribute("aria-label", siteBrand.name);
+      if (siteBrand.logo) {
+        var image = document.createElement("img");
+        image.className = "cx-brand-logo";
+        image.setAttribute("src", siteBrand.logo);
+        image.setAttribute("alt", siteBrand.name || "");
+        brand.textContent = "";
+        brand.appendChild(image);
+      } else {
+        brand.textContent = siteBrand.name;
+      }
     }
   } catch (e) {}
 })();
@@ -63,6 +92,7 @@ function addApplyToConsignLink(path) {
   var icons = {
     "Home": '<path d="M4 11l8-7 8 7v9H4z"/>',
     "Consignor Portal": '<path d="M4 11l8-7 8 7v9H4z"/>',
+    "Consignor Applicants": '<circle cx="10" cy="8" r="3.5"/><path d="M3 20c1.5-4 12.5-4 14 0M18 8v6M15 11h6"/>',
     "Details": '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.5-4 12.5-4 14 0"/>',
     "Products": '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/>',
     "New product": '<path d="M12 5v14M5 12h14"/>',
@@ -236,4 +266,95 @@ function addApplyToConsignLink(path) {
       window.addEventListener("resize", update);
     });
   });
+})();
+
+// Keep the staff "Show terminated" choice when moving between Consignor portal pages.
+(function () {
+  function enabled() {
+    var box = document.getElementById("show-terminated");
+    if (box) return !!box.checked;
+    var params = new URLSearchParams(window.location.search || "");
+    if (params.has("show_terminated")) return params.get("show_terminated") === "1";
+    return !!document.querySelector('meta[name="consignor-show-terminated"][content="1"]');
+  }
+
+  function portalUrl(value) {
+    if (!value) return null;
+    try {
+      var url = new URL(value, window.location.href);
+      if (url.origin !== window.location.origin) return null;
+      if (!/^\/consignor(?:$|[\/_-])/.test(url.pathname)) return null;
+      if (/^\/consignor-(applicant|contract-sign)/.test(url.pathname)) return null;
+      return url;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function updateLink(link) {
+    if (!link || link.hasAttribute("download")) return;
+    var href = link.getAttribute("href");
+    if (!href || href.charAt(0) === "#") return;
+    var url = portalUrl(href);
+    if (!url) return;
+    if (enabled()) {
+      url.searchParams.set("show_terminated", "1");
+    } else if (url.searchParams.has("show_terminated")) {
+      url.searchParams.set("show_terminated", "0");
+    } else {
+      return;
+    }
+    link.setAttribute("href", url.pathname + url.search + url.hash);
+  }
+
+  function updateAll() {
+    document.querySelectorAll("a[href]").forEach(updateLink);
+  }
+
+  ["click", "auxclick", "contextmenu"].forEach(function (name) {
+    document.addEventListener(name, function (event) {
+      var target = event.target;
+      var link = target && target.closest ? target.closest("a[href]") : null;
+      if (link) updateLink(link);
+    }, true);
+  });
+
+  function updateForm(form) {
+    if (!form || String(form.getAttribute("method") || form.method || "get").toLowerCase() !== "get") return;
+    if (form.classList.contains("cx-picker")) return;
+    var action = form.getAttribute("action");
+    if (action && !portalUrl(action)) return;
+    if (!action && !portalUrl(window.location.href)) return;
+    var hidden = form.querySelector('input[type="hidden"][name="show_terminated"]');
+    if (enabled()) {
+      if (!hidden) {
+        hidden = document.createElement("input");
+        hidden.type = "hidden";
+        hidden.name = "show_terminated";
+        form.appendChild(hidden);
+      }
+      hidden.value = "1";
+    } else if (hidden) {
+      hidden.parentNode.removeChild(hidden);
+    }
+  }
+
+  document.addEventListener("submit", function (event) { updateForm(event.target); }, true);
+
+  // Many filter controls call form.submit(), which does not fire a submit event.
+  var originalSubmit = window.HTMLFormElement && window.HTMLFormElement.prototype.submit;
+  if (originalSubmit) {
+    window.HTMLFormElement.prototype.submit = function () {
+      try { updateForm(this); } catch (e) {}
+      return originalSubmit.apply(this, arguments);
+    };
+  }
+
+  document.addEventListener("change", function (event) {
+    if (event.target && event.target.id === "show-terminated") updateAll();
+  }, true);
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", updateAll);
+  else updateAll();
+  window.addEventListener("pageshow", updateAll);
 })();

@@ -56,6 +56,11 @@ def get_paid_amount(doc, item, product):
 	net_amount = item.get("net_amount")
 	sold = flt(item.amount if net_amount is None else net_amount)
 	price = get_consignor_price(product)
+	from retail_consignor_management.sale_discount import invoice_line_discount
+
+	info = invoice_line_discount(doc, item, product, price)
+	if info.discount_source:
+		return info.paid_amount
 	if not price:
 		return sold
 	# Taxes that are part of the price don't belong to the consignor.
@@ -67,6 +72,65 @@ def get_paid_amount(doc, item, product):
 	pieces = flt(item.get("stock_qty")) or flt(item.qty)
 	full = flt(price * abs(pieces) / (1 + included / 100), 2)
 	return max(sold, full) if flt(item.qty) >= 0 else min(sold, -full)
+
+
+def get_line_discount(doc, item, product):
+	"""List price, discount and who gave it for one invoice line."""
+	from retail_consignor_management.sale_discount import invoice_line_discount
+
+	return invoice_line_discount(doc, item, product, get_consignor_price(product) if product else 0)
+
+
+def discount_fields(info, sign=1):
+	"""Discount details for a ledger entry. A cancellation (sign -1) reverses the discount."""
+	if not info:
+		return None
+	return {
+		"list_price": flt(info.get("list_price"), 2),
+		"discount_amount": flt(flt(info.get("discount_amount", info.get("discount"))) * sign, 2),
+		"discount_source": info.get("discount_source") or "",
+	}
+
+
+def with_discount_note(remarks, info):
+	from retail_consignor_management.sale_discount import append_note, consignor_discount_note
+
+	return append_note(remarks, consignor_discount_note(info))
+
+
+def original_discount(invoice_names, item_code):
+	"""The discount recorded on the sale a return reverses, as a negative discount."""
+	invoice_names = [n for n in invoice_names if n]
+	if not invoice_names or not frappe.db.has_column("Consignor Ledger Entry", "discount_source"):
+		return None
+	for e in frappe.get_all(
+		"Consignor Ledger Entry",
+		filters={"entry_type": "Sale", "reference_name": ["in", invoice_names]},
+		fields=["remarks", "list_price", "discount_amount", "discount_source"],
+		order_by="creation asc",
+		limit_page_length=0,
+	):
+		if (e.remarks or "").startswith(f"Sale of {item_code} x "):
+			return frappe._dict(
+				list_price=e.list_price,
+				discount_amount=-abs(flt(e.discount_amount)),
+				discount_source=e.discount_source,
+				remarks=e.remarks,
+			)
+	return None
+
+
+def append_existing_note(remarks, original_remarks):
+	"""A return carries the Consignor discount note of the sale it reverses."""
+	from retail_consignor_management.sale_discount import append_note
+
+	return append_note(remarks, note_from_remarks(original_remarks))
+
+
+def note_from_remarks(remarks):
+	"""The Consignor discount note appended to a sale's remark, if any."""
+	parts = (remarks or "").split(" | ", 1)
+	return parts[1] if len(parts) == 2 and "Consignor discount:" in parts[1] else ""
 
 
 def get_consignor_share(doc, item, product, consignor_rate):
@@ -427,6 +491,19 @@ def on_pos_invoice_submit(doc, method=None):
 		else:
 			consignor_share = get_consignor_share(doc, item, product, consignor_rate)
 
+		# Record the list price, the discount and who gave it, so the share can be explained.
+		remarks = get_sale_remark(item.item_code, qty)
+		discount = None
+		if qty < 0 and doc.get("return_against"):
+			mirror = original_discount([doc.return_against], item.item_code)
+			if mirror and mirror.discount_source:
+				discount = discount_fields(mirror)
+				remarks = append_existing_note(remarks, mirror.remarks)
+		if discount is None:
+			info = get_line_discount(doc, item, product)
+			discount = discount_fields(info)
+			remarks = with_discount_note(remarks, info)
+
 		# Create ledger entry for the sale
 		create_ledger_entry(
 			consignor=consignor,
@@ -435,7 +512,8 @@ def on_pos_invoice_submit(doc, method=None):
 			amount=consignor_share,
 			reference_doctype=doc.doctype,
 			reference_name=doc.name,
-			remarks=get_sale_remark(item.item_code, qty),
+			remarks=remarks,
+			discount=discount,
 			original_invoice=doc.get("return_against") if qty < 0 else None,
 			posting_date=posting_date,
 			consignor_rate=consignor_rate,
@@ -456,11 +534,15 @@ def on_pos_invoice_cancel(doc, method=None):
 	if is_history(doc):
 		return
 
+	fields = ["entry_type", "consignor", "qty", "amount", "consignor_rate", "outlet", "original_invoice", "remarks"]
+	has_discount = frappe.db.has_column("Consignor Ledger Entry", "discount_source")
+	if has_discount:
+		fields += ["list_price", "discount_amount", "discount_source"]
 	entries = frappe.get_all(
 		"Consignor Ledger Entry",
 		# Sales Invoice entries were once saved with POS Invoice as their reference type.
 		filters={"reference_doctype": ["in", ["POS Invoice", doc.doctype]], "reference_name": doc.name},
-		fields=["entry_type", "consignor", "qty", "amount", "consignor_rate", "outlet", "original_invoice", "remarks"],
+		fields=fields,
 	)
 	# Nothing was posted (for example a consolidated invoice), or already reversed.
 	if not entries or any((e.remarks or "").startswith("Cancelled:") for e in entries):
@@ -479,6 +561,7 @@ def on_pos_invoice_cancel(doc, method=None):
 			posting_date=nowdate(),
 			consignor_rate=entry.consignor_rate,
 			outlet=entry.get("outlet"),
+			discount=discount_fields(entry, -1) if has_discount and entry.get("discount_source") else None,
 		)
 		change_account_balance(entry.consignor, -flt(entry.amount))
 

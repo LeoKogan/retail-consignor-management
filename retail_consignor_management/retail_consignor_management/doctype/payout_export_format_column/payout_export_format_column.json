@@ -1,0 +1,118 @@
+{
+ "name": "Payout Export Format Column",
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "heading",
+   "fieldtype": "Data",
+   "label": "Heading",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Column title in the header row (CSV and Excel)."
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "label": "Source",
+   "options": "\nConsignor name\nConsignor code (prefix)\nConsignor\nPayout amount (money part)\nPayout amount (full payout)\nPayout date\nPayment method\ne-Transfer email\nConsignor bank institution\nConsignor bank transit\nConsignor bank account\nCheque number\nPayout reference (payout name)\nBatch reference (batch name)\nSource report\nRow number (1, 2, 3...)\nPayment reference (X + year-month + row number)\nPayout month (MMMM YYYY)\nToday\nStore bank: Originator ID / Client Number\nStore bank: Originator Short Name\nStore bank: Originator Long Name\nStore bank: Institution Number\nStore bank: Transit Number\nStore bank: Account Number\nStore bank: e-Transfer File Agreement ID\nStore bank: File Creation Number\nStore bank: EFT Due Date (Julian 0YYDDD)\nFixed value\nJinja expression",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "fixed_value",
+   "fieldtype": "Data",
+   "label": "Fixed Value",
+   "depends_on": "eval:doc.source=='Fixed value'",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "jinja_expression",
+   "fieldtype": "Small Text",
+   "label": "Jinja Expression",
+   "depends_on": "eval:doc.source=='Jinja expression'",
+   "description": "Example: {{ payout_month }} Payment for consignment products sold by {{ consignor_name }}"
+  },
+  {
+   "fieldname": "width",
+   "fieldtype": "Int",
+   "label": "Width",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Fixed-width files: number of characters. 0 = no padding. Longer values are cut to this width."
+  },
+  {
+   "fieldname": "alignment",
+   "fieldtype": "Select",
+   "label": "Alignment",
+   "options": "Left\nRight",
+   "default": "Left",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "pad_character",
+   "fieldtype": "Select",
+   "label": "Pad Character",
+   "options": "Space\nZero",
+   "default": "Space",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "value_format",
+   "fieldtype": "Select",
+   "label": "Format",
+   "options": "\nText\nDecimal (12.30)\nCents (1230)\nDate",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Blank uses the format's amount and date settings. Decimal amounts are numbers in Excel."
+  },
+  {
+   "fieldname": "date_format",
+   "fieldtype": "Data",
+   "label": "Date Format",
+   "depends_on": "eval:doc.value_format=='Date'",
+   "description": "For example MMMM YYYY, YYYY-MM-DD, DD/MM/YYYY or 0YYDDD (Julian). Blank uses the format's date format."
+  },
+  {
+   "fieldname": "max_length",
+   "fieldtype": "Int",
+   "label": "Cut To Length",
+   "description": "Cut the value to this many characters before padding. 0 = no cut."
+  },
+  {
+   "fieldname": "required",
+   "fieldtype": "Check",
+   "label": "Required",
+   "description": "Stop the export when this value is empty for a payout."
+  }
+ ],
+ "actions": [],
+ "links": [],
+ "states": [],
+ "creation": "2026-12-31 15:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "index_web_pages_for_search": 1,
+ "module": "Retail Consignor Management",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "field_order": [
+  "heading",
+  "source",
+  "fixed_value",
+  "jinja_expression",
+  "width",
+  "alignment",
+  "pad_character",
+  "value_format",
+  "date_format",
+  "max_length",
+  "required"
+ ]
+}

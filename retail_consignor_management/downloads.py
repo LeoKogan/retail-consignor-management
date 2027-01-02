@@ -101,11 +101,13 @@ def get_report_rows(report):
 		*get_rent_rows(report),
 		[_("Closing balance"), report.closing_balance or 0],
 		[],
-		[_("SKU"), _("Product"), _("Qty"), _("Unit price"), _("Sales"), _("Consignor share"), _("Store share")],
+		[_("SKU"), _("Product"), _("Qty"), _("Unit price"), _("Sales"), _("Consignor share"), _("Store share"),
+		 _("List price"), _("Discount"), _("Discount given by"), _("Discount note")],
 	]
 	rows += [
 		[row.product_sku, row.product_name, row.quantity_sold, row.unit_price, row.total_amount,
-		 row.consignor_share, row.store_share]
+		 row.consignor_share, row.store_share, row.list_price, row.discount_amount,
+		 row.discount_source, row.discount_note]
 		for row in report.summary_of_consignor_sales or []
 	]
 	if report.fees:

@@ -2,12 +2,12 @@
 import frappe
 from retail_consignor_management import portal_lists as lists
 from retail_consignor_management import portal_stock_lists as stock_lists
+from retail_consignor_management import stock_movements as movements
 from retail_consignor_management.consignment_dropoff import get_consignor_rate
 from retail_consignor_management.losses import get_loss_value
-from retail_consignor_management.outlets import add_holdings, add_outlets, get_label
+from retail_consignor_management.outlets import add_holdings, add_outlets
 from retail_consignor_management.pricing import PRICE_FIELDS
 from retail_consignor_management.portal import require_consignor_user, apply_portal_context
-from retail_consignor_management.stock import get_activity_label
 
 
 def get_context(context):
@@ -43,77 +43,32 @@ def get_context(context):
             product.loss_value = get_loss_value(product, get_consignor_rate(product) if own else overall)
     context.products_json = frappe.as_json(add_holdings(context.products)).replace("<", "\\u003c")
 
+    load_movements(context, consignor)
+
+
+def load_movements(context, consignor):
+    """One row per transfer, adjustment or count, with its products inside."""
     if context.transfer_page:
-        load_transfers(context, consignor)
-        return
-
-    if frappe.db.exists("DocType", "Consignor Ledger Entry"):
-        context.recent_adjustments = frappe.get_all(
-            "Consignor Ledger Entry",
-            filters={
-                "consignor": consignor,
-                "reference_doctype": "Consignor Product",
-                **({"entry_type": "Transfer"} if context.transfer_page else {}),
-                **({"name": context.focus_entry} if context.focus_entry else {}),
-            },
-            fields=["name", "posting_date", "entry_type", "qty", "qty_holding", "amount", "reference_name", "remarks", "creation", "outlet"],
-            order_by="creation desc",
-            limit_page_length=50,
-        )
-        for entry in context.recent_adjustments:
-            entry.outlet_name = get_label(entry.outlet)
-            entry.activity = get_activity_label(entry)
-
-def transfer_status(entry):
-    """Transfers happen at once; cancelling one writes reversing ledger entries."""
-    if entry.get("docstatus") == 2 or str(entry.get("remarks") or "").startswith("Cancelled: "):
-        return "Cancelled"
-    return "Completed"
-
-
-def load_transfers(context, consignor):
-    """Live and imported transfers are recorded as Consignor Ledger Entry rows."""
-    if not frappe.db.exists("DocType", "Consignor Ledger Entry"):
-        entries = []
+        rows = movements.get_transfers(consignor)
     else:
-        entries = frappe.get_all(
-            "Consignor Ledger Entry",
-            filters={
-                "consignor": consignor,
-                "reference_doctype": "Consignor Product",
-                "entry_type": "Transfer",
-                **({"name": context.focus_entry} if context.focus_entry else {}),
-            },
-            fields=["name", "posting_date", "entry_type", "qty", "qty_holding", "amount", "reference_name",
-                    "remarks", "creation", "outlet", "docstatus"],
-            order_by="posting_date desc, creation desc, name desc",
-            limit_page_length=0,
-        )
-    products = stock_lists.products(consignor, [entry.reference_name for entry in entries])
-    label = stock_lists.outlet_labels()
-    for entry in entries:
-        product = products.get(entry.reference_name) or {}
-        entry.outlet_name = label(entry.outlet)
-        entry.activity = get_activity_label(entry)
-        # Historical imports are created later; always order by the transfer's own date.
-        entry.status = transfer_status(entry)
-        entry.sku = str(entry.reference_name or "").upper()
-        entry.product_name = product.get("product_name") or entry.reference_name
-        entry.line_items = [dict(
-            product=entry.reference_name, product_sku=product.get("product_sku"),
-            product_name=product.get("product_name"), qty=entry.qty,
-        )]
-    entries = sorted(entries, key=lambda e: (str(e.posting_date or ""), str(e.creation or ""), str(e.name or "")),
-                     reverse=True)
+        rows = movements.get_adjustments(consignor)
     if context.focus_entry and not lists.is_export(context):
-        context.recent_adjustments = entries
+        context.recent_adjustments = movements.containing(rows, context.focus_entry)
+        if not context.recent_adjustments and not context.transfer_page:
+            # Ledger links used to open transfers here too.
+            context.recent_adjustments = movements.containing(movements.get_transfers(consignor), context.focus_entry)
+            context.transfer_page = bool(context.recent_adjustments)
         return
+    kind = "transfers" if context.transfer_page else "adjustments"
     context.recent_adjustments = stock_lists.apply(
-        context, entries, path="/consignor-transfer", kind="transfers", consignor=consignor,
-        date=lambda e: e.posting_date,
-        outlet=lambda e: e.get("outlet"),
-        lines=lambda e: e.line_items,
+        context, rows, path="/consignor-transfer" if context.transfer_page else "/consignor-adjustments",
+        kind=kind, consignor=consignor,
+        date=lambda row: row.posting_date,
+        outlet=lambda row: row.outlets,
+        lines=lambda row: row.line_items,
         extra_label="Reason",
-        extra=lambda e, line: e.get("remarks") or "",
-        date_sort=lambda e: (str(e.posting_date or ""), str(e.creation or ""), str(e.name or "")),
+        extra=lambda row, line: line["remarks"],
+        date_sort=lambda row: row.sort_key,
+        status_label="Status" if context.transfer_page else "Type",
+        route=context.transfer_page,
     )

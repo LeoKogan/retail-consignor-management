@@ -12,6 +12,14 @@ frappe.ui.form.on('Consignor Batch Payout', {
 				frm.trigger('fetch_consignors');
 			});
 		}
+		if (frm.doc.docstatus === 1 && frappe.user.has_role('System Manager')) {
+			// the file holds bank details
+			frm.add_custom_button(__('Export for bank'), function() {
+				frappe.require('/assets/retail_consignor_management/js/payout_export.js', () => {
+					retail_consignor_management.payout_export.open({ batch: frm.doc.name });
+				});
+			});
+		}
 	},
 
 	fetch_eligible_consignors: function(frm) {

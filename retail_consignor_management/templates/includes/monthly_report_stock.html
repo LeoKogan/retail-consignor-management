@@ -1,0 +1,46 @@
+{% set cr_cell = "padding:6px 5px;border-bottom:1px solid #dedede;text-align:left;vertical-align:top" %}
+{% set cr_num = "padding:6px 5px;border-bottom:1px solid #dedede;text-align:right;vertical-align:top" %}
+<section class="consignor-report-stock" style="page-break-before:always;break-before:page;margin-top:28px">
+<h3 style="margin:0 0 6px">Products and Stock</h3>
+<p style="margin:0 0 12px;color:#666">{{ (doc.consignor_name or "") | e }}{% if doc.consignor_name %} · {% endif %}{{ doc.name | e }}{% if consignor_stock.as_of %} · Stock as of {{ consignor_stock.as_of | e }}{% endif %}</p>
+<div style="overflow-x:auto">
+<table style="border-collapse:collapse;width:100%;font-size:12px" cellpadding="0" cellspacing="0">
+<thead style="display:table-header-group">
+<tr style="background:#f5f5f5">
+<th style="{{ cr_cell }}">SKU</th>
+<th style="{{ cr_cell }}">Product</th>
+<th style="{{ cr_num }}">Retail price</th>
+<th style="{{ cr_num }}">Consignor share per unit</th>
+{% for outlet in consignor_stock.outlets %}<th style="{{ cr_num }}">{{ outlet.label | e }}</th>{% endfor %}
+<th style="{{ cr_num }}">Total</th>
+<th style="{{ cr_num }}">Retail value</th>
+</tr>
+</thead>
+<tbody>
+{% for p in consignor_stock.rows %}
+<tr style="page-break-inside:avoid;break-inside:avoid">
+<td style="{{ cr_cell }}">{{ p.sku | e }}</td>
+<td style="{{ cr_cell }}">{{ p.product_name | e }}{% if not p.active %}<br><span style="color:#666">Inactive, still in stock</span>{% endif %}</td>
+<td style="{{ cr_num }}">{{ consignor_report_money(p.retail_price) }}</td>
+<td style="{{ cr_num }}">{{ consignor_report_money(p.consignor_share) }}<br><span style="color:#666">{{ "%g" | format(p.rate) }}%</span></td>
+{% for q in p.quantities %}<td style="{{ cr_num }}">{{ q }}</td>{% endfor %}
+<td style="{{ cr_num }}">{{ p.total }}</td>
+<td style="{{ cr_num }}">{{ consignor_report_money(p.retail_value) }}</td>
+</tr>
+{% else %}
+<tr style="page-break-inside:avoid;break-inside:avoid"><td colspan="{{ 6 + consignor_stock.outlets | length }}" style="{{ cr_cell }}">No products to show.</td></tr>
+{% endfor %}
+</tbody>
+<tfoot>
+<tr style="font-weight:bold;background:#f5f5f5">
+<td colspan="4" style="{{ cr_cell }}">Total ({{ consignor_stock.rows | length }} {{ "product" if consignor_stock.rows | length == 1 else "products" }})</td>
+{% for q in consignor_stock.outlet_totals %}<td style="{{ cr_num }}">{{ q }}</td>{% endfor %}
+<td style="{{ cr_num }}">{{ consignor_stock.total_units }}</td>
+<td style="{{ cr_num }}">{{ consignor_report_money(consignor_stock.total_retail_value) }}</td>
+</tr>
+</tfoot>
+</table>
+</div>
+<p style="margin:10px 0 0"><strong>Total units: {{ consignor_stock.total_units }}</strong> · <strong>Total retail value: {{ consignor_report_money(consignor_stock.total_retail_value) }}</strong></p>
+<p style="margin:6px 0 0;color:#666;font-size:11px">Stock is as of the end of the report month. Prices and Consignor shares are the current ones.</p>
+</section>

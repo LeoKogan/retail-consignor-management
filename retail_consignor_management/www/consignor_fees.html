@@ -12,6 +12,8 @@
   </div>
   {% if not can_see_ledger %}
   <div class="cx-empty">Rent and fees are for consignors and store managers.</div>
+  {% elif not consignor_name %}
+  <div class="cx-empty">Pick a consignor above to see their rent and fees.</div>
   {% else %}
   {% if next_charge %}
   <div class="cx-card">

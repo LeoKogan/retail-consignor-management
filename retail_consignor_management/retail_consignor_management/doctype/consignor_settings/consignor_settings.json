@@ -16,8 +16,7 @@
    "fieldname": "legal_entity_name",
    "label": "Legal Entity Name",
    "fieldtype": "Data",
-   "default": "2624691 ALBERTA LTD.",
-   "description": "Shown on the consignment contract as this name operating as Crafted Goods."
+   "description": "Shown on the consignment contract. Leave empty to use the Company name."
   },
   {
    "fieldname": "enable_stock_posting",
@@ -86,6 +85,14 @@
    "default": "1",
    "depends_on": "eval:doc.enable_tiered_discounts",
    "description": "Send email to consignor when automatic discount is applied"
+  },
+  {
+   "fieldname": "unknown_discount_paid_on",
+   "fieldtype": "Select",
+   "label": "Discount of Unknown Source",
+   "options": "List price (as a store discount)\nDiscounted price (as a Consignor discount)",
+   "default": "List price (as a store discount)",
+   "description": "Used when a sale was discounted but nothing shows whether the store or the Consignor gave the discount, for example past sales imported from External POS. The Consignor's share is paid on the chosen price."
   },
   {
    "fieldname": "expiry_section",
@@ -239,6 +246,13 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "default_payout_bank_account",
+   "fieldtype": "Link",
+   "label": "Default Payout Bank Account",
+   "options": "Bank Account",
+   "description": "The store's company Bank Account that pays consignors. Its linked ledger account is used for payout entries, and its Bank Payment File Details are used by the export formats."
+  },
+  {
    "fieldname": "payout_bank_account",
    "fieldtype": "Link",
    "label": "Bank Account for Payouts",
@@ -260,6 +274,13 @@
    "label": "Monthly Report Emails"
   },
   {
+   "fieldname": "auto_create_reports",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Create Monthly Reports Automatically",
+   "description": "Created on the 1st at 5:00 AM for last month; sending is separate."
+  },
+  {
    "fieldname": "report_email_message",
    "fieldtype": "Small Text",
    "label": "Message in the Email",
@@ -272,14 +293,14 @@
   {
    "fieldname": "auto_send_reports",
    "fieldtype": "Check",
-   "default": "0",
+   "default": "1",
    "label": "Send Monthly Reports Automatically",
-   "description": "Creates last month's reports and emails them without a review. When this is off, a manager sends them from the Send Reports page."
+   "description": "Emails last month's reports on the day chosen below. On the 1st, they are sent right after they are created at 5:00 AM. When this is off, a manager sends them from the Send Reports page."
   },
   {
    "fieldname": "auto_send_day",
    "fieldtype": "Int",
-   "default": "5",
+   "default": "1",
    "non_negative": 1,
    "label": "Day of the Month to Send",
    "depends_on": "auto_send_reports",
@@ -293,6 +314,13 @@
    "label": "Last Month Sent Automatically"
   },
   {
+   "fieldname": "auto_created_month",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "label": "Last Month Processed Automatically"
+  },
+  {
    "fieldname": "applicant_notifications_section",
    "label": "Applicant Notifications",
    "fieldtype": "Section Break"
@@ -302,7 +330,6 @@
    "label": "Applicant Notification Email",
    "fieldtype": "Data",
    "options": "Email",
-   "default": "shop@craftedgoods.ca",
    "description": "New-application notices go here. Separate multiple addresses with commas. If this is cleared, notices go to enabled users with the Consignor Manager role, or Store Manager if none have that role."
   },
   {
@@ -336,6 +363,152 @@
    "fieldtype": "Text Editor",
    "label": "Terms Email Text",
    "description": "You can use {{ first_name }}, {{ last_name }} and {{ brand_name }}."
+  },
+  {
+   "fieldname": "consignor_health_section",
+   "fieldtype": "Section Break",
+   "label": "Consignor Product Health"
+  },
+  {
+   "fieldname": "consignor_health_email_enabled",
+   "fieldtype": "Check",
+   "label": "Send Weekly Consignor Product Health Email",
+   "default": "0",
+   "description": "Off: nothing is sent. The Consignor Product Health report can always be opened in the Desk. Report only: nothing is changed."
+  },
+  {
+   "fieldname": "consignor_health_recipients",
+   "fieldtype": "Small Text",
+   "label": "Consignor Product Health Recipients",
+   "description": "Email addresses, separated by commas or lines.",
+   "depends_on": "consignor_health_email_enabled"
+  },
+  {
+   "fieldname": "consignor_health_weekday",
+   "fieldtype": "Select",
+   "label": "Weekday",
+   "default": "Monday",
+   "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday"
+  },
+  {
+   "fieldname": "consignor_health_hour",
+   "fieldtype": "Int",
+   "label": "Hour",
+   "default": "6",
+   "description": "Hour in the site's time zone, 0-23."
+  },
+  {
+   "fieldname": "consignor_health_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "consignor_check_rate",
+   "fieldtype": "Check",
+   "label": "Consignor Rate Checks",
+   "default": "1"
+  },
+  {
+   "fieldname": "consignor_check_brand",
+   "fieldtype": "Check",
+   "label": "Brand Differs from Consignor Brand",
+   "default": "1"
+  },
+  {
+   "fieldname": "consignor_check_disabled",
+   "fieldtype": "Check",
+   "label": "Products of Consignors Not Enabled for Reports",
+   "default": "1"
+  },
+  {
+   "fieldname": "consignor_check_sku",
+   "fieldtype": "Check",
+   "label": "SKU Format and Prefix Warning",
+   "default": "1"
+  },
+  {
+   "fieldname": "branding_section",
+   "label": "Branding",
+   "fieldtype": "Section Break",
+   "description": "Used in emails, printed documents and website pages. Empty elements are left out. Phone and email come from the Company."
+  },
+  {
+   "fieldname": "site_brand_name",
+   "label": "Brand Name",
+   "fieldtype": "Data",
+   "description": "Leave empty to use the app name in Website Settings."
+  },
+  {
+   "fieldname": "brand_short_name",
+   "label": "Short Brand Name",
+   "fieldtype": "Data",
+   "description": "Used for the wordmark (in capitals) and email signatures. Leave empty to use the Brand Name."
+  },
+  {
+   "fieldname": "brand_tagline",
+   "label": "Tagline",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "brand_logo",
+   "label": "Logo",
+   "fieldtype": "Attach Image",
+   "description": "Leave empty to use the Company logo or Website Settings."
+  },
+  {
+   "fieldname": "brand_print_logo",
+   "label": "Print Logo",
+   "fieldtype": "Attach Image",
+   "description": "PNG recommended for printed documents. Leave empty to use the Logo."
+  },
+  {
+   "fieldname": "branding_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "brand_website_url",
+   "label": "Website URL",
+   "fieldtype": "Data",
+   "description": "Leave empty to use the Company website.",
+   "options": "URL"
+  },
+  {
+   "fieldname": "brand_instagram",
+   "label": "Instagram Handle",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "public_portal_url",
+   "label": "Public Portal URL",
+   "fieldtype": "Data",
+   "description": "Public address used in emailed links. Leave empty to use the site's configured host name.",
+   "options": "URL"
+  },
+  {
+   "fieldname": "store_locations_heading",
+   "label": "Store Locations Heading",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "store_locations",
+   "label": "Store Locations",
+   "fieldtype": "Table",
+   "description": "Leave empty to use the Address records linked to the Company.",
+   "options": "Consignor Store Location"
+  },
+  {
+   "fieldname": "brand_last_footer",
+   "label": "Last Generated Email Footer",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "brand_last_website_name",
+   "label": "Last Applied Website Name",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
@@ -381,6 +554,7 @@
   "discount_tiers",
   "column_break_pricing",
   "discount_notification",
+  "unknown_discount_paid_on",
   "expiry_section",
   "default_consignment_days",
   "expiry_warning_days",
@@ -404,22 +578,49 @@
   "record_in_accounts",
   "consignment_cost_account",
   "column_break_accounts",
+  "default_payout_bank_account",
   "payout_bank_account",
   "payout_cash_account",
   "monthly_report_section",
+  "auto_create_reports",
   "report_email_message",
   "column_break_monthly_report",
   "auto_send_reports",
   "auto_send_day",
   "auto_sent_month",
+  "auto_created_month",
   "applicant_notifications_section",
   "applicant_notification_email",
   "contract_link_expiry_days",
   "terms_email_section",
   "terms_email_enabled",
   "terms_email_subject",
-  "terms_email_message"
+  "terms_email_message",
+  "consignor_health_section",
+  "consignor_health_email_enabled",
+  "consignor_health_recipients",
+  "consignor_health_weekday",
+  "consignor_health_hour",
+  "consignor_health_column",
+  "consignor_check_rate",
+  "consignor_check_brand",
+  "consignor_check_disabled",
+  "consignor_check_sku",
+  "branding_section",
+  "site_brand_name",
+  "brand_short_name",
+  "brand_tagline",
+  "brand_logo",
+  "brand_print_logo",
+  "branding_column",
+  "brand_website_url",
+  "brand_instagram",
+  "public_portal_url",
+  "store_locations_heading",
+  "store_locations",
+  "brand_last_footer",
+  "brand_last_website_name"
  ],
- "modified": "2026-12-30 10:00:00.000000",
+ "modified": "2026-12-31 14:30:00.000000",
  "icon": "fa fa-cog"
 }

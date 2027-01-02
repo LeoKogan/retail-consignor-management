@@ -12,17 +12,6 @@ from retail_consignor_management.portal import require_consignor_user, apply_por
 def get_context(context):
     consignor = require_consignor_user()
     apply_portal_context(context, consignor)
-    if is_staff():
-        context.status_filter_enabled = True
-        context.show_terminated = str(frappe.form_dict.get("show_terminated") or "") == "1"
-        visible = []
-        for row in list_store_consignors(include_status=True):
-            row["is_terminated"] = effective_status(row) == "Terminated"
-            # A direct link to a terminated consignor still opens that consignor.
-            # Keep only that current selection visible unless staff show all terminated ones.
-            if not row["is_terminated"] or context.show_terminated or row.name == consignor:
-                visible.append(row)
-        context.consignor_list = visible
     context.doc = frappe.get_doc("Store Consignor", consignor) if consignor else None
     if context.doc:
         context.consignor_status_display = get_status_display(context.doc)

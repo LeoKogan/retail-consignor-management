@@ -45,7 +45,7 @@ class TestAssets(unittest.TestCase):
 				if isinstance(target, ast.Name) and target.id in ("web_include_css", "web_include_js", "update_website_context", "jinja"):
 					hooks[target.id] = ast.literal_eval(node.value)
 		self.assertEqual(hooks["update_website_context"], [
-			APP + ".portal.update_website_context", APP + ".assets.update_website_context"
+			APP + ".portal.update_website_context", APP + ".branding.update_website_context", APP + ".assets.update_website_context"
 		])
 		self.assertIn(APP + ".assets.consignor_asset", hooks["jinja"]["methods"])
 		other = "/assets/other_app/js/app.js"
