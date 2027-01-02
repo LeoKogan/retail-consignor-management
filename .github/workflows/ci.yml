@@ -72,3 +72,5 @@ jobs:
         run: cd ~/frappe-bench && bench --site test_site migrate
       - name: Test drop-offs, sales and payouts
         run: cd ~/frappe-bench && bench --site test_site run-tests --module retail_consignor_management.tests.test_consignment_site
+      - name: Test moving consignor applicants through their steps
+        run: cd ~/frappe-bench && bench --site test_site run-tests --module retail_consignor_management.tests.test_applicants_site

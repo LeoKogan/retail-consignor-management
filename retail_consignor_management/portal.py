@@ -85,6 +85,8 @@ def get_portal_rights():
 		"can_create_return": can_move_stock(),
 		"can_transfer": can_move_stock(),
 		"can_send_reports": consignment_manager,
+		# Applications hold personal data: only for those who can read them in Desk.
+		"can_see_applicants": staff and bool(frappe.has_permission("Consignor Applicant", "read")),
 		"can_see_ledger": manager or not staff,
 		"can_see_sales": manager or not staff or "Sales Associate" in frappe.get_roles(),
 		"can_create_product": manager or not staff,

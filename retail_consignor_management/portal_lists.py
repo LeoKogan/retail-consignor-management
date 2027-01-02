@@ -337,5 +337,11 @@ def export_transfers(**kwargs):
 
 
 @frappe.whitelist(methods=["GET"])
+def export_applicants(**kwargs):
+	frappe.has_permission("Consignor Applicant", "export", throw=True)
+	download("consignor_applicants", "applicants")
+
+
+@frappe.whitelist(methods=["GET"])
 def export_adjustments(**kwargs):
 	download("consignor_adjustments", "adjustments")

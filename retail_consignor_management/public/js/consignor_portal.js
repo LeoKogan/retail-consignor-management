@@ -92,6 +92,7 @@ function addApplyToConsignLink(path) {
   var icons = {
     "Home": '<path d="M4 11l8-7 8 7v9H4z"/>',
     "Consignor Portal": '<path d="M4 11l8-7 8 7v9H4z"/>',
+    "Consignor Applicants": '<circle cx="10" cy="8" r="3.5"/><path d="M3 20c1.5-4 12.5-4 14 0M18 8v6M15 11h6"/>',
     "Details": '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.5-4 12.5-4 14 0"/>',
     "Products": '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/>',
     "New product": '<path d="M12 5v14M5 12h14"/>',

@@ -19,6 +19,7 @@ def get_menu_items():
 	rights = get_portal_rights()
 	entries = [
 		("Consignor Portal" if staff else "Home", "/consignor/home", True),
+		("Consignor Applicants", "/consignor-applicants", rights["can_see_applicants"]),
 		("Details", "/consignor-details", True),
 		("Products", "/consignor-products", True),
 		("Print labels", "/label-creator", labels_app_installed()),

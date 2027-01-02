@@ -191,6 +191,7 @@ website_route_rules = [
 	{"from_route": "/consignor-home", "to_route": "consignor_home"},
 	{"from_route": "/consignor-applicant-thanks", "to_route": "consignor_applicant_thanks"},
 	{"from_route": "/consignor-contract-sign", "to_route": "consignor_contract_sign"},
+	{"from_route": "/consignor-applicants", "to_route": "consignor_applicants"},
 	{"from_route": "/consignor-details", "to_route": "consignor_details"},
 	{"from_route": "/consignor-products", "to_route": "consignor_products"},
 	{"from_route": "/consignor-products-create", "to_route": "consignor_products_create"},

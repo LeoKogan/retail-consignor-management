@@ -521,7 +521,7 @@ def applicant_helpers():
 
 def require_manager():
 	if frappe.session.user == "Guest" or not is_manager():
-		frappe.throw(_("Only Consignor Managers can manage contract signing links."), frappe.PermissionError)
+		frappe.throw(_("Only store managers and consignor managers can manage contract signing links."), frappe.PermissionError)
 
 
 def signing_status(doc):

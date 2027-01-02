@@ -2,7 +2,7 @@
 // For license information, please see license.txt
 frappe.ui.form.on("Consignor Applicant", {
     setup: function(frm) {
-        if (frappe.user.has_role(["System Manager", "Consignor Manager"])) set_location_query(frm);
+        if (frappe.user.has_role(["System Manager", "Consignor Manager", "Store Manager"])) set_location_query(frm);
     },
     refresh: function(frm) {
         add_social_menu(frm);
@@ -95,7 +95,7 @@ function show_photos(frm) {
 }
 
 function show_terms_button(frm) {
-    if (frm.is_new() || !is_consignor_manager() || frm.doc.application_status !== "Terms Shared") {
+    if (frm.is_new() || !is_manager() || frm.doc.application_status !== "Terms Shared") {
         return;
     }
     const sent_on = frm.doc.terms_email_sent_on;
@@ -119,12 +119,12 @@ function show_terms_button(frm) {
     }, __("Terms"));
 }
 
-function is_consignor_manager() {
-    return frappe.session.user === "Administrator" || frappe.user.has_role(["System Manager", "Consignor Manager"]);
+function is_manager() {
+    return frappe.session.user === "Administrator" || frappe.user.has_role(["System Manager", "Consignor Manager", "Store Manager"]);
 }
 
 function show_conversion_retry(frm) {
-    if (frm.is_new() || !is_consignor_manager()) {
+    if (frm.is_new() || !is_manager()) {
         return;
     }
     const signed = (frm.doc.signed_contract || "").trim();
@@ -145,7 +145,7 @@ function show_conversion_retry(frm) {
 }
 
 function show_contract_signing(frm) {
-    if (frm.is_new() || !is_consignor_manager()) {
+    if (frm.is_new() || !is_manager()) {
         return;
     }
     frappe.call({

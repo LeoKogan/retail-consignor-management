@@ -323,10 +323,10 @@ def retry_stuck_conversions():
 @frappe.whitelist()
 def retry_consignor_conversion(applicant):
 	"""Staff: create or link the Store Consignor for a signed applicant."""
-	from retail_consignor_management.permissions import is_consignment_manager
+	from retail_consignor_management.permissions import is_manager
 
-	if frappe.session.user == "Guest" or not is_consignment_manager():
-		frappe.throw(_("Only Consignor Managers can retry consignor conversion."), frappe.PermissionError)
+	if frappe.session.user == "Guest" or not is_manager():
+		frappe.throw(_("Only store managers and consignor managers can retry consignor conversion."), frappe.PermissionError)
 	doc = applicant_doc(frappe.get_doc("Consignor Applicant", applicant))
 	if not frappe.has_permission("Consignor Applicant", "write", doc.name):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)

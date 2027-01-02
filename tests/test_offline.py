@@ -755,6 +755,11 @@ class MenuEntryTests(OfflineTest):
 		self.assertTrue(manager_only <= routes("Consignor Manager"))
 		self.assertEqual(manager_only & routes("Store Manager"), {"/consignor-transfer"})
 		self.assertFalse({"/consignor-ledger", "/consignor-payout", "/consignor-sales"} & routes("Store Associate"))
+		with mock.patch.object(menu.frappe, "has_permission", lambda *a, **k: True):
+			self.assertIn("/consignor-applicants", routes("Consignor Manager"))
+			self.assertNotIn("/consignor-applicants", routes("Consignor", linked="C-1"))
+		with mock.patch.object(menu.frappe, "has_permission", lambda *a, **k: False):
+			self.assertNotIn("/consignor-applicants", routes("Store Manager"))
 		self.assertIn("/consignor-ledger", routes("Consignor", linked="C-1"))
 		self.assertFalse(manager_only & routes("Consignor", linked="C-1"))
 		self.assertEqual(routes("Consignor"), set())
@@ -4383,12 +4388,15 @@ class ApplicantTests(OfflineTest):
 		terms.send_terms_email(doc)
 		self.assertEqual(len(self.f.emails), 2)
 
-	def test_terms_need_a_consignor_manager(self):
+	def test_terms_need_a_manager(self):
 		self.terms_setup(terms_email_enabled=1)
-		self.f.user_roles = ["Store Manager"]
+		self.f.user_roles = ["Store Associate"]
 		with self.assertRaises(PermissionError_):
 			self.transition(self.make(), "Terms Shared")
 		self.assertEqual(self.f.emails, [])
+		self.f.user_roles = ["Store Manager"]
+		self.transition(self.make(), "Terms Shared")
+		self.assertEqual(len(self.f.emails), 1)
 
 	def test_import_and_migration_send_no_terms(self):
 		self.terms_setup(terms_email_enabled=1)
