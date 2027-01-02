@@ -6,6 +6,9 @@
   {% if not can_see_ledger %}
   <div class="cx-toolbar"><h2>Ledger</h2></div>
   <div class="cx-empty">Ledger is for consignors and store managers.</div>
+  {% elif not consignor_name %}
+  <div class="cx-toolbar"><h2>Ledger</h2></div>
+  <div class="cx-empty">Pick a consignor above to see their ledger.</div>
   {% else %}
 
 

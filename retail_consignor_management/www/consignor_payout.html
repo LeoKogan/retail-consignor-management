@@ -11,6 +11,8 @@
   </div>
   {% if not can_see_ledger %}
   <div class="cx-empty">Payouts are for consignors and store managers.</div>
+  {% elif not consignor_name %}
+  <div class="cx-empty">Pick a consignor above to see their payouts.</div>
   {% else %}
   {% include "templates/includes/portal_list_filters.html" %}
   {% if portal_list %}<p class="cx-muted cx-list-summary">Total for {{ "filtered payouts" if portal_list.active else "matching payouts" }} across all pages, excluding cancelled payouts: <strong>{{ "-" if payout_total < 0 else "" }}${{ "{:,.2f}".format(payout_total | abs) }}</strong></p>{% endif %}

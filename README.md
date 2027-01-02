@@ -88,7 +88,7 @@ bench --site your-site execute retail_consignor_management.consignment_dropoff.s
 - When a manager approves an edited price, the Item Price in the default selling price list changes to match. Manual prices, their end date, and automatic age and expiry discounts change it too.
 - Reports in the Consignment menu: **Consignor Sales** lists every sale, **Consignor Sales Summary** adds them up for each consignor with the balance owed today, and **Consignor Inventory** shows the stock each consignor has in the stores and its value. Consignors can download their sales and monthly reports as CSV files from the portal, and print a monthly report.
 - Outlets are ERPNext warehouses. Set **Outlet Warehouse Group** in Consignor Settings to a group warehouse, and every enabled warehouse under it is an outlet. Without a group, list them under **Outlets** there. With neither, the app uses the warehouses under the group named **Retail**, which the Retail Store app creates. Other warehouses are never offered or accepted. With stock posting enabled, drop-offs, returns, adjustments and counts ask for the outlet, and products show what each outlet holds. Quantities come from ERPNext stock, less sales of tills that are still open. Without stock posting there is only a total.
-- A Consignor Manager moves products between outlets at `/consignor-transfer` (**Transfer Stock** in the Consignment menu), which submits a Material Transfer. A transfer or consignor stock return is refused when the chosen outlet holds too few. Transfers made directly in ERPNext appear in the consignor's ledger too.
+- A Consignor Manager moves products between outlets at `/consignor-transfer` (**Transfer Stock** in the Consignment menu), which submits a Material Transfer. A transfer or consignor stock return is refused when the chosen outlet holds too few. Transfers made directly in ERPNext appear in the consignor's ledger too. The transfer page and `/consignor-adjustments` list each transfer, adjustment or count once; open it to see its products.
 - Products can be imported from the app's own template or from a Shopify product export. A Shopify file is copied once: products that don't fit are skipped with a reason, stock figures are ignored, and new products wait for approval.
 - Consignors tick which products to sell on the store's website too. Staff save the page address on the product once it is online, and the consignor sees the link. The app does not publish products by itself.
 - Inventory counts are entered at `/consignor-adjustments` by a Consignor Manager. When stock posting is enabled, adjustments and counts also create a Material Receipt or Material Issue in the chosen store, so warehouse stock follows.
@@ -120,7 +120,7 @@ Consignors sign in at `/login` and land on `/consignor/home`.
 | Monthly reports | `/consignor-monthly-report` |
 | Send reports (consignor managers) | `/consignor-send-reports` |
 
-Sales reports combine submitted ERPNext Sales Invoices for linked Items with **Consignor Product Sale** records. Do not record the same sale in both places. Managers generate monthly reports with `retail_consignor_management.monthly_reports.generate_monthly_report` (POST, with `consignor` and `month` as `YYYY-MM`), or for every consignor at once on `/consignor-send-reports`. That page also emails the reports, one or all, and records when and to whom. **Consignor Settings > Monthly Report Emails** can send them automatically each month. This is off by default.
+Sales reports combine submitted ERPNext Sales Invoices for linked Items with **Consignor Product Sale** records. Do not record the same sale in both places. Managers generate monthly reports with `retail_consignor_management.monthly_reports.generate_monthly_report` (POST, with `consignor` and `month` as `YYYY-MM`), or for every consignor at once on `/consignor-send-reports`. That page also emails the reports, one or all, and records when and to whom. **Consignor Settings > Monthly Report Emails** can create and send them automatically each month. This is on for a new site. Updating an existing site keeps its current setting.
 
 The portal's **Print / PDF** link, Desk printing and the PDF attached to the monthly email all use the standard Print Format **Format for Consignor Monthly Sales Report**, with the PDF generator chosen in **Print Settings**. The report ends with **Products and Stock**, which starts on a new printed page and shows each warehouse's stock at the end of the report month. The email also keeps its CSV attachment.
 
@@ -137,6 +137,8 @@ python3 scripts/verify_fresh_install.py
 python3 scripts/verify_fresh_install.py --retail /path/to/retail-store
 python3 -m unittest discover -s tests -v
 ```
+
+GitHub runs them on every pull request, and also installs the app with Retail Store on a new ERPNext v16 site and tests drop-offs, sales and payouts there (`retail_consignor_management/tests/test_consignment_site.py`). See `.github/workflows/ci.yml`. They need `jinja2`, `beautifulsoup4` and `pillow`.
 
 ## Consignor Status
 

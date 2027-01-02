@@ -161,7 +161,8 @@ def apply(context, rows, *, path, kind, consignor, filters, columns, default_sor
 					values = actual if isinstance(actual, (list, tuple)) else [actual]
 					match = any(value.casefold() in text(v) for v in values if v is not None)
 				elif spec["type"] == "select":
-					match = str(actual if actual is not None else "") == value
+					values = actual if isinstance(actual, (list, tuple)) else [actual]
+					match = value in [str(v if v is not None else "") for v in values]
 				elif spec["type"] == "date":
 					day = str(actual or "")[:10]
 					match = bool(day) and (day >= value if spec["op"] == "from" else day <= value)
@@ -333,3 +334,8 @@ def export_dropoffs(**kwargs):
 def export_transfers(**kwargs):
 	# The API request path is not /consignor-transfer, so mark the shared page explicitly.
 	download("consignor_adjustments", "transfers", _transfer_export=True)
+
+
+@frappe.whitelist(methods=["GET"])
+def export_adjustments(**kwargs):
+	download("consignor_adjustments", "adjustments")

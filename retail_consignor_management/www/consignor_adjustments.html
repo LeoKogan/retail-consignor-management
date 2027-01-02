@@ -76,58 +76,14 @@
   <script type="application/json" id="adj-products-json">{{ products_json }}</script>
   {% endif %}
 
-  {% if transfer_page and not focus_entry %}{% include "templates/includes/portal_list_filters.html" %}{% endif %}
-  <h3>{{ "Ledger entry" if focus_entry else "Recent transfers" if transfer_page else "Recent adjustments" }}</h3>
-  {% if transfer_page %}
-  {% from "templates/includes/portal_order_count.html" import count as order_count %}
-  <div class="cx-table-wrap">
-  <table class="cx-table">
-    <thead><tr>
-      {% if portal_list %}{% for h in portal_list.headers if h.key == "date" %}<th {% if h.active %}aria-sort="{{ 'ascending' if h.active == 'asc' else 'descending' }}"{% endif %}><a class="cx-sort" href="{{ h.url | e }}" title="Sort by {{ h.label | e }}">{{ h.label | e }} <span class="cx-sort-arrow" aria-hidden="true">{% if h.active == 'asc' %}↑{% elif h.active == 'desc' %}↓{% else %}↕{% endif %}</span></a></th>{% endfor %}{% else %}<th>Date</th>{% endif %}
-      <th>Outlet</th><th>SKU</th><th>Product</th><th class="cx-num">Qty</th>
-      {% if portal_list %}{% for h in portal_list.headers if h.key == "status" %}<th {% if h.active %}aria-sort="{{ 'ascending' if h.active == 'asc' else 'descending' }}"{% endif %}><a class="cx-sort" href="{{ h.url | e }}" title="Sort by {{ h.label | e }}">{{ h.label | e }} <span class="cx-sort-arrow" aria-hidden="true">{% if h.active == 'asc' %}↑{% elif h.active == 'desc' %}↓{% else %}↕{% endif %}</span></a></th>{% endfor %}{% else %}<th>Status</th>{% endif %}
-      <th>Note</th>
-    </tr></thead>
-    <tbody>
-    {% for a in recent_adjustments %}
-      <tr>
-        <td>{{ a.posting_date }}</td>
-        <td>{{ a.outlet_name | e if a.outlet_name else "—" }}</td>
-        <td>{{ a.sku | e if a.sku else "—" }}</td>
-        <td>{{ a.product_name | e if a.product_name else "—" }}<div class="cx-muted">{{ order_count(a.line_items, "qty", true) }}</div></td>
-        <td class="cx-num">{{ a.qty | int }}</td>
-        <td>{{ a.status | e }}</td>
-        <td>{{ (a.remarks or "") | e }}</td>
-      </tr>
-    {% else %}
-      <tr><td colspan="7" class="cx-muted">{{ "This entry was not found for this consignor." if focus_entry else "No transfers match your filters." if portal_list and portal_list.active else "No transfers yet." }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% include "templates/includes/portal_list_pager.html" %}
+  <h3>{{ ("Transfer" if transfer_page else "Adjustment") if focus_entry else "Recent transfers" if transfer_page else "Recent adjustments and counts" }}</h3>
+  {% if not focus_entry %}{% include "templates/includes/portal_stock_list.html" %}{% endif %}
+  {% for r in recent_adjustments %}
+  {% if transfer_page %}{% include "templates/includes/transfer_order.html" %}{% else %}{% include "templates/includes/adjustment_order.html" %}{% endif %}
   {% else %}
-  <div class="cx-table-wrap">
-  <table class="cx-table">
-    <thead><tr><th>Date</th><th>Type</th><th>Outlet</th><th>Product</th><th class="cx-num">Qty</th><th class="cx-num">Amount</th><th>Note</th></tr></thead>
-    <tbody>
-    {% for a in recent_adjustments %}
-      <tr>
-        <td>{{ a.posting_date }}</td>
-        <td>{{ a.activity }}</td>
-        <td>{{ a.outlet_name | e if a.outlet_name else "—" }}</td>
-        <td>{{ a.reference_name or "—" }}</td>
-        <td class="cx-num">{{ a.qty | int }}</td>
-        <td class="cx-num">{% if a.amount %}{{ "-" if a.amount < 0 else "" }}${{ "{:,.2f}".format(a.amount | abs) }}{% else %}—{% endif %}</td>
-        <td>{{ (a.remarks or "") | e }}</td>
-      </tr>
-    {% else %}
-      <tr><td colspan="7" class="cx-muted">{{ "This entry was not found for this consignor." if focus_entry else "No transfers yet." if transfer_page else "No adjustments yet." }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% endif %}
+  <div class="cx-empty">{{ "This entry was not found for this consignor." if focus_entry else ("No transfers match your filters." if transfer_page else "No adjustments match your filters.") if portal_list and portal_list.active else "No transfers yet." if transfer_page else "No adjustments yet." }}</div>
+  {% endfor %}
+  {% if not focus_entry %}{% include "templates/includes/portal_list_pager.html" %}{% endif %}
 </div>
 <script>
 (function(){

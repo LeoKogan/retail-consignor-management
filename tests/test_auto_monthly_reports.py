@@ -348,25 +348,48 @@ class AutomaticMonthlyReportPatchTests(OfflineTest):
 	def get(self, key):
 		return self.s.singles.get(("Consignor Settings", key))
 
-	def test_enables_existing_sites_without_changing_sent_months(self):
+	def switches(self):
+		return tuple(self.get(f) for f in ("auto_create_reports", "auto_send_reports", "auto_send_day"))
+
+	def test_update_keeps_a_setting_that_was_off(self):
 		self.put(auto_send_reports="0", auto_send_day="5", auto_sent_month="2026-11")
 		self.patch.execute()
-		self.assertEqual((self.get("auto_create_reports"), self.get("auto_send_reports"), self.get("auto_send_day")),
-		                 (1, 1, 1))
+		self.patch.fill_missing()
+		self.assertEqual(self.switches(), (0, "0", "5"))
 		self.assertEqual(self.get("auto_sent_month"), "2026-11")
 		self.assertIsNone(self.get("auto_created_month"))
 		patches = (ROOT / "retail_consignor_management/patches.txt").read_text()
 		self.assertIn("retail_consignor_management.patches.enable_automatic_monthly_reports",
 		              patches.split("[post_model_sync]")[1])
 
-	def test_keeps_a_custom_send_day_and_leaves_unsaved_settings_alone(self):
+	def test_update_keeps_sending_that_was_on_and_its_day(self):
+		self.put(auto_send_reports="1", auto_send_day="10")
 		self.patch.execute()
 		self.patch.fill_missing()
-		self.assertEqual(self.s.singles, {})
-		self.put(company="Test Company", auto_send_day="10")
+		self.assertEqual(self.switches(), (0, "1", "10"))
+
+	def test_update_stores_missing_switches_as_off(self):
+		self.put(company="Test Company")
+		defaults = importlib.import_module("retail_consignor_management.patches.consignor_settings_defaults")
+		defaults.execute()  # Runs just before this patch and must not turn the switches on.
+		self.assertEqual(self.switches(), (None, None, None))
 		self.patch.execute()
-		self.assertEqual(self.get("auto_send_day"), "10")
-		self.assertIsNone(self.get("auto_sent_month"))
+		self.patch.fill_missing()
+		self.assertEqual(self.switches(), (0, 0, 5))
+
+	def test_update_of_a_site_that_never_saved_its_settings(self):
+		self.patch.execute()
+		self.patch.fill_missing()
+		self.assertEqual(self.switches(), (0, 0, 5))
+		path = ROOT / "retail_consignor_management/retail_consignor_management/doctype/consignor_settings/consignor_settings.json"
+		fields = {f["fieldname"]: f for f in json.loads(path.read_text())["fields"]}
+		# The other defaults still apply, although the settings now have stored values.
+		for field in ("terms_email_enabled", "consignor_health_hour"):
+			self.assertEqual(str(self.get(field)), str(fields[field]["default"]))
+
+	def test_new_site_leaves_unsaved_settings_to_the_defaults(self):
+		self.patch.fill_missing()
+		self.assertEqual(self.s.singles, {})
 
 	def test_migrate_keeps_switches_that_a_manager_turned_off(self):
 		self.put(auto_create_reports=0, auto_send_reports=0, auto_send_day=4)

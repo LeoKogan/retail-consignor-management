@@ -64,10 +64,11 @@ def sku(line):
 
 
 def apply(context, rows, *, path, kind, consignor, date, outlet, lines, extra_label, extra,
-          status_labels=None, date_sort=None):
+          status_labels=None, date_sort=None, status_label="Status", route=False):
 	"""Apply the portal list controls to documents already scoped to one consignor.
 
 	Each document has line_items. A search matches when any of its lines matches.
+	`outlet` returns a warehouse, or a list of them. With `route`, each line has its own origin and destination.
 	"""
 	statuses = sorted({row.status for row in rows if row.get("status")}, key=lists.text)
 	labels = status_labels or {}
@@ -79,12 +80,16 @@ def apply(context, rows, *, path, kind, consignor, date, outlet, lines, extra_la
 			caption = f"{caption} ({status})"
 		status_options.append((status, caption))
 
+	def warehouses(row):
+		value = outlet(row)
+		return value if isinstance(value, list) else [value] if value else []
+
 	outlets = {}
 	label = outlet_labels()
 	for row in rows:
-		warehouse = outlet(row)
-		if warehouse and warehouse not in outlets:
-			outlets[warehouse] = label(warehouse)
+		for warehouse in warehouses(row):
+			if warehouse not in outlets:
+				outlets[warehouse] = label(warehouse)
 	outlet_options = sorted(outlets.items(), key=lambda item: (lists.text(item[1]), lists.text(item[0])))
 
 	def searchable(row):
@@ -103,25 +108,25 @@ def apply(context, rows, *, path, kind, consignor, date, outlet, lines, extra_la
 	page, filtered = lists.apply(
 		context, rows, path=path, kind=kind, consignor=consignor,
 		filters=lists.dates(date) + [
-			lists.choice("status", "Status", status_options, lambda row: row.get("status")),
-			lists.choice("outlet", "Outlet", outlet_options, outlet),
+			lists.choice("status", status_label, status_options, lambda row: row.get("status")),
+			lists.choice("outlet", "Outlet", outlet_options, warehouses),
 			lists.search("q", "SKU or product", searchable, "SKU or product name"),
 		],
 		columns=[
 			lists.column("date", "Date", sort_date),
-			lists.column("status", "Status", lambda row: labels.get(row.get("status"), row.get("status"))),
+			lists.column("status", status_label, lambda row: labels.get(row.get("status"), row.get("status"))),
 		],
 		default_sort=("date", "desc"),
 		page_sizes=PAGE_SIZES,
 	)
 	if lists.is_export(context):
-		data = [["Document", "Date", "Status", "Outlet", "SKU", "Product", "Qty", extra_label]]
+		data = [["Document", "Date", status_label, *(["From", "To"] if route else ["Outlet"]), "SKU", "Product", "Qty", extra_label]]
 		for row in filtered:
-			base = [row.name, str(date(row) or "")[:10], row.get("status") or "",
-			        label(outlet(row)) if outlet(row) else ""]
+			base = [row.name, str(date(row) or "")[:10], row.get("status") or ""]
+			places = [", ".join(label(warehouse) for warehouse in warehouses(row))]
 			items = lines(row)
 			for line in items:
-				data.append(base + [
+				data.append(base + ([line["origin"], line["destination"]] if route else places) + [
 					sku(line),
 					line.get("product_name") or line.get("item_description") or line.get("product") or "",
 					line.get("qty"),
@@ -129,7 +134,7 @@ def apply(context, rows, *, path, kind, consignor, date, outlet, lines, extra_la
 				])
 			if not items:
 				# Keep documents without lines visible in the export.
-				data.append(base + ["", "", "", ""])
+				data.append(base + (["", ""] if route else places) + ["", "", "", ""])
 		context._portal_csv = data
 	return page
 

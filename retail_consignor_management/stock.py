@@ -71,7 +71,7 @@ def get_activity_link(entry, consignor=None):
 		"Consignor Adjustment": ("consignor-return", {"name": entry.reference_name}),
 		"Consignor Payout": ("consignor-payout", {"name": entry.reference_name}),
 		"Consignor Fee": ("consignor-fees", {"name": entry.reference_name}),
-		"Consignor Product": ("consignor-adjustments", {"entry": entry.name}),
+		"Consignor Product": ("consignor-transfer" if entry.get("entry_type") == "Transfer" else "consignor-adjustments", {"entry": entry.name}),
 		"POS Invoice": ("consignor-sales", {"invoice": entry.reference_name}),
 		"Consignor Product Sale": ("consignor-sales", {"invoice": entry.reference_name}),
 		"Sales Invoice": ("consignor-sales", {"invoice": entry.reference_name}),
