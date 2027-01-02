@@ -13,7 +13,7 @@ from frappe import _
 from frappe.utils import cint, flt
 
 from retail_consignor_management import contract_signing, terms
-from retail_consignor_management.permissions import is_consignment_manager, is_staff
+from retail_consignor_management.permissions import is_manager, is_staff
 from retail_consignor_management.retail_consignor_management.doctype.consignor_applicant.consignor_applicant import (
 	ALLOWED_TRANSITIONS,
 	FINAL_STATUSES,
@@ -140,7 +140,7 @@ def get_actions(doc):
 			)
 		)
 
-	if status == terms.STATUS and is_consignment_manager():
+	if status == terms.STATUS and is_manager():
 		enabled = cint(frappe.db.get_single_value("Consignor Settings", "terms_email_enabled"))
 		sent = doc.get("terms_email_sent_on")
 		add(
@@ -173,7 +173,7 @@ def get_actions(doc):
 
 	allowed = ALLOWED_TRANSITIONS.get(status, ())
 	for to in ("Terms Shared", "Accepted", "Contract Sent", "Received", "Contract Received", "Hold", "Declined Terms", "Rejected"):
-		if to not in allowed or (to == terms.STATUS and not is_consignment_manager()):
+		if to not in allowed or (to == terms.STATUS and not is_manager()):
 			continue
 		if to == "Contract Received" and status not in UPLOAD_STATUSES:
 			continue

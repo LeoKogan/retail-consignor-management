@@ -4388,12 +4388,15 @@ class ApplicantTests(OfflineTest):
 		terms.send_terms_email(doc)
 		self.assertEqual(len(self.f.emails), 2)
 
-	def test_terms_need_a_consignor_manager(self):
+	def test_terms_need_a_manager(self):
 		self.terms_setup(terms_email_enabled=1)
-		self.f.user_roles = ["Store Manager"]
+		self.f.user_roles = ["Store Associate"]
 		with self.assertRaises(PermissionError_):
 			self.transition(self.make(), "Terms Shared")
 		self.assertEqual(self.f.emails, [])
+		self.f.user_roles = ["Store Manager"]
+		self.transition(self.make(), "Terms Shared")
+		self.assertEqual(len(self.f.emails), 1)
 
 	def test_import_and_migration_send_no_terms(self):
 		self.terms_setup(terms_email_enabled=1)

@@ -9,6 +9,7 @@ import io
 from unittest import mock
 
 import frappe
+from frappe.permissions import setup_custom_perms
 from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
 from frappe.website.serve import get_response_content
@@ -16,6 +17,7 @@ from pypdf import PdfWriter
 
 from retail_consignor_management import applicants, portal_lists
 from retail_consignor_management.menu import get_menu_items
+from retail_consignor_management.patches import grant_store_manager_applicant_access
 from retail_consignor_management.retail_consignor_management.doctype.consignor_applicant import consignor_applicant
 from retail_consignor_management.www import consignor_applicants as page
 
@@ -100,7 +102,7 @@ class TestApplicants(IntegrationTestCase):
 		set_request(**args)
 
 	def test_who_can_open_and_change(self):
-		for user, allowed in ((MANAGER, True), (STORE, False), (ASSOCIATE, False), (CONSIGNOR, False)):
+		for user, allowed in ((MANAGER, True), (STORE, True), (ASSOCIATE, False), (CONSIGNOR, False)):
 			frappe.set_user(user)
 			routes = {item["route"] for item in get_menu_items()}
 			self.assertEqual("/consignor-applicants" in routes, allowed, user)
@@ -114,6 +116,40 @@ class TestApplicants(IntegrationTestCase):
 		self.assertRaises(frappe.Redirect, self.render)
 
 	def test_whole_way_to_a_consignor(self):
+		self.whole_way()
+
+	def test_store_manager_does_the_whole_way(self):
+		frappe.set_user(STORE)
+		self.whole_way()
+
+	def test_store_manager_keeps_bank_numbers(self):
+		"""They don't see the numbers in Desk, but the contract and the new consignor have them."""
+		frappe.set_user("Administrator")
+		numbers = {"bank_institution_number": "001", "bank_transit_number": "12345", "bank_account_number": "7654321"}
+		self.doc.update({"payment_method": "EFT", **numbers}).save()
+		frappe.set_user(STORE)
+		self.save_details()
+		self.move("Accepted")
+		self.request(method="GET", path="/")
+		contract = consignor_applicant.print_contract(frappe.get_doc("Consignor Applicant", EMAIL))
+		self.assertIn("7654321", contract)
+		self.upload("contract.pdf")
+		saved = frappe.db.get_value("Store Consignor", {"email_id": EMAIL}, list(numbers), as_dict=True)
+		self.assertEqual(saved, numbers)
+
+	def test_site_with_its_own_permissions(self):
+		frappe.set_user("Administrator")
+		setup_custom_perms("Consignor Applicant")
+		frappe.db.delete("Custom DocPerm", {"parent": "Consignor Applicant", "role": "Store Manager"})
+		frappe.clear_cache(doctype="Consignor Applicant")
+		self.addCleanup(frappe.clear_cache, doctype="Consignor Applicant")
+		self.assertFalse(frappe.has_permission("Consignor Applicant", "read", user=STORE))
+		grant_store_manager_applicant_access.execute()
+		for ptype in ("read", "write", "export"):
+			self.assertTrue(frappe.has_permission("Consignor Applicant", ptype, user=STORE), ptype)
+		self.assertFalse(frappe.has_permission("Consignor Applicant", "delete", user=STORE))
+
+	def whole_way(self):
 		self.assertEqual(self.move("Terms Shared")["status"], "Terms Shared")
 		self.move("Accepted")
 		self.assertEqual(self.sent, [])
