@@ -755,6 +755,11 @@ class MenuEntryTests(OfflineTest):
 		self.assertTrue(manager_only <= routes("Consignor Manager"))
 		self.assertEqual(manager_only & routes("Store Manager"), {"/consignor-transfer"})
 		self.assertFalse({"/consignor-ledger", "/consignor-payout", "/consignor-sales"} & routes("Store Associate"))
+		with mock.patch.object(menu.frappe, "has_permission", lambda *a, **k: True):
+			self.assertIn("/consignor-applicants", routes("Consignor Manager"))
+			self.assertNotIn("/consignor-applicants", routes("Consignor", linked="C-1"))
+		with mock.patch.object(menu.frappe, "has_permission", lambda *a, **k: False):
+			self.assertNotIn("/consignor-applicants", routes("Store Manager"))
 		self.assertIn("/consignor-ledger", routes("Consignor", linked="C-1"))
 		self.assertFalse(manager_only & routes("Consignor", linked="C-1"))
 		self.assertEqual(routes("Consignor"), set())
